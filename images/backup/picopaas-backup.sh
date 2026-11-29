@@ -24,7 +24,7 @@
 # Inputs (env, from the per-run Secret): ENGINE (mysql|pg), DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD DB_CA,
 # SRC_ENDPOINT SRC_BUCKET SRC_REGION SRC_ACCESS_KEY SRC_SECRET_KEY (bucket kind: the app whose bucket is read; for a
 # restore, the TARGET app's bucket), RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-# AWS_DEFAULT_REGION (the backup repo's key only), SNAPSHOT (restore), KEEP_DAILY KEEP_WEEKLY KEEP_MONTHLY, TAG,
+# AWS_DEFAULT_REGION (the backup repo's key only), SNAPSHOT (restore), PROTECT_SNAPSHOT (optional: retention spares this snapshot), KEEP_DAILY KEEP_WEEKLY KEEP_MONTHLY, TAG,
 # EXPORT_ENDPOINT EXPORT_BUCKET EXPORT_KEY (export), LIMIT_UPLOAD_KIB (optional), WORK_DIR (scratch, default /work; tests override).
 # Output: the LAST stdout line is `PICOPAAS_RESULT {json}`; failures print `PICOPAAS_ERROR <short fixed text>` and exit
 # non-zero. Nothing here ever prints credentials, object keys or the repository URL; a failed retention step adds only
@@ -80,6 +80,7 @@ safe_reason() {
   elif grep -qiE 'no space left|quota|disk full' "$1" 2>/dev/null; then echo "out of space"
   elif grep -qiE '403|accessdenied|access denied|permission denied|forbidden|wrong password|no key found|authentication failed|invalidaccesskey|signaturedoesnotmatch' "$1" 2>/dev/null; then echo "access denied"
   elif grep -qiE 'dial tcp|connection refused|connection reset|no such host|timeout|timed out|tls|x509|i/o error|eof' "$1" 2>/dev/null; then echo "connection failed"
+  elif grep -qiE 'no matching id|no snapshot' "$1" 2>/dev/null; then echo "snapshot not found"
   elif grep -qiE 'does not exist|not found|no repository|nosuchbucket|nosuchkey|404' "$1" 2>/dev/null; then echo "repository not found"
   else echo "other"
   fi
@@ -87,7 +88,24 @@ safe_reason() {
 
 # `forget --prune` by the KEEP_* policy. restic's stderr is kept only in a private temp file; only safe_reason's fixed phrase is printed.
 apply_retention() {
-  local err="$TMP/forget.err" why
+  local err="$TMP/forget.err" why ids
+  if [ -n "${PROTECT_SNAPSHOT:-}" ]; then
+    # An owner restore's safety backup runs this while the restore still needs the snapshot the owner picked, which the
+    # one-snapshot policy would otherwise forget (K172: every owner restore then failed to find its snapshot). Forget by the
+    # policy EXCEPT that snapshot; the next ordinary backup's retention removes it.
+    case "$PROTECT_SNAPSHOT" in *[!0-9a-f]*) fail "the snapshot to protect is not valid" ;; esac
+    $RESTIC forget --keep-daily "${KEEP_DAILY:-1}" --keep-weekly "${KEEP_WEEKLY:-1}" --keep-monthly "${KEEP_MONTHLY:-1}" \
+        --group-by host,paths --dry-run --json >"$TMP/forget.json" 2>"$err" \
+      || { why="$(safe_reason "$err")"; rm -f "$err"; fail "retention cleanup failed${why:+: $why}"; }
+    ids="$(jq -r --arg p "$PROTECT_SNAPSHOT" '.[]?.remove[]? | select((.short_id != $p) and ((.id | startswith($p)) | not)) | .id' "$TMP/forget.json" 2>/dev/null)"
+    rm -f "$TMP/forget.json"
+    if [ -n "$ids" ]; then
+      # shellcheck disable=SC2086
+      $RESTIC forget $ids --prune >/dev/null 2>"$err" || { why="$(safe_reason "$err")"; rm -f "$err"; fail "retention cleanup failed${why:+: $why}"; }
+    fi
+    rm -f "$err"
+    return 0
+  fi
   if $RESTIC forget --keep-daily "${KEEP_DAILY:-1}" --keep-weekly "${KEEP_WEEKLY:-1}" --keep-monthly "${KEEP_MONTHLY:-1}" \
       --group-by host,paths --prune >/dev/null 2>"$err"; then
     rm -f "$err"
@@ -337,8 +355,8 @@ if [ "$MODE" = "restore" ]; then
     need_bucket
     mkdir -p "$WORK/restore"
     step "restoring the snapshot from the repository"
-    $RESTIC restore "$SNAPSHOT:$WORK/bucket" --target "$WORK/restore" >/dev/null 2>&1 \
-      || fail "restoring the snapshot from the repository failed"
+    $RESTIC restore "$SNAPSHOT:$WORK/bucket" --target "$WORK/restore" >/dev/null 2>"$TMP/restic.err" \
+      || { why="$(safe_reason "$TMP/restic.err")"; fail "restoring the snapshot from the repository failed${why:+: $why}"; }
     FILES="$(files_in "$WORK/restore")"
     step "replacing the target bucket's objects"
     # Replace, not merge: empty the target bucket (a wildcard with nothing to match is fine), then upload.
@@ -356,7 +374,8 @@ if [ "$MODE" = "restore" ]; then
   need_db
   mkdir -p "$TMP/restore"
   step "restoring the snapshot from the repository"
-  $RESTIC restore "$SNAPSHOT" --target "$TMP/restore" >/dev/null 2>&1 || fail "restoring the snapshot from the repository failed"
+  $RESTIC restore "$SNAPSHOT" --target "$TMP/restore" >/dev/null 2>"$TMP/restic.err" \
+    || { why="$(safe_reason "$TMP/restic.err")"; fail "restoring the snapshot from the repository failed${why:+: $why}"; }
   step "clearing and loading the target database"
   if [ "$ENGINE" = "pg" ]; then
     [ -s "$TMP/restore/db.pgdump" ] || fail "the snapshot is not a PostgreSQL dump (wrong engine for the target)"

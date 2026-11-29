@@ -998,6 +998,9 @@ def _build_env(session: Session, app: models.App, cfg: models.AppBackupConfig, r
     })
     if run.trigger == "purge":
         return env
+    protect = _restore_source_snapshot(session, run)
+    if protect:
+        env["PROTECT_SNAPSHOT"] = protect
     if run.kind == "volume":
         # Runs in the app's namespace: the script backs up VOLUME_DIR (the read-only mount) and leaves retention to a prune run.
         env.update({"VOLUME_DIR": config.BACKUP_VOLUME_MOUNT, "LIMIT_UPLOAD_KIB": str(config.BACKUP_VOLUME_UPLOAD_LIMIT_KIB)})
@@ -1010,6 +1013,18 @@ def _build_env(session: Session, app: models.App, cfg: models.AppBackupConfig, r
             raise ValueError("the app has no database")
         env.update(_db_env(app.database))
     return env
+
+
+def _restore_source_snapshot(session: Session, run: models.BackupRun) -> Optional[str]:
+    """The snapshot an owner restore will restore, when `run` is that restore's safety backup (same set, kind db/bucket).
+    The safety backup's retention would otherwise forget it (the policy keeps one snapshot) before the restore reads it."""
+    if run.set_id is None or run.trigger not in BACKUP_TRIGGERS:
+        return None
+    restore = session.execute(select(models.BackupRun).where(
+        models.BackupRun.set_id == run.set_id, models.BackupRun.kind == run.kind, models.BackupRun.trigger == "restore",
+        models.BackupRun.source_run_id.is_not(None)).limit(1)).scalar_one_or_none()
+    source = session.get(models.BackupRun, restore.source_run_id) if restore is not None else None
+    return source.snapshot_id if source is not None and source.snapshot_id else None
 
 
 def _build_prune_env(session: Session, app: models.App, cfg: models.AppBackupConfig, run: models.BackupRun) -> dict[str, str]:

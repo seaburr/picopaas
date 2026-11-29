@@ -1420,3 +1420,35 @@ def test_restore_queued_before_the_project_was_suspended_is_refused_at_job_start
     assert [s for s in runner.started if s.env["MODE"] == "restore"] == []
     run = db_session.query(models.BackupRun).filter_by(trigger="restore").one()
     assert run.status == "failed" and "suspended" in (run.error or "")
+
+
+def _restic_stub(env, tmp_path, body):
+    import stat
+    p = os.path.join(env["PATH"].split(":")[0], "restic")
+    open(p, "w").write(body)
+    os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
+    return tmp_path / "calls.log"
+
+
+def test_script_retention_spares_the_protected_snapshot(tmp_path):
+    """K172: a restore's safety backup must not forget the snapshot the restore is about to read."""
+    env, calls, fixture, work = _stub_env(tmp_path, {"a.txt": "a"})
+    dry = ('[{"keep":[{"id":"cafe0123456789","short_id":"cafe0123"}],"remove":'
+           '[{"id":"d0d0d0d0aaaa","short_id":"d0d0d0d0"},{"id":"1111111122","short_id":"11111111"}]}]')
+    _restic_stub(env, tmp_path, f'echo "restic $@" >> {calls}\n'
+                 'case "$*" in *--dry-run*) echo \'' + dry + '\'; exit 0;; esac\n'
+                 'case "$*" in *backup*) echo \'{"message_type":"summary","snapshot_id":"cafe0123456789","data_added":1}\';; '
+                 '*stats*) echo \'{"total_size":9}\';; esac\nexit 0\n')
+    r = _run_script({**env, "MODE": "backup", "PROTECT_SNAPSHOT": "d0d0d0d0"}, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    forgets = [ln for ln in calls.read_text().splitlines() if " forget " in ln and "--dry-run" not in ln]
+    assert len(forgets) == 1 and "1111111122" in forgets[0] and "d0d0d0d0" not in forgets[0] and "--prune" in forgets[0]
+
+
+def test_script_restore_failure_names_a_missing_snapshot(tmp_path):
+    env, calls, fixture, work = _stub_env(tmp_path, {})
+    _restic_stub(env, tmp_path, 'for a in "$@"; do [ "$a" = restore ] && { echo "Fatal: no matching ID found for prefix \\"d0d0\\"" >&2; exit 1; }; done\nexit 0\n')
+    r = _run_script({**env, "MODE": "restore", "SNAPSHOT": "d0d0d0d0"}, tmp_path)
+    assert r.returncode == 1
+    assert "PICOPAAS_ERROR restoring the snapshot from the repository failed: snapshot not found" in r.stdout
+    assert "d0d0" not in r.stdout.replace("d0d0d0d0", "")  # restic's own text is never copied out

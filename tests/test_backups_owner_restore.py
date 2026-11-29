@@ -210,3 +210,20 @@ def test_admin_cross_app_route_unchanged(dl, admin, user, db_session):
     assert r.status_code == 202
     assert db_session.get(models.BackupRun, r.json()["id"]).set_id is None
     assert admin.post(f"/admin/backups/{run_db}/restore", json={"target_app_id": aid}).status_code == 409
+
+
+def test_safety_backup_protects_the_snapshot_being_restored(dl, user, db_session, runner):
+    """K172: the safety backup's retention (keep one) used to forget the snapshot the owner picked, so every restore failed."""
+    aid, run_db, _ = dl
+    body = go(user, aid, run_db).json()
+    backups.tick(db_session, runner, utcnow_naive())
+    spec = runner.started[-1]
+    assert spec.run_id == body["safety_run_id"] and spec.env["MODE"] == "backup"
+    assert spec.env["PROTECT_SNAPSHOT"] == "d0d0d0d0"
+
+
+def test_ordinary_backup_protects_nothing(dl, user, db_session, runner):
+    aid, _, _ = dl
+    assert user.post(f"/apps/{aid}/backups", json={"kinds": ["db"]}).status_code in (200, 202)
+    backups.tick(db_session, runner, utcnow_naive())
+    assert all("PROTECT_SNAPSHOT" not in s.env for s in runner.started)
