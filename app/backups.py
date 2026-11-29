@@ -178,9 +178,12 @@ def lock_app(session: Session, app: models.App) -> models.AppBackupConfig:
     Call BEFORE the "anything active?" and rate-limit checks. The open transaction is committed first so InnoDB's
     REPEATABLE READ snapshot starts after the lock is won and the checks see what the other request just committed.
     SQLite ignores FOR UPDATE but serialises writers; the checks after the lock are still correct on their own."""
+    app_id = app.id  # read BEFORE the commit: commit() expires `app`, and touching app.id afterwards would run a plain
+    # SELECT on apps that opens the InnoDB read view before FOR UPDATE blocks (the K171 trap: the waiter then reads a
+    # stale snapshot and misses the other request's committed run). Nothing but the FOR UPDATE may read in between.
     ensure_config(session, app)
     session.commit()
-    cfg = session.execute(select(models.AppBackupConfig).where(models.AppBackupConfig.app_id == app.id)
+    cfg = session.execute(select(models.AppBackupConfig).where(models.AppBackupConfig.app_id == app_id)
                           .with_for_update().execution_options(populate_existing=True)).scalar_one()
     return cfg
 
