@@ -150,6 +150,9 @@ def test_pool_settings_applied_only_for_mysql(monkeypatch):
     import importlib
     import app.db as dbmod
     assert dbmod._pool_kwargs == {}  # SQLite in tests
+    # reload() rebinds every name in app.db (get_db, Base, engine...); put the originals back afterwards so
+    # modules that already imported them (and the conftest dependency override key) keep matching.
+    saved = dict(vars(dbmod))
     monkeypatch.setattr("app.config.DATABASE_URL", "mysql+pymysql://u:not-the-password@h/db")
     monkeypatch.setattr("app.db_tls.engine_url_and_args", lambda url: (url, {}))
     monkeypatch.setattr("app.config.DB_POOL_SIZE", 3)
@@ -160,3 +163,4 @@ def test_pool_settings_applied_only_for_mysql(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(dbmod)
+        vars(dbmod).update(saved)
