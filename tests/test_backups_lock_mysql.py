@@ -55,9 +55,10 @@ def test_lock_app_reads_nothing_between_commit_and_for_update(db_session):
 
 @pytest.mark.mysql
 def test_lock_app_waiter_sees_the_run_the_other_request_committed():
-    url = os.environ.get("MYSQL_ADMIN_URL")
+    # A scratch database needs CREATE DATABASE: the narrowed picopaas_admin (CI's second mysql step) may not, so prefer root.
+    url = os.environ.get("MYSQL_TEST_ROOT_URL") or os.environ.get("MYSQL_ADMIN_URL")
     if not url:
-        pytest.skip("MYSQL_ADMIN_URL not set; skipping real MySQL integration tests")
+        pytest.skip("MYSQL_TEST_ROOT_URL/MYSQL_ADMIN_URL not set; skipping real MySQL integration tests")
     p = urlparse(url)
     dbname = "picopaas_k171"
     base = f"mysql+pymysql://{p.username}:{p.password or ''}@{p.hostname}:{p.port or 3306}"
