@@ -7,7 +7,8 @@ background on each item if you want it.
 
 ## Open questions
 
-- **K174 (security):** cap and last-admin checks that lock a row can still read a stale view on MySQL; decide whether to switch the engine to READ COMMITTED or re-read under lock (details in the private log).
+- **Kaisen eval key (2026-11-29):** the Anthropic key for the test user's project 37 ("Kaisen eval") is rejected (401), and so is `ANT_API_KEY` in ~/.picopaas-e2e.env. QA replaced the project's stored key with `ANT_API_KEY` while testing, so both are now the same invalid key. Please put a valid key in the env file, or set it on project 37.
+- **Browser-errors probes 3-6 (2026-11-29):** the project flag can only be set from a browser admin session; an API key gets 403 by design. To finish the probes, enable browser errors on project 37 in Admin → Projects (QA turns it back off afterwards), or say to skip them.
 
 - **API key cap (K159): answered 2026-11-18, Chas: "25 should be enough."** `MAX_ACTIVE_API_KEYS_PER_USER` default is now 25.
 - **ARTEX hardening (2026-11-17), answered 2026-11-18** (details in the private security log, K148-K156): db-servers
@@ -111,6 +112,7 @@ background on each item if you want it.
   Also decide: (a) existing password accounts: require a password-confirmed "Link Google" from Account (recommended) or auto-link; (b) restrict by Google Workspace domain? Reply here.
 
 ## Resolved
+- 2026-11-29 K174: Chas chose (b), fix each lock site (lock before the first read), plus guidance in the code and in the development tooling so the bug can't come back.
 
 - **Browser errors reaching the builder: accept the residual? **Chas 2026-11-29: yes, keep it off by default.** (security-reviewer 2026-11-29, PENTEST K169, INFO)** Visitors of a preview can
   put text in front of the builder; it is fenced, capped and double opt-in. Recommend accepting for now and enabling the project flag
