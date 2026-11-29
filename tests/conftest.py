@@ -24,6 +24,10 @@ from app.routers.kaisen import get_push_runner
 from app.main import app
 from app.providers.fake import FakeDbServerChecker, FakeRegistry
 
+from app import db_locking
+
+db_locking.install_guard()  # K174: a locking read after a plain SELECT in one transaction fails the test (on SQLite too)
+
 DEFAULT_PASSWORD = "correct-horse-battery"
 
 # Comfortably under the 512MB cap, so existing tests that create apps with
@@ -58,7 +62,15 @@ def make_client(db_session):
     """Factory for independent TestClients (independent cookie jars) sharing one DB."""
 
     def _override_get_db():
-        yield db_session
+        # Like production's session.close(): an error response must not leak its open transaction (and row locks) into the
+        # next request. Not a try/finally: tests also call next() on this generator and drop it, and a GeneratorExit
+        # must not roll back the test's own session.
+        try:
+            yield db_session
+        except Exception:
+            db_session.rollback()
+            raise
+        db_session.rollback()
 
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_registry] = lambda: FakeRegistry(

@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from app import config, models
+from app import projects as projects_mod
 from app.db import get_db
 from app.main import app as fastapi_app
 from cli import picopaas
@@ -544,10 +545,11 @@ def test_delete_user_locks_projects_in_ascending_id_order(team, monkeypatch):
     for n in range(2):
         ids.append(_join_new(c, b, f"P{n}"))
     calls = []
-    real = projects_mod.lock_project
-    monkeypatch.setattr(projects_mod, "lock_project", lambda db, pid: (calls.append(pid), real(db, pid))[1])
+    real = projects_mod.lock_projects
+    monkeypatch.setattr(projects_mod, "lock_projects", lambda db, pids: (calls.append(list(pids)), real(db, pids))[1])
     assert admin.delete(f"/admin/users/{_uid('b@example.com')}").status_code == 204
-    assert len(calls) == 3 and calls == sorted(calls) and set(calls) == set(ids)
+    # K174: one call locks every shared project (the helper sorts to ascending ids and locks them in one statement)
+    assert len(calls) == 1 and set(calls[0]) == set(ids)
 
 
 def _join_new(owner, joiner, name):
@@ -600,3 +602,20 @@ def test_project_name_validation_and_anonymous(make_client):
     a = _user(make_client, "dupf@example.com")
     assert a.post("/projects", json={"name": "   "}).status_code == 422
     assert make_client().post("/projects", json={"name": "X"}).status_code == 401
+
+
+def test_invite_used_while_waiting_for_the_project_lock_is_refused(team, monkeypatch):
+    """Security review: the single-use check ran before the lock, so two accepts racing for one invite could both join.
+    Simulate the loser: the other accept commits while this one waits on the lock."""
+    _, a, b, c, p = team
+    inv = a.post(f"/projects/{p['id']}/invites", json={}).json()
+    real = projects_mod.lock_project
+
+    def lock_then_other_accept_wins(db, project_id):
+        real(db, project_id)
+        db.query(models.ProjectInvite).filter_by(id=inv["id"]).update({"accepted_at": datetime.now(timezone.utc)})
+        db.commit()
+
+    monkeypatch.setattr(projects_mod, "lock_project", lock_then_other_accept_wins)
+    assert c.post(f"/invites/{inv['token']}/accept").status_code == 410
+    assert _db().query(models.ProjectMember).filter_by(project_id=p["id"]).count() == 2  # owner + b only

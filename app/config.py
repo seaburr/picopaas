@@ -18,6 +18,8 @@ import re
 
 ENVIRONMENT = os.environ.get("ENVIRONMENT", "dev")
 IS_DEV = ENVIRONMENT == "dev"
+# K174 dev guard (app/db_locking.py): raises when a locking read follows a plain SELECT in one transaction. Dev only, never production.
+K174_GUARD = IS_DEV and os.environ.get("K174_GUARD") == "1"
 
 # Which cloud's providers app/providers/cloud.py builds (docs/PORTABILITY_PLAN.md). Default keeps today's DigitalOcean.
 CLOUD_PROVIDERS = ("digitalocean", "aws", "gcp", "generic")
@@ -444,7 +446,8 @@ BACKUP_ACCESS_KEY_ID = os.environ.get("BACKUP_ACCESS_KEY_ID", "")
 BACKUP_SECRET_ACCESS_KEY = os.environ.get("BACKUP_SECRET_ACCESS_KEY", "")
 BACKUP_IMAGE = os.environ.get("BACKUP_IMAGE", "ghcr.io/seaburr/picopaas-backup:latest")  # pin by digest in prod
 BACKUP_NAMESPACE = "picopaas-backup"
-# Retention per repo (restic forget --prune): newest N daily / weekly / monthly snapshots.
+# Retention per repo (restic forget --prune): newest N snapshots (keep-last), then N daily / weekly / monthly snapshots.
+BACKUP_KEEP_LAST = int(os.environ.get("BACKUP_KEEP_LAST", 3))  # the newest N snapshots per repo group always stay restorable
 BACKUP_KEEP_DAILY = int(os.environ.get("BACKUP_KEEP_DAILY", 1))
 BACKUP_KEEP_WEEKLY = int(os.environ.get("BACKUP_KEEP_WEEKLY", 1))
 BACKUP_KEEP_MONTHLY = int(os.environ.get("BACKUP_KEEP_MONTHLY", 1))

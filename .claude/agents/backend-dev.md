@@ -30,6 +30,7 @@ there, never hardcode a number in a router, test or doc.
 - Fixture secrets must not look like secrets (`not-the-password`); gitleaks gates every commit.
 - Every new route gets: happy path, 401 anonymous, 403/404 other user, validation error.
 - Run `source .venv/bin/activate && python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/e2e --ignore=tests/pentest`.
+- **Locking and caps (K174):** a `FOR UPDATE` must be the first statement of its transaction (use `app/db_locking.py` `lock_first` / `projects.lock_project`, ids captured before the call) or the checks after it must be locking reads marked with `locked_read(stmt, reason)`. The test-suite guard fails otherwise; see docs/DEVELOPMENT.md.
 
 ## Definition of done
 [ ] tests added and the full suite green (quote the pass count) [ ] migration present if models changed

@@ -23,6 +23,9 @@ from app.routers import root as root_router
 from app.routers import advice, admin, admin_diag, admin_security, admin_docs, api_keys, app_ops, apps, auth, backups, admin_settings, projects as projects_router, kaisen as kaisen_router, kaisen_uploads as kaisen_uploads_router, spec, templates, usage, wiring
 
 logging_setup.configure()
+if config.K174_GUARD:
+    from app import db_locking
+    db_locking.install_guard()
 
 # No Alembic auto-run here: migrations are applied explicitly (`alembic upgrade head`).
 # create_all is a no-op against tables that already exist, which keeps the SQLite

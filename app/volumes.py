@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from fastapi import HTTPException
 
-from app import config, platform_settings
+from app import config, db_locking, platform_settings
 
 DISABLED_MSG = "Persistent volumes aren't enabled on this platform."
 FORBIDDEN_PREFIXES = ("/proc", "/sys", "/dev", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/tmp", "/run", "/var/run", "/var/lock")
@@ -54,7 +54,10 @@ def total_in_use(db) -> int:
 def _locked_total_in_use(db) -> int:
     # FOR UPDATE on the counted rows (and, under InnoDB REPEATABLE READ, the scanned range) serialises concurrent
     # enables on MySQL until the caller commits; a no-op on SQLite. Same approach as admin._active_admin_count.
-    return len(_volume_apps_query(db).with_for_update().all())
+    # K174 option 2: the caller has already read (the app row), but the locked read IS the count, and InnoDB answers
+    # locking reads from the latest committed rows, not the transaction snapshot, so the waiter sees the other enable.
+    # Nothing after it counts with a plain read. We do not commit first: apply_request has the app half-edited.
+    return len(db_locking.locked_read(_volume_apps_query(db).with_for_update(), "the locked read is the count").all())
 
 
 def require_capacity(db) -> None:

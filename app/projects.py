@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import or_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import models
+from app import db_locking, models
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 
@@ -132,8 +132,22 @@ def get_project_for_member(db: Session, project_id: int, user: models.User, *, o
 
 def lock_project(db: Session, project_id: int) -> None:
     """Row-lock the project (SELECT ... FOR UPDATE; no-op on SQLite) until commit/rollback, so concurrent last-owner,
-    member-cap and app-limit checks serialize instead of both passing."""
-    db.query(models.Project).filter(models.Project.id == project_id).with_for_update().first()
+    member-cap and app-limit checks serialize instead of both passing.
+
+    K174: callers have already read (auth, the app or build), and under MySQL REPEATABLE READ the count checks after the
+    lock would use that older snapshot. `lock_first` ends the read transaction so the lock is the first statement and the
+    snapshot starts after it is won. Pass an id, not an object: the commit expires loaded objects. Several projects:
+    `lock_projects` (one call, ascending ids). See app/db_locking.py."""
+    lock_projects(db, [project_id])
+
+
+def lock_projects(db: Session, project_ids) -> None:
+    """Lock several projects in one statement, in ascending id order (a fixed order, so two requests cannot deadlock)."""
+    ids = sorted(set(project_ids))
+    keys = [("project", i) for i in ids]
+    if ids and not db_locking.already_held(db, keys):  # a second call in the same request must not commit away the lock
+        db_locking.lock_first(db, select(models.Project.id).where(models.Project.id.in_(ids))
+                              .order_by(models.Project.id).with_for_update(), keys)
 
 
 def owner_count(db: Session, project_id: int) -> int:

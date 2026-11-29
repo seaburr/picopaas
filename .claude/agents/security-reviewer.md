@@ -34,3 +34,4 @@ Definition of done: [ ] findings list with severity/evidence/fix [ ] small fixes
 Rules: never commit or push (only `scm-security` does). Never edit `CLAUDE.md` or `bootstrap.md`. Never print
 secrets; don't work around sandbox denials. Describe vulnerabilities by class, not as working exploits, in anything
 published. Append ledger START/DONE lines. End with findings (severity, evidence, fix) and what you implemented.
+- Checklist, locking and caps (K174): every new or changed `with_for_update` / `FOR UPDATE` / `GET_LOCK` site. Is the lock the first statement of its transaction (or are all later checks locking reads with a `locked_read` reason)? Is there a SQLite statement-order test and a `@pytest.mark.mysql` two-session test? Lock order fixed across rows (no deadlock)?

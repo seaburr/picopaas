@@ -341,7 +341,11 @@ def accept_invite(token: str, request: Request, db: Session = Depends(get_db),
     if inv.email and inv.email != user.email.lower():
         raise HTTPException(status_code=403, detail="This invite was sent to a different email address. Log in with that account.")
     projects.forbid_if_suspended(db, project)
-    projects.lock_project(db, project.id)
+    project_id = project.id
+    projects.lock_project(db, project_id)
+    db.refresh(inv)  # the lock committed first, so this is the latest row: a single-use invite that a concurrent accept just used is dead
+    if inv.accepted_at is not None or inv.revoked_at is not None:
+        raise HTTPException(status_code=410, detail=_DEAD)
     if projects.get_membership(db, project.id, user.id) is not None:
         raise HTTPException(status_code=409, detail="You're already in this project.")
     if db.query(models.ProjectMember).filter_by(project_id=project.id).count() >= config.MAX_PROJECT_MEMBERS:

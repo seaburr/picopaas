@@ -15,7 +15,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app import audit, backups, config, crypto, health, models, naming, platform_backup, platform_settings, projects, quota, ratelimit, resources, schemas, security_alerts, volumes
+from app import audit, backups, config, crypto, db_locking, health, models, naming, platform_backup, platform_settings, projects, quota, ratelimit, resources, schemas, security_alerts, volumes
 from app.config import APP_DOMAIN
 from app.db import get_db
 from app.dependencies import get_db_server_checker, get_kube, require_admin_action, require_admin_session, require_platform_admin
@@ -179,9 +179,12 @@ def _get_user_or_404(db: Session, user_id: int) -> models.User:
 def _active_admin_count(db: Session) -> int:
     # FOR UPDATE on the admin rows serialises concurrent demotes on MySQL (no-op on SQLite), so two admins
     # demoting each other at once can't both pass the "not the last admin" check.
-    return len(db.query(models.User.id)
+    # K174 option 2: auth already read in this transaction, but the locked read IS the count and InnoDB answers locking
+    # reads from the latest committed rows (not the REPEATABLE READ snapshot), so the waiter sees the other demote.
+    # Callers act on this number only; they commit nothing before it (no commit-first: the user row may be half-edited).
+    return len(db_locking.locked_read(db.query(models.User.id)
                .filter(models.User.role == "platform_admin", models.User.status == "active")
-               .with_for_update().all())
+               .with_for_update(), "the locked read is the count").all())
 
 
 def _protect_platform_admin(user: models.User, db: Optional[Session] = None) -> None:
@@ -601,8 +604,9 @@ def _retire_user(db: Session, user: models.User, new_status: str) -> None:
     project goes), tear down their apps, revoke API keys, set the status. Caller audits. 409 if they solely own a
     project that still has apps."""
     shared = sorted(_shared_memberships(db, user.id), key=lambda m: m.project_id)  # fixed lock order: no deadlocks
+    ids = [m.project_id for m in shared]
+    projects.lock_projects(db, ids)  # K174: one locking statement, ascending ids (a loop would read between the locks)
     for m in shared:
-        projects.lock_project(db, m.project_id)
         if m.role == "owner" and projects.owner_count(db, m.project_id) <= 1 and projects.live_app_count(db, m.project_id):
             raise HTTPException(status_code=409, detail=(
                 f"This user is the only owner of the project {m.project.name} (id {m.project_id}) and it still has apps. "

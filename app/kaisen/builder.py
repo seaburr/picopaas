@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import config
+from app import config, db_locking
 from app import models as app_models
 from . import browsererrors, buildsecrets, checks, httptool, members, packages, reviewing, secretscan, snapshots, uploads, watchdog
 from .llm import ModelError, ModelTimeout, parse_suggestions, web_supported
@@ -634,7 +634,10 @@ def _fenced(s: Session, run_id: int, attempt: int) -> bool:
     """True when this attempt was abandoned. A locking read, so on MySQL it sees the latest committed value (not this
     transaction's snapshot) and an interrupt cannot slip in between this check and our commit."""
     with s.no_autoflush:
-        cur = s.scalar(select(KaisenRun.attempt).where(KaisenRun.id == run_id).with_for_update())
+        # K174 option 2: the plain reads before this are the point (the worker's own run state); the locked read IS the check
+        # and, as a locking read, returns the latest committed attempt rather than the transaction snapshot.
+        cur = s.scalar(db_locking.locked_read(select(KaisenRun.attempt).where(KaisenRun.id == run_id).with_for_update(),
+                                              "the locked read is the fence check itself"))
     return cur != attempt
 
 
