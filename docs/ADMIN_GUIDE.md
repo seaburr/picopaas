@@ -73,6 +73,9 @@ required.
 | `LOGIN_IP_MAX_FAILS` | Failed logins per client IP per 15 minutes. Default 30 (was 100). The per-email lockout of 10 stays the primary control. |
 | `REGISTER_IP_MAX` | Sign-up attempts per client IP per hour. Default 10 (was 40). |
 | `ROOT_KEY_MAX_FAILS` | Wrong `ROOT_MANAGEMENT_KEY` attempts per client IP per 15 minutes. Default 5 (was 20); the right key is never blocked. |
+| `OWNER_RESTORES_PER_DAY` | Self-serve restores one app may start in a rolling 24 hours (default 3). Over it: 429 with `Retry-After`. See "App backups". |
+| `WIRING_SERIES_POINTS` | CPU and memory samples returned with the app in `GET /apps/{id}/wiring` (default 30), the small trend in the App health diagram. |
+| `KAISEN_BROWSER_ERRORS_SHOWN_MAX`, `_MESSAGE_CHARS`, `_RESULT_BYTES`, `_FETCH_BYTES` | Caps on browser errors fed back to the Kaisen builder (code constants in `app/config.py`, not env): events shown per preview (20), characters per message or URL (300), bytes for the whole section (1500) and bytes read from the preview's error list (32 KiB). See "Kaisen browser errors". The runtime's own caps (50 events kept, 4 KB reports, 30 reports a minute per client) are in `images/kaisen-runtime/boot.py`. |
 | `MAX_ACTIVE_API_KEYS_PER_USER` | Most active (not revoked) API keys one user may hold; creating another answers 409 until one is revoked. Default 25. |
 | `LOG_LEVEL` | Log level for the JSON logs (default `INFO`). |
 | `METRICS_TOKEN` | Bearer token for `GET /metrics` (Prometheus). Unset: only a platform-admin browser session can read it. |
@@ -255,7 +258,7 @@ Apps belong to a project (personal per user, or shared). Project owners are the 
 the app's creator. Raise or lower a shared project's app limit with `PATCH /admin/projects/{id}` (`{"app_limit": n}`, null resets;
 capped at `max_apps_per_user`); `GET /admin/projects` lists shared projects. Personal projects follow the user's own `app_limit`.
 
-**Admin > Projects** has a search box (project name or an owner's email, debounced), pages of `ADMIN_PROJECTS_PAGE_DEFAULT` (25) rows with Previous/Next (the API allows up to `ADMIN_PROJECTS_PAGE_MAX`, 100), and includes personal projects (`GET /admin/projects?q=&limit=&offset=&include_personal=true` returns `{items,total,limit,offset}`; with no parameters it still returns the plain shared list). Each row shows its app count against the limit, an **App limit** field (blank = default) and a **Features** dropdown with two switches: **Web search** (default on) and **File uploads** (default off). They call `GET/PUT /admin/projects/{id}/features` with `{kaisen_web_search, kaisen_uploads}`; audit `kaisen.web_search_flag` and `kaisen.uploads_flag`. Project owners can't change either. With web search off, the project's Kaisen settings gray out Web access with "Web search isn't enabled for this project.", saving it on returns 403 and builds run without web tools. File uploads are described under "Kaisen file uploads".
+**Admin > Projects** has a search box (project name or an owner's email, debounced), pages of `ADMIN_PROJECTS_PAGE_DEFAULT` (25) rows with Previous/Next (the API allows up to `ADMIN_PROJECTS_PAGE_MAX`, 100), and includes personal projects (`GET /admin/projects?q=&limit=&offset=&include_personal=true` returns `{items,total,limit,offset}`; with no parameters it still returns the plain shared list). Each row shows its app count against the limit, an **App limit** field (blank = default) and a **Features** dropdown with three switches: **Web search** (default on), **File uploads** (default off) and **Browser errors (Kaisen)** (default off). They call `GET/PUT /admin/projects/{id}/features` with `{kaisen_web_search, kaisen_uploads, kaisen_browser_errors}`; audit `kaisen.web_search_flag`, `kaisen.uploads_flag` and `kaisen.browser_errors_flag`. Project owners can't change either. With web search off, the project's Kaisen settings gray out Web access with "Web search isn't enabled for this project.", saving it on returns 403 and builds run without web tools. File uploads are described under "Kaisen file uploads", browser errors under "Kaisen browser errors".
 Deleting a user touches only their personal-project apps. Deleting a user who is the only owner of a project with apps is refused (409):
 promote another member or move the apps first. Audit actions: `project.create`, `project.invite`, `project.invite_revoke`, `project.join`,
 `project.remove` (also leave), `project.role_change`, `project.update`, `project.delete`, `app.move`; `detail` holds `project=<id>`.
@@ -470,6 +473,12 @@ Builders can attach images to use in the site ("assets") and CSS/HTML/TXT/MD fil
 - **What is sanitized.** Raster images are decoded and re-encoded in the pod (metadata dropped, animation refused). SVGs are rebuilt from an allow-list (no script, `foreignObject`, event handlers, animation, external links; CSS only with safe functions, K76). Files used in the site are public once the app is deployed. Matching for takedown is by exact hash only; keep that in mind for the Terms.
 - **Before enabling a project.** (1) The `kaisen-imgproc` pod is running (`OPERATIONS.md`). (2) The managed MySQL `max_allowed_packet` is at least 16 MiB (a build with full-size assets stores an up to 11 MiB bundle row); if it is lower, lower `KAISEN_UPLOAD_BUILD_BYTES`. (3) Peak memory of the pod was measured with a roughly 8 MP image. (4) The runtime headers (`nosniff`, CSP on `/uploads/*`) and the sensitive-path guards need the current runtime image to be published and re-pinned; until then an SVG opened directly in its own tab isn't sandboxed on the preview and sanitizing is the only protection. The re-pin for the 2026-11-04 guards is pending (see `KAISEN_OPS.md`). Enable for trusted projects first.
 
+### Kaisen browser errors
+
+Lets the builder see JavaScript errors that browsers hit on a **static** Kaisen preview, so it can fix them. It ships **off** and needs two switches: you enable the project (**Admin > Projects > Features > Browser errors (Kaisen)**, `PUT /admin/projects/{id}/features` with `kaisen_browser_errors`, audit `kaisen.browser_errors_flag`), then a member turns on the build's own toggle (audit `kaisen.browser_errors_update`). Project owners can't change the project switch. Switching the project off wins over any build's setting; builds that already opted in simply stop reporting on their next deploy.
+
+**Enable it only for projects you trust (K169).** A preview page is tenant code, and anyone who can open the preview can send error text to it. That text reaches the builder model, so it is a prompt-injection channel; Kaisen escapes, caps and labels it as untrusted data, but that reduces the risk and does not remove it. The decision is recorded in `QUESTIONS.md`. The preview serves an unauthenticated, rate-limited report endpoint and an error list protected by a per-deploy token (a secret env var of the preview app, never shown in the API); those paths shadow same-named files in the tenant's site while the feature is on. Python and Node builds are not covered. Caps are in the config table above. Runtime changes need a re-pin of `KAISEN_RUNTIME_IMAGE` (see "Kaisen (Preview)"); until then opted-in builds get "could not be read" from the preview check. Design: `design/kaisen.md` section 18; ops: `KAISEN_OPS.md`.
+
 ## Settings
 
 **Admin > Settings** (API: `GET/PUT /admin/settings`) holds the global limits an admin can change without a redeploy,
@@ -611,7 +620,9 @@ same as a backup's. Restoring over the app the backup came from is refused unles
 **and** the app is suspended (`POST /admin/apps/{id}/suspend` first; checked again when the Job starts). The source may be a
 deleted app whose repository is still within its 14 days. Audit: `backup.restore` (the admin, with run ids), then
 `backup.restore_succeeded` / `backup.restore_failed` (actor system). Restores do not touch the target's own backup summary or
-send the owner an event. Watch progress in `GET /apps/{target}/backups`. Restoring a database snapshot taken on one engine into an app
+send the owner an event.
+
+**Owner restore (self-serve).** App owners and members restore their own app's succeeded database or bucket backup from App health (`POST /apps/{id}/backups/{run_id}/restore`, body `{"confirm": "<app name>"}`; User Guide section 7b). Same app only, so an admin is still needed to restore into another app, from a deleted app's retained backup, or a volume. A one-part safety backup of the current data is queued first and the restore starts only if it succeeds (it counts toward the manual-backups-per-hour limit). One backup or restore per app at a time, and `OWNER_RESTORES_PER_DAY` per app per rolling 24 hours (429). It is refused on a suspended app, including one suspended after the restore was queued. Audit: `backup.restore_requested` (the requester), then `backup.restore_succeeded` / `backup.restore_failed`; the app gets an event of kind `restore`. Watch progress in `GET /apps/{target}/backups`. Restoring a database snapshot taken on one engine into an app
 on the other fails with "wrong engine". Run ids come from `GET /apps/{id}/backups` (`runs[]`, status `succeeded`). A snapshot
 that retention already pruned fails with "restoring the snapshot from the repository failed".
 
@@ -661,6 +672,7 @@ Backup audit actions (creating, deleting and downloading backups are all logged;
 | `backup.export_succeeded` / `backup.export_failed` | system | the export job ends | |
 | `backup.export_deleted` | system, or the user who deleted the backup | the 1-hour sweep removed an export file (system), or its backup was deleted (user); one row per export | `export=<id> run=<id> [set=<id>] reason=expired\|backup_deleted` |
 | `backup.restore`, `backup.restore_succeeded` / `_failed` | admin / system | admin restore | |
+| `backup.restore_requested` | owner or member | owner self-serve restore (`backup.restore_succeeded` / `_failed` follow) | |
 | `backup.config_changed`, `backup.retained` | owner / system | settings change; repos kept after app delete | |
 
 The audit UI and `GET /admin/audit/export` show actions as plain strings, so the new names need no change there.

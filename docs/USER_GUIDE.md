@@ -475,7 +475,7 @@ by itself, but you can start a backup by hand at any time. Each backup is encryp
 weekly and one monthly copy. A backup you start by hand replaces that day's daily copy. Because only those few copies are kept,
 **download** anything you need for the long term (see below). What is covered:
 - **Database: yes.** A full dump of your app's database (MySQL or PostgreSQL).
-- **Persistent volume: yes, when enabled.** Every file on the volume is copied (read-only, while your app keeps running) and stored as the `volume` part. The files are read as your app's user, so files that user cannot read make the volume part fail ("some files on the volume could not be read"); the other parts still succeed and the backup shows as **partial** with the error. It is a file-level copy, not an atomic snapshot: an app that keeps a database file on the volume can be caught mid-write. Restoring a volume is not self-service yet (ask an administrator; restore is planned).
+- **Persistent volume: yes, when enabled.** Every file on the volume is copied (read-only, while your app keeps running) and stored as the `volume` part. The files are read as your app's user, so files that user cannot read make the volume part fail ("some files on the volume could not be read"); the other parts still succeed and the backup shows as **partial** with the error. It is a file-level copy, not an atomic snapshot: an app that keeps a database file on the volume can be caught mid-write. Restoring a volume is not self-service yet (ask an administrator; restore is planned). See "Restoring a backup" below for the database and blob storage.
 - **Blob storage: yes.** Every object in your bucket is copied and stored the same way (as its own backup, shown as `bucket`
   in the status). A bucket larger than 512 MB is skipped with an error. Because the backup reads your bucket with your app's own key,
   it sees exactly what your app sees.
@@ -512,9 +512,16 @@ prepare 3 downloads per app per hour. The download is prepared in the background
 
 When you delete an app the platform takes a final backup **only if scheduled backups are on for it**, and keeps it for 14 days,
 then deletes it. If they are off, no final backup is taken, but any backups you made earlier by hand are kept for the same 14 days and
-then deleted, so download what you need before deleting. Restoring is done by an
-administrator: ask them to restore a backup run into your app (database tables or the whole bucket are replaced with the backup's
-contents) or into a fresh copy of it.
+then deleted, so download what you need before deleting. You restore a database or blob storage backup yourself, as described next.
+
+**Restoring a backup.** On the app's health page, a succeeded **database** or **blob storage** part of a backup has a **Restore** button. Any member of the project (owner or member) can use it, and only into the same app the backup came from. A restore **replaces** the current contents: a database loses every table and view and gets the backup's, a bucket is emptied and gets the backup's files. You confirm by typing the app's exact name. Before anything is replaced, PicoPaaS takes a **safety backup** of what is there now (a manual backup of the same kind, which counts toward your manual backups per hour and appears in the list); the restore starts only when that backup succeeded, and if it fails nothing is restored. Your app keeps running during a restore. The restore shows in the backup list as a row of its own, and when it finishes the app gets a `restore` event. Limits: one backup or restore at a time per app, and `OWNER_RESTORES_PER_DAY` (3 by default) restores per app in any rolling 24 hours. Volumes can't be restored this way, and a restore into a different app, or from a deleted app's backup, is still done by an administrator (ask them).
+
+```bash
+curl -X POST -H "Authorization: Bearer $PICOPAAS_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"confirm": "myapp"}' https://platform.picopaas.xyz/apps/ID/backups/RUN_ID/restore
+```
+
+`RUN_ID` is a succeeded `db` or `bucket` run from `GET /apps/{id}/backups` (`runs[]`). The answer is 202; poll the same endpoint for the restore and its safety backup. Errors show a message you can act on: 422 when the name doesn't match, the backup did not succeed, or there is nothing to restore into; 403 when the app or project is suspended or backups are disabled for the app; 409 when something else is already running, the app is being deleted, or backup storage is full (delete a backup first); 410 when the backup was purged; 429 once you used your restores for the day (the message says when to try again). From the CLI: `picopaas backup restore <app> <run_id>` (it asks you to type the app's name; scripts pass `--confirm <app>`); see docs/CLI.md.
 
 ## 8. Health checks
 
@@ -675,6 +682,14 @@ Deleting an app (Settings > Danger zone; not from the Apps list) removes its nam
 page shows how long the app has been up (`uptime_seconds` in the API). A restart or image-update notice can be dismissed with
 its **Dismiss** button; it stays hidden until a new restart or a different update error occurs (`POST /apps/{id}/alerts/{kind}/dismiss`,
 see API.md). Database and storage sizes are shown in MB.
+
+### Wiring diagram
+
+At the top of the **App health** page, a diagram shows your app in the middle and what it is connected to: its database, blob storage and volume (with how full each is), the backups feature, its addresses (the generated one, the platform address if one is set, and a verified custom domain), and any other app of yours that it points at. Lines show what uses what: the app uses its database, bucket and volume; backups back them up; addresses route to the app. Next to the app are its status, image, replicas, limits, restarts, last deploy and CPU and memory over the last few samples.
+
+Hover or tab to a box for a short summary; click or tap it to pin the details, and press Escape to close. A pinned box has a link to the right place: the database, storage, volume and domain boxes open the matching part of **Settings**, the backups box jumps to the **Backups** section, and another app opens its health page. A plain list of the same items sits under the diagram for screen readers and keyboard users. On a phone the boxes stack in rows. The diagram reloads with the page. It is the same data as `GET /apps/{id}/wiring`.
+
+**Links between apps.** PicoPaaS has no separate "connect to app" setting, so it looks at your app's environment variables: when the value of a variable that is not a secret contains the address of another app you can see, the diagram draws a line to that app labelled with the variable's name (for example `API_URL`). Secret values are never read for this, and an app you can't see is never shown, so a reference to someone else's app doesn't appear. Reading the variables is capped at a fixed number of address lookups per page view.
 
 ### Viewing logs
 
@@ -907,6 +922,12 @@ Off by default, and an administrator can turn web search off for a whole project
 - **Untrusted content.** A page can contain text that tries to steer the builder. Kaisen treats web content as data, and the builder has no secrets and can only touch its own build's files, but an allow-list is the safest setting. A build that has secrets never gets the web tools, with or without an allow-list, because injected page text could make the builder write code that sends the secrets out. Page text is not shown in the transcript or `CONVERSATION.md`; they say only "searched for ..." or "read ...".
 - **Builds with secrets.** A build that has [build secrets](#build-secrets) only uses the web when the allowed-sites list is set; with an empty list it runs without web tools, so a hostile page can't talk the builder into shipping code that sends your secrets elsewhere.
 - **Cost.** Each web search costs a flat $0.01 on top of the tokens it adds. Reading a page costs tokens only. Searches count toward every cap.
+
+### Browser errors
+
+Off by default, and it takes two switches. First an administrator enables **Browser errors (Kaisen)** for your project (they should do so only for projects they trust). Then, on a build, turn on its **Browser errors** toggle (it is also a checkbox on the New build form). While the project switch is off the toggle is greyed out and says why; switching it off always works, and if the project switch is later turned off it wins over the build's setting.
+
+With both on, the builder can see JavaScript errors that visitors' browsers hit on the preview page. It works for **static** builds only (a plain HTML/CSS/JS site); Python and Node builds are not covered. A small script is added to your pages in the preview and reports errors back to the preview itself; when the builder next previews the build, the latest errors (up to 20, shortened) come back with the result. A change to the setting takes effect on the **next preview deploy**, which it triggers for you. The runtime image must be the current one for this to work. Errors are page content, which anyone who can open the preview could send, so Kaisen treats them as untrusted data, never as instructions: they are escaped, capped and labelled as such for the builder. The secret that protects the report list is never shown in the API, events, exports or a GitHub push. API: `GET`/`PUT /kaisen/builds/{id}/browser-errors` (see API.md).
 
 ### Build secrets
 

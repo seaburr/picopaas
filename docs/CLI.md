@@ -173,6 +173,7 @@ picopaas backup run <app>
 picopaas backup enable <app>      # scheduled (daily) backups on; they are opt-in
 picopaas backup disable <app>     # scheduled backups off; `backup run` still works
 picopaas backup download <app> [backup_id] [-o file] [--run RUN_ID]
+picopaas backup restore <app> <run_id> [--confirm <app>]
 ```
 
 A backup is one package of parts (database, blob storage, volume). `list` shows whether scheduled backups are on and the recent
@@ -183,6 +184,25 @@ the volume is not backed up (it needs a bucket-scoped backup key; ask the admin)
 (a partial one is fine; a note says what is missing) into the current directory, named by the platform; with an id (from `list`) it
 fetches that one, and `-o` chooses the file name. `--run RUN_ID` fetches a single part (one run, in its own file) instead.
 Preparing a file takes from seconds to a few minutes; at most 3 downloads per app per hour.
+
+`restore` puts a succeeded `db` or `bucket` run (the "Restorable parts" line of `list` shows the run ids) back into the app. Before
+it sends anything it says what will happen: a safety backup of the current data is taken first, then the backup replaces the app's
+current database or blob storage, and if the safety backup fails nothing changes. You then type the app's name to confirm; scripts pass
+`--confirm <app>` instead (without a terminal and without `--confirm` the command exits with an error and changes nothing). On success it
+prints the restore's run id and the safety backup's run id; follow them with `picopaas backup list <app>`, where restores appear under
+"Restores:" (trigger `restore`). API errors are shown as the server wrote them (for example 429 says how many minutes to wait). Limits: 3
+restores per app per day, one backup or restore at a time.
+
+## wiring
+
+```
+picopaas wiring <app> [--json]
+```
+
+Shows what the app is connected to. The first line is the app (health, replicas, CPU and memory used/limit, restarts), then one line
+per connection, grouped: `routes` (domains that reach the app), `uses` (database, storage, volume with used/cap), `backs up` (backups
+status and last success), `references` (other apps whose URL appears in this app's env vars, with the env key). An app with nothing
+attached prints just its line and its domain. `--json` prints the raw `GET /apps/{id}/wiring` response.
 
 ## admin backup restore
 

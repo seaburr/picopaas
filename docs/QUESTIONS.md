@@ -92,6 +92,10 @@ background on each item if you want it.
   Recommend verifying on flavor change too (one line). Admin-only, availability only. OK to add?
 
 
+- **Browser errors reaching the builder: accept the residual? (security-reviewer 2026-11-29, PENTEST K169, INFO)** Visitors of a preview can
+  put text in front of the builder; it is fenced, capped and double opt-in. Recommend accepting for now and enabling the project flag
+  only on projects you trust until live probes after deploy are done. OK?
+
 ## To-dos (only you can do these)
 
 - [ ] **Before turning Kaisen uploads on for your test project (2026-11-03):** (1) ~~managed MySQL `max_allowed_packet`~~ DONE 2026-11-03 (qa-tester, live via a throwaway Adminer app, deleted): `@@global.max_allowed_packet` = 67108864 (64 MiB, well above the 16 MiB needed), MySQL 8.4.11, node `picopaas-mysql-nyc3-2`, host = the `primary` db-server (`private-picopaas-mysql-nyc3-do-user-1298308-0...`); (2) ~~kaisen-imgproc running~~ and (3) ~~node room~~ confirmed by the successful rollout of kaisen-imgproc in deploy 41716416534 (still worth a glance at `kubectl top pod` for peak memory with an ~8 MP image). Remaining for you: turn it on in Admin, Projects, Kaisen uploads.
