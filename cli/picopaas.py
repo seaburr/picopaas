@@ -532,8 +532,10 @@ def cmd_backup_list(c, args) -> None:
     if sets is None:  # an older server: only the flat list of runs
         _print_runs(a, b.get("runs") or [])
         return
+    runs = b.get("runs") or []
     if not sets:
         print("No backups yet. Run one with: picopaas backup run " + a["name"])
+        _print_restores(runs)
         return
     print(f"{'ID':>6}  {'HOW':<10} {'STATUS':<10} {'PARTS':<22} {'SIZE':>9}  WHEN")
     for st in sets:
@@ -543,6 +545,24 @@ def cmd_backup_list(c, args) -> None:
             if p.get("error"):
                 print(f"{'':>8}{p['kind']}: {p['error']}")
     print(f"Download one with: picopaas backup download {shlex.quote(a['name'])} [ID]")
+    _print_restores(runs)
+    parts = [(p["run_id"], p["kind"], st["id"]) for st in sets for p in st["parts"]
+             if p["status"] == "succeeded" and p["kind"] in ("db", "bucket")]
+    if parts:
+        print("Restorable parts (run id, kind, backup): " + "; ".join(f"{r} {k} (backup {i})" for r, k, i in parts))
+        print(f"Restore one with: picopaas backup restore {shlex.quote(a['name'])} RUN_ID")
+
+
+def _print_restores(runs: list) -> None:
+    """Restores are runs with trigger "restore"; they belong to no backup, so they get their own rows."""
+    rs = [r for r in runs if r.get("trigger") == "restore"]
+    if not rs:
+        return
+    print("Restores:")
+    for r in rs:
+        src = f" from run {r['source_run_id']}" if r.get("source_run_id") else ""
+        print(f"{r['id']:>6}  restore {r['kind']:<7}{src}  {_word(r['status'])}  {_ago_text(r['created_at'])}"
+              + (f"  ({r['error']})" if r.get("error") else ""))
 
 
 def _print_runs(a: dict, runs: list) -> None:
@@ -554,6 +574,57 @@ def _print_runs(a: dict, runs: list) -> None:
         size = f"{_mb(r['bytes_added'])} MB" if r.get("bytes_added") is not None else "-"
         line = f"{r['id']:>6}  {r['kind']:<8} {r['trigger']:<10} {r['status']:<10} {size:>9}  {_ago_text(r['created_at'])}"
         print(line + (f"  ({r['error']})" if r.get("error") else ""))
+
+
+def cmd_backup_restore(c, args) -> None:
+    a = _find_app(c, args.name)
+    print(f"Restoring backup run {args.run_id} into {a['name']}:\n"
+          "  1. A safety backup of the current data is taken first.\n"
+          "  2. Then the backup replaces the app's current database or blob storage.\n"
+          "  3. If the safety backup fails, nothing changes.")
+    confirm = args.confirm
+    if confirm is None:
+        if not sys.stdin.isatty():
+            raise CliError(f"Not a terminal: pass --confirm {a['name']} to confirm the restore.")
+        confirm = input(f"Type the app's name ({a['name']}) to confirm: ").strip()
+    if confirm != a["name"]:
+        raise CliError("The name doesn't match the app's name; nothing was restored.")
+    r = _request(c, "POST", f"/apps/{a['id']}/backups/{args.run_id}/restore", json={"confirm": confirm}).json()
+    print(f"Restore queued as run {r['id']} (safety backup: run {r.get('safety_run_id')}); it starts once the safety backup succeeds.\n"
+          f"Follow it with: picopaas backup list {shlex.quote(a['name'])}")
+
+
+def cmd_wiring(c, args) -> None:
+    a = _find_app(c, args.name)
+    w = _request(c, "GET", f"/apps/{a['id']}/wiring").json()
+    if args.json:
+        print(json.dumps(w, indent=2))
+        return
+    ap = w["app"]
+    num = lambda n: "-" if n is None else f"{n}"  # noqa: E731
+    print(f"{ap['name']}: {ap['health']}, {ap['replicas']} replica(s), cpu {num(ap.get('latest_cpu_m'))}/{ap['cpu_m_limit']}m, "
+          f"memory {num(ap.get('latest_memory_mb'))}/{ap['memory_mb_limit']} MB, {ap.get('restarts') or 0} restarts")
+    nodes = {n["id"]: n for n in w.get("nodes") or []}
+    order = ("routes", "uses", "backs_up", "references")
+    edges = sorted(w.get("edges") or [], key=lambda e: order.index(e["kind"]) if e["kind"] in order else len(order))
+    for e in edges:
+        kind, src, dst = e["kind"], nodes.get(e["from"]) or {}, nodes.get(e["to"]) or {}
+        det = dst.get("detail") or {}
+        if kind == "routes":
+            text = f"{src.get('label', e['from'])}" + (f" ({src['status']})" if src.get("status") else "")
+        elif kind == "uses":
+            text = f"{dst.get('label', e['to'])} [{dst.get('kind', '')}] {dst.get('status', '')}"
+            if det.get("cap_bytes"):
+                text += f", {_mb(det.get('used_bytes') or 0)} / {_mb(det['cap_bytes'])} MB"
+            elif det.get("size_gi"):
+                text += f", {det['size_gi']} GiB at {det.get('mount_path')}"
+        elif kind == "backs_up":
+            last = (src.get("detail") or {}).get("last_success_at")
+            text = f"{dst.get('label', e['to'])}: backups {src.get('status', '?')}, " + (
+                f"last success {_ago_text(last)}" if last else "no successful backup yet")
+        else:
+            text = f"{dst.get('label', e['to'])} ({det.get('url') or '-'}) via {e.get('label')}"
+        print(f"  {kind.replace('_', ' ')}: {text}")
 
 
 def cmd_backup_run(c, args) -> None:
@@ -733,7 +804,7 @@ def build_parser() -> argparse.ArgumentParser:
     g3.add_argument("--verify", action="store_true", help="check the DNS records and activate the domain")
     g3.add_argument("--remove", action="store_true", help="detach the custom domain")
     dm.set_defaults(fn=cmd_domain)
-    bk = sub.add_parser("backup", help="list, run, enable or download an app's backups")
+    bk = sub.add_parser("backup", help="list, run, enable, download or restore an app's backups")
     bsub = bk.add_subparsers(dest="backup_cmd", required=True)
     bl = bsub.add_parser("list", help="show backup settings and recent backups")
     bl.add_argument("name", help="the app's name")
@@ -745,12 +816,21 @@ def build_parser() -> argparse.ArgumentParser:
         be = bsub.add_parser(word, help=h)
         be.add_argument("name", help="the app's name")
         be.set_defaults(fn=cmd_backup_enable)
+    bre = bsub.add_parser("restore", help="restore a database or blob storage backup run into the app (replaces its data)")
+    bre.add_argument("name", help="the app's name")
+    bre.add_argument("run_id", type=int, help="a succeeded db or bucket run id (see `backup list`)")
+    bre.add_argument("--confirm", metavar="APP_NAME", help="the app's name, instead of typing it (for scripts)")
+    bre.set_defaults(fn=cmd_backup_restore)
     bd = bsub.add_parser("download", help="download a backup as one .tar.gz package (default: the newest finished backup)")
     bd.add_argument("name", help="the app's name")
     bd.add_argument("set_id", nargs="?", type=int, help="a backup ID from `backup list` (default: the newest finished one)")
     bd.add_argument("--run", type=int, metavar="RUN_ID", help="download one part (a single run) instead of the whole package")
     bd.add_argument("-o", "--output", help="local file (default: the name the platform suggests)")
     bd.set_defaults(fn=cmd_backup_download)
+    wi = sub.add_parser("wiring", help="show what an app is wired to: domains, database, storage, volume, backups, other apps")
+    wi.add_argument("name", help="the app's name")
+    wi.add_argument("--json", action="store_true", help="print the raw API response")
+    wi.set_defaults(fn=cmd_wiring)
     ad = sub.add_parser("admin", help="platform administrator commands")
     asub = ad.add_subparsers(dest="admin_command", required=True)
     ab = asub.add_parser("backup", help="backup helpers").add_subparsers(dest="backup_command", required=True)
