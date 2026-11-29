@@ -319,9 +319,9 @@ def prefix(kind: str) -> str:
 _prefix = prefix
 
 
-def _event(session: Session, app_id: int, run_id: int, message: str, at: datetime) -> None:
-    session.add(models.AppEvent(app_id=app_id, at=at, kind="backup_failed", message=message[:255],
-                                dedupe_key=f"backup-{run_id}"))
+def _event(session: Session, app_id: int, run_id: int, message: str, at: datetime, kind: str = "backup_failed") -> None:
+    session.add(models.AppEvent(app_id=app_id, at=at, kind=kind, message=message[:255],
+                                dedupe_key=f"{'backup' if kind == 'backup_failed' else kind}-{run_id}"))
     session.flush()
     old = session.execute(
         select(models.AppEvent.id).where(models.AppEvent.app_id == app_id)
@@ -810,6 +810,16 @@ def _start_queued(session: Session, runner: BackupRunner, now: datetime) -> None
         export = run.trigger == "export"
         if run.trigger in ("delete", "prune", "purge") and any(r.app_id == run.app_id and r.kind == run.kind for r in running):
             continue  # forget --prune takes the repo's exclusive lock: wait until nothing else runs on this (app, kind) repo
+        if restore and run.set_id is not None:  # an owner restore waits for its safety backup, and never runs without one
+            safety = session.execute(select(models.BackupRun).where(
+                models.BackupRun.set_id == run.set_id, models.BackupRun.kind == run.kind,
+                models.BackupRun.trigger.in_(BACKUP_TRIGGERS))).scalars().all()
+            if any(r.status in ACTIVE for r in safety):
+                continue
+            if not any(r.status == "succeeded" for r in safety):
+                _finish(session, run, None, ok=False, now=now,
+                        error="the safety backup taken before the restore did not finish, so nothing was restored")
+                continue
         if run.kind == "package" and any(r.kind == "package" for r in running):
             continue  # a package's scratch is the biggest Job there is: one at a time (deploy/platform/backup.yaml quota)
         if app is None or (cfg is None and not restore and not export):
@@ -1012,9 +1022,10 @@ def _build_prune_env(session: Session, app: models.App, cfg: models.AppBackupCon
 class RestoreRefused(Exception):
     """Raised by enqueue_restore with a message that is safe to show to the admin."""
 
-    def __init__(self, message: str, status: int = 422) -> None:
+    def __init__(self, message: str, status: int = 422, retry_after: Optional[int] = None) -> None:
         super().__init__(message)
         self.status = status
+        self.retry_after = retry_after
 
 
 def enqueue_restore(session: Session, source: models.BackupRun, target: models.App, overwrite_source: bool,
@@ -1054,6 +1065,70 @@ def enqueue_restore(session: Session, source: models.BackupRun, target: models.A
     return run
 
 
+OWNER_RESTORE_WINDOW = timedelta(hours=24)
+
+
+def owner_restores_in_window(session: Session, app_id: int, now: Optional[datetime] = None) -> list[datetime]:
+    now = _now(now)
+    return sorted(_naive(c) for c in session.execute(select(models.BackupRun.created_at).where(
+        models.BackupRun.app_id == app_id, models.BackupRun.trigger == "restore",
+        models.BackupRun.created_at > now - OWNER_RESTORE_WINDOW)).scalars())
+
+
+def enqueue_owner_restore(session: Session, app: models.App, source: models.BackupRun, now: Optional[datetime] = None,
+                          ) -> tuple[models.BackupRun, models.BackupRun]:
+    """Owner self-serve restore of one of `app`'s own backups over the app itself. Queues a safety backup of the same
+    kind (a one-part set) and the restore run (`set_id` = that set); the tick starts the restore only after the safety
+    backup succeeded. Returns (restore run, safety run). Raises RestoreRefused. The caller holds lock_app and commits."""
+    now = _now(now)
+    if app.status == "suspended":
+        raise RestoreRefused("This app is suspended, so nothing can be restored into it.", 403)
+    project = session.get(models.Project, app.project_id) if app.project_id else None
+    if project is not None and project.status == "suspended":
+        raise RestoreRefused("The app's project is suspended, so nothing can be restored into it.", 403)
+    if source.app_id != app.id or source.status == "deleted":
+        raise RestoreRefused("We can't find that backup run.", 404)
+    if source.trigger not in BACKUP_TRIGGERS or source.kind not in RESTORABLE:
+        raise RestoreRefused("Only database and blob storage backups can be restored.")
+    if source.status == "deleting":
+        raise RestoreRefused("That backup is being deleted.", 409)
+    if source.status != "succeeded" or not source.snapshot_id:
+        raise RestoreRefused("That backup run didn't finish successfully, so there is no snapshot to restore.")
+    cfg = session.get(models.AppBackupConfig, app.id)
+    if cfg is None or cfg.repo_password_enc is None or cfg.purged_at is not None:
+        raise RestoreRefused("The repository for that backup has been purged.", 410)
+    if cfg.admin_disabled:
+        raise RestoreRefused(ADMIN_DISABLED_MSG + ADMIN_DISABLED_KEPT, 403)
+    if source.kind == "db" and app.database is None:
+        raise RestoreRefused("This app has no database to restore into.")
+    if source.kind == "bucket":
+        if app.storage is None:
+            raise RestoreRefused("This app has no blob storage to restore into.")
+        if app.storage.over_quota:
+            raise RestoreRefused("The app's bucket is over its quota (read-only). Free space first.")
+    if active_run(session, app.id) is not None:
+        raise RestoreRefused("A backup or restore is already queued or running for this app.", 409)
+    recent = owner_restores_in_window(session, app.id, now)
+    limit = config.OWNER_RESTORES_PER_DAY
+    if len(recent) >= limit:
+        wait = int((recent[len(recent) - limit] + OWNER_RESTORE_WINDOW - now).total_seconds()) + 1
+        raise RestoreRefused(f"You can restore {limit} time{'' if limit == 1 else 's'} per day for this app. "
+                             f"Try again in {max(1, wait // 60)} minutes.", 429, retry_after=wait)
+    if repo_bytes(cfg) >= app_cap_bytes(session, cfg):
+        raise RestoreRefused("There is no room in this app's backup storage for the safety backup taken before a restore. "
+                             "Delete a backup you no longer need, then try again.", 409)
+    if total_repo_bytes(session) >= total_cap_bytes(session):
+        raise RestoreRefused(PLATFORM_FULL_MSG, 409)
+    st, (safety,) = enqueue_set(session, app, [source.kind], "manual", now)
+    run = models.BackupRun(app_id=app.id, kind=source.kind, trigger="restore", status="queued", created_at=now,
+                           source_run_id=source.id, set_id=st.id)
+    session.add(run)
+    session.flush()
+    _event(session, app.id, run.id, f"A restore of the {source.kind} backup from {_naive(source.created_at):%Y-%m-%d %H:%M} UTC was requested.",
+           now, kind="restore")
+    return run, safety
+
+
 def _build_restore_env(session: Session, run: models.BackupRun, target: models.App, now: datetime) -> dict[str, str]:
     source = session.get(models.BackupRun, run.source_run_id) if run.source_run_id else None
     src_cfg = session.get(models.AppBackupConfig, source.app_id) if source is not None else None
@@ -1062,7 +1137,9 @@ def _build_restore_env(session: Session, run: models.BackupRun, target: models.A
     target_project = session.get(models.Project, target.project_id) if target.project_id else None
     if target_project is not None and target_project.status == "suspended":
         raise ValueError("the target app's project was suspended after this restore was queued")  # re-checked at start
-    if source.app_id == target.id and target.status != "suspended":
+    if run.set_id is not None and target.status == "suspended":
+        raise ValueError("the app was suspended after this restore was queued")  # owner restore: nothing writes to a suspended app
+    if source.app_id == target.id and target.status != "suspended" and run.set_id is None:  # set_id: owner restore, see enqueue_owner_restore
         raise ValueError("the app is no longer suspended")
     env = _repo_env(session, source.app_id, source.kind, src_cfg)
     env.update({"MODE": "restore", "KIND": source.kind, "SNAPSHOT": source.snapshot_id, "TAG": "restore"})

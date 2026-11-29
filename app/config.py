@@ -463,6 +463,7 @@ BACKUP_SCHEDULE_HOUR = int(os.environ.get("BACKUP_SCHEDULE_HOUR", 3))  # UTC; ea
 BACKUP_MAX_CONCURRENT = int(os.environ.get("BACKUP_MAX_CONCURRENT", 2))  # Jobs running at once (shared 2 vCPU node)
 BACKUP_TICK_SECONDS = int(os.environ.get("BACKUP_TICK_SECONDS", 60))
 BACKUP_DELETED_RETENTION_DAYS = int(os.environ.get("BACKUP_DELETED_RETENTION_DAYS", 14))  # repos kept after app delete
+OWNER_RESTORES_PER_DAY = int(os.environ.get("OWNER_RESTORES_PER_DAY", 3))  # self-serve restores per app, rolling 24 h
 BACKUP_MANUAL_MIN_INTERVAL_MINUTES = 60  # on-demand backups: one per app per hour
 BACKUP_JOB_DEADLINE_SECONDS = int(os.environ.get("BACKUP_JOB_DEADLINE_SECONDS", 1800))
 # Orphan sweeper (app/backup_sweeper.py): every N minutes the leader reconciles runs stuck after a restart / lost Job and
@@ -850,3 +851,16 @@ SECURITY_ALERT_KAISEN_HOUR_USD = 5.0         # rule 6: any one clock hour (also 
 SECURITY_ALERT_MASS_ACCOUNT_CHANGES = 20     # rule 7: approve/delete/reject ...
 SECURITY_ALERT_MASS_ACCOUNT_MINUTES = 60     # ... inside this many minutes
 SECURITY_ALERT_MAX_AUDIT_ROWS = 20000        # hard cap on audit rows one rule loads per run (bounds memory under a flood)
+
+# Wiring diagram (GET /apps/{id}/wiring): newest CPU/memory samples returned as the small series on the app node.
+WIRING_SERIES_POINTS = int(os.environ.get("WIRING_SERIES_POINTS", 30))
+
+
+# Kaisen browser errors (docs/design/kaisen.md "Browser errors"). Off per project unless a platform admin enables
+# projects.kaisen_browser_errors_enabled; off per build unless its member turns it on. Static builds only. The runtime's
+# own caps (ring of 50 events, 4 KB report bodies, 30 reports/min per client) live in images/kaisen-runtime/boot.py.
+KAISEN_BROWSER_ERRORS_SHOWN_MAX = 20  # events shown to the builder per deploy_preview
+KAISEN_BROWSER_ERRORS_MESSAGE_CHARS = 300  # per message / url, after escaping
+KAISEN_BROWSER_ERRORS_RESULT_BYTES = 1500  # the whole section; the log tail gives up room for it
+KAISEN_BROWSER_ERRORS_FETCH_BYTES = 32 * 1024  # most bytes read from /__kaisen/errors
+KAISEN_BROWSER_ERRORS_TOKEN_ENV = "KAISEN_BROWSER_ERRORS_TOKEN"  # per-deploy secret, only ever in the app's env

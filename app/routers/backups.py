@@ -407,6 +407,47 @@ def restore_backup(run_id: int, body: RestoreIn, db: Session = Depends(get_db),
     return BackupRunOut.model_validate(run)
 
 
+class OwnerRestoreIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm: str = Field(max_length=253, description="The app's name, exactly")
+
+
+class OwnerRestoreOut(BackupRunOut):
+    safety_run_id: Optional[int] = None  # the backup of the current data taken first; the restore starts when it succeeds
+
+
+@router.post("/{app_id}/backups/{run_id}/restore", response_model=OwnerRestoreOut, status_code=202)
+def owner_restore_backup(app_id: int, run_id: int, body: OwnerRestoreIn, db: Session = Depends(get_db),
+                         user: models.User = Depends(get_active_user)):
+    """Restore one of this app's own succeeded database or blob storage backups OVER the app's current data.
+    `confirm` must equal the app's name. A safety backup of the current data is queued first (`safety_run_id`); the restore
+    starts only after it succeeds, and fails (nothing restored) if it doesn't. One backup or restore at a time per app (409);
+    `OWNER_RESTORES_PER_DAY` restores per app per rolling 24 h (429, Retry-After). Poll GET /apps/{id}/backups: the restore is
+    in `runs` (trigger `restore`, `source_run_id` = this run)."""
+    app = _get_app_or_404(db, app_id, user)
+    _require_usable()
+    if app.status == "suspended":
+        raise HTTPException(status_code=403, detail="This app is suspended, so nothing can be restored into it.")
+    source = db.get(models.BackupRun, run_id)
+    if source is None or source.app_id != app.id or source.status == "deleted":
+        raise HTTPException(status_code=404, detail="We can't find that backup run.")
+    if body.confirm != app.name:
+        raise HTTPException(status_code=422, detail="Type the app's name exactly to confirm the restore.")
+    backups.lock_app(db, app)
+    try:
+        run, safety = backups.enqueue_owner_restore(db, app, source)
+    except backups.RestoreRefused as exc:
+        db.rollback()
+        headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+        raise HTTPException(status_code=exc.status, detail=str(exc), headers=headers) from None
+    db.commit()
+    audit.record(db, user, "backup.restore_requested", "app", app.id,
+                 f"run={run.id} from_run={source.id} kind={source.kind} safety_run={safety.id}")
+    out = OwnerRestoreOut.model_validate(run)
+    out.safety_run_id = safety.id
+    return out
+
+
 class BackupExportOut(BaseModel):
     export_id: int
     run_id: int = 0  # the backup run being downloaded (0 for a whole-backup package: see set_id)
