@@ -22,6 +22,8 @@ def _seed_app(session) -> int:
     session.flush()
     app = models.App(owner_id=user.id, name="k171", hostname="k171.example.test", image="x/y:1", port=8080)
     session.add(app)
+    session.flush()
+    backups.ensure_config(session, app)  # an app has its backup config before anyone backs up or restores
     session.commit()
     return app.id
 
@@ -79,8 +81,11 @@ def test_lock_app_waiter_sees_the_run_the_other_request_committed():
 
         def second():
             started.set()
-            backups.lock_app(s2, app2)  # blocks until request 1 commits
-            seen["active"] = backups.active_run(s2, aid)
+            try:
+                backups.lock_app(s2, app2)  # blocks until request 1 commits
+                seen["active"] = backups.active_run(s2, aid)
+            except Exception as exc:  # surface the real error instead of a KeyError below
+                seen["error"] = repr(exc)
 
         t = threading.Thread(target=second)
         t.start()
@@ -90,6 +95,7 @@ def test_lock_app_waiter_sees_the_run_the_other_request_committed():
         s1.commit()
         t.join(15)
         assert not t.is_alive()
+        assert "error" not in seen, seen.get("error")
         assert seen["active"] is not None, "the waiting request read a stale snapshot and missed the committed run"
         s1.close()
         s2.close()
