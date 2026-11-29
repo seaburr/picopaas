@@ -7,6 +7,8 @@ background on each item if you want it.
 
 ## Open questions
 
+- **K174 (security):** cap and last-admin checks that lock a row can still read a stale view on MySQL; decide whether to switch the engine to READ COMMITTED or re-read under lock (details in the private log).
+
 - **API key cap (K159): answered 2026-11-18, Chas: "25 should be enough."** `MAX_ACTIVE_API_KEYS_PER_USER` default is now 25.
 - **ARTEX hardening (2026-11-17), answered 2026-11-18** (details in the private security log, K148-K156): db-servers
   and platform-host done; scoped cloud credentials: Chas handles; API docs behind login and the security log moved
