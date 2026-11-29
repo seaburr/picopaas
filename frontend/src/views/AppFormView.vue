@@ -588,7 +588,7 @@ async function onSubmit() {
           <fieldset>
             <legend class="label">Add-ons</legend>
             <div class="space-y-2">
-              <label class="flex items-start gap-2 text-sm text-zinc-200">
+              <label id="database" class="flex scroll-mt-4 items-start gap-2 text-sm text-zinc-200">
                 <input v-model="form.want_db" type="checkbox" :disabled="isEdit || dbOff" class="check mt-0.5" />
                 <span>
                   Database <span class="text-zinc-400">({{ dbLabel }})</span>
@@ -610,7 +610,7 @@ async function onSubmit() {
                 <span v-if="isEdit" class="help mt-0! self-center">Engine can't be changed after creation.</span>
               </fieldset>
               <p v-if="form.want_db && !isEdit && !availableEngines.includes('pg')" class="help ml-6 mt-0! text-amber-300!" data-testid="pg-unavailable">PostgreSQL is not available. Contact your platform administrator.</p>
-              <label class="flex items-start gap-2 text-sm text-zinc-200">
+              <label id="storage" class="flex scroll-mt-4 items-start gap-2 text-sm text-zinc-200">
                 <input v-model="form.want_storage" type="checkbox" :disabled="isEdit || storageOff" class="check mt-0.5" />
                 <span>
                   Blob storage <span class="text-zinc-400">({{ bucketLabel }})</span>
@@ -622,7 +622,7 @@ async function onSubmit() {
             <p class="help">Can't be changed after creation.</p>
           </fieldset>
 
-          <fieldset v-if="volumesOn || volAttached">
+          <fieldset v-if="volumesOn || volAttached" id="volume" class="scroll-mt-4">
             <legend class="label">Persistent volume</legend>
             <p class="help mt-0! mb-1">A disk mounted into your container that survives restarts.</p>
             <label class="flex items-start gap-2 text-sm text-zinc-200">

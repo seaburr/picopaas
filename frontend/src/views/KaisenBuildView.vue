@@ -8,6 +8,7 @@ import BuildFilesDrawer from '../components/BuildFilesDrawer.vue'
 import BuildConversation from '../components/BuildConversation.vue'
 import BuildOutputFields from '../components/BuildOutputFields.vue'
 import BuildLastDeployment from '../components/BuildLastDeployment.vue'
+import BuildBrowserErrors from '../components/BuildBrowserErrors.vue'
 import BuildSecrets from '../components/BuildSecrets.vue'
 import BuildRestorePoints from '../components/BuildRestorePoints.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
@@ -634,6 +635,8 @@ async function doDelete() {
               </details>
 
               <BuildSecrets :build-id="build.id" :secrets="build.secrets ?? []" :can-edit="canRun" :can-deploy="canRun && !!build.app_id && !active" :deploying="busy === 'deploy'" @changed="(sec) => { if (build) build = { ...build, secrets: sec } }" @deploy="deployAgain" />
+
+              <BuildBrowserErrors :build-id="build.id" :state="build.browser_errors" :can-edit="canRun" @changed="(be) => { if (build) build = { ...build, browser_errors: be } }" />
 
               <BuildRestorePoints :build-id="build.id" :now="now" :active="active" :waiting="!!waitingRun" :can-run="canRun" :kept="build.snapshots_kept" :can-deploy="canRun && !!build.app_id && !active" :deploying="busy === 'deploy'" :refresh-key="build.runs.length + ':' + active" @restored="load(false)" @deploy="deployAgain" @fork="openFork" />
 

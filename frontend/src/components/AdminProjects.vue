@@ -67,8 +67,8 @@ const summary = ref<KaisenUploadsPlatformSummary | null>(null)
 getKaisenUploadsSummary().then((s) => (summary.value = s)).catch(() => (summary.value = null))
 const flagBusy = ref<number | null>(null)
 // Optimistic: flip the row, roll back and show a toast if the server refuses.
-async function toggleFeature(p: AdminProject, field: 'kaisen_web_search' | 'kaisen_uploads', value: boolean) {
-  const key = field === 'kaisen_web_search' ? 'kaisen_web_search_enabled' : 'kaisen_uploads_enabled'
+async function toggleFeature(p: AdminProject, field: 'kaisen_web_search' | 'kaisen_uploads' | 'kaisen_browser_errors', value: boolean) {
+  const key = field === 'kaisen_web_search' ? 'kaisen_web_search_enabled' : field === 'kaisen_uploads' ? 'kaisen_uploads_enabled' : 'kaisen_browser_errors_enabled'
   const before = p[key]
   p[key] = value
   flagBusy.value = p.id
@@ -76,7 +76,7 @@ async function toggleFeature(p: AdminProject, field: 'kaisen_web_search' | 'kais
     await setProjectFeatures(p.id, { [field]: value })
   } catch (e) {
     p[key] = before
-    toast.error(`Couldn't change ${field === 'kaisen_web_search' ? 'web search' : 'file uploads'} for ${p.name}: ${e instanceof ApiError ? e.message : 'unknown error'}`)
+    toast.error(`Couldn't change ${field === 'kaisen_web_search' ? 'web search' : field === 'kaisen_uploads' ? 'file uploads' : 'browser errors'} for ${p.name}: ${e instanceof ApiError ? e.message : 'unknown error'}`)
   } finally {
     flagBusy.value = null
   }
@@ -151,7 +151,7 @@ async function confirmUnsuspend() {
     <div class="mb-3">
       <h2 class="section-title">Projects</h2>
       <p v-if="summary" class="help">Kaisen upload storage: {{ fmtSize(summary.platform_bytes) }} of {{ fmtSize(summary.platform_limit_bytes) }} ({{ Math.round(summary.percent) }}%{{ summary.warn ? ', nearly full' : '' }}), {{ summary.files }} files.</p>
-      <p class="help">App limit is the most apps a project may hold. Leave it blank to use the default from settings<template v-if="defaultLimit !== null"> ({{ defaultLimit }} apps)</template>. Features turn Kaisen web search and file uploads on or off per project.</p>
+      <p class="help">App limit is the most apps a project may hold. Leave it blank to use the default from settings<template v-if="defaultLimit !== null"> ({{ defaultLimit }} apps)</template>. Features turn Kaisen web search, file uploads and browser error collection on or off per project.</p>
     </div>
     <div class="mb-3">
       <label for="ap-q" class="label">Search projects</label>

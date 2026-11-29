@@ -228,7 +228,7 @@ const suspTitle = computed(() => (props.projectSuspended ? 'Project is suspended
 <template>
   <div>
         <div class="space-y-3">
-          <section class="sec sec-pad" aria-labelledby="h-domain">
+          <section id="domains" class="sec sec-pad scroll-mt-4" aria-labelledby="h-domain">
             <h2 id="h-domain" class="section-title mb-2">Custom domain</h2>
             <p class="help">
               Serve this app on your own domain in addition to <span class="mono">{{ app.hostname }}</span>. We issue a

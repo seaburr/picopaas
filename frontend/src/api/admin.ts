@@ -115,7 +115,7 @@ export const listSuspensions = () => apiFetch<import('../types').Suspension[]>('
 
 export const listAdminProjectsPage = (q: string, limit: number, offset: number) =>
   apiFetch<import('../types').AdminProjectPage>(`/admin/projects?${new URLSearchParams({ q, limit: String(limit), offset: String(offset), include_personal: 'true' })}`)
-export const setProjectFeatures = (projectId: number, body: { kaisen_web_search?: boolean; kaisen_uploads?: boolean }) =>
+export const setProjectFeatures = (projectId: number, body: { kaisen_web_search?: boolean; kaisen_uploads?: boolean; kaisen_browser_errors?: boolean }) =>
   apiFetch<import('../types').ProjectFeatures>(`/admin/projects/${projectId}/features`, { method: 'PUT', body: JSON.stringify(body) })
 export const getKaisenUploadsSummary = () => apiFetch<import('../types').KaisenUploadsPlatformSummary>('/admin/kaisen/uploads/summary')
 

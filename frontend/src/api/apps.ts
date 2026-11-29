@@ -96,3 +96,6 @@ export const dismissAlert = (id: number, kind: string) => apiFetch<App>(`/apps/$
 
 // Health advisor findings for one app (secondary data: callers ignore failures).
 export const getAppAdvice = (id: number) => apiFetch<{ findings: AdviceFinding[] }>(`/apps/${id}/advice`)
+
+// Live aggregate for the wiring diagram on the App health page (members and admins; 404 otherwise).
+export const getWiring = (id: number) => apiFetch<import('../types').Wiring>(`/apps/${id}/wiring`)

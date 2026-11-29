@@ -114,7 +114,7 @@ export interface AppEvent {
   id?: number
   dismissed_at?: string | null
   at: string
-  kind: 'disk' | 'evicted' | 'oom' | 'crashed' | 'rollback' | string
+  kind: 'disk' | 'evicted' | 'oom' | 'crashed' | 'rollback' | 'restore' | string
   message: string
 }
 
@@ -677,6 +677,7 @@ export interface AdminProject {
   suspended_by_email: string | null
   kaisen_uploads_enabled?: boolean
   kaisen_web_search_enabled?: boolean
+  kaisen_browser_errors_enabled?: boolean
 }
 
 export interface AdminProjectPage {
@@ -691,6 +692,7 @@ export interface ProjectFeatures {
   name: string
   kaisen_web_search: boolean
   kaisen_uploads: boolean
+  kaisen_browser_errors: boolean
 }
 
 // GET /admin/suspensions: flat list, newest first. Apps stopped by a project/user carry cause_type + cause_id.
@@ -817,6 +819,16 @@ export interface KaisenBuildDetail extends KaisenBuild {
   uploads?: KaisenUploadsSummary
   push?: KaisenPushJob | null // newest push job
   forked_from?: KaisenForkedFrom | null
+  browser_errors?: KaisenBrowserErrors
+}
+
+// GET/PUT /kaisen/builds/{id}/browser-errors. Static sites only; a change applies on the next preview deploy.
+export interface KaisenBrowserErrors {
+  browser_errors: boolean
+  browser_errors_project_enabled: boolean
+  browser_errors_enabled: boolean
+  browser_errors_disabled_reason: string | null
+  browser_errors_static_only: boolean
 }
 
 // docs/API.md: POST /kaisen/builds/{id}/push returns 202 with this job; poll GET .../push/{push_id}.
@@ -1116,3 +1128,32 @@ export interface SecurityAlert {
   acknowledged_at: string | null
   acknowledged_by: number | null
 }
+
+// GET /apps/{id}/wiring (app/routers/wiring.py). The app itself is "app:<id>" in edges but not in nodes.
+export interface WiringSeriesPoint { ts: string; cpu_m: number; memory_mb: number; pods: number }
+export interface WiringApp {
+  id: number
+  name: string
+  status: string
+  health: 'healthy' | 'unhealthy' | 'suspended' | 'starting' | string
+  image: string
+  url: string
+  replicas: number
+  cpu_m_limit: number
+  memory_mb_limit: number
+  last_deploy_at: string | null
+  latest_cpu_m: number | null
+  latest_memory_mb: number | null
+  series: WiringSeriesPoint[]
+  restarts: number
+}
+export interface WiringNode {
+  id: string
+  kind: 'db' | 'bucket' | 'volume' | 'backups' | 'domain' | 'app' | string
+  label: string
+  status: string
+  detail: Record<string, unknown>
+  link: { page: 'settings' | 'health' | 'backups' | string; anchor: string | null; app_id: number } | null
+}
+export interface WiringEdge { from: string; to: string; kind: 'uses' | 'backs_up' | 'routes' | 'references' | string; label: string }
+export interface Wiring { app: WiringApp; nodes: WiringNode[]; edges: WiringEdge[] }

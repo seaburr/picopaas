@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppWiring from '../components/AppWiring.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AdviceCard from '../components/AdviceCard.vue'
@@ -55,6 +56,7 @@ async function loadApp(quiet = false, first = false) {
     showApp(first ? await store.fetchOneSwr(Number(props.id), showApp) : await store.fetchOne(Number(props.id)))
     loadError.value = ''
     loadVersions()
+    void wiringRef.value?.reload()
   } catch (e) {
     if (first) app.value = null // drop the seeded copy: show the error state, not a page that looks loaded
     if (e instanceof ApiError && e.status === 404) notFound.value = true
@@ -95,10 +97,12 @@ const podCount = computed(() => Math.max(metrics.value?.replicas ?? 1, metrics.v
 async function loadMetrics() {
   try {
     metrics.value = await getMetricsHistory(Number(props.id), (m) => (metrics.value = m))
+    void wiringRef.value?.reload()
   } catch {
     metrics.value = null // older backend or a transient error: the panel stays hidden
   }
 }
+const wiringRef = ref<InstanceType<typeof AppWiring> | null>(null)
 let metricsTimer: ReturnType<typeof setInterval> | null = null
 
 // Recent versions (image history) + rollback
@@ -443,6 +447,8 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
         </p>
       </section>
 
+      <AppWiring ref="wiringRef" :app-id="app.id" />
+
       <AdviceCard :app-id="app.id" :disabled="suspended" @applied="loadApp(true).then(() => syncPoll())" />
 
       <div class="grid gap-x-10 lg:grid-cols-2">
@@ -554,7 +560,7 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
         </section>
       </div>
 
-      <BackupsCard :app-id="app.id" :suspended="suspended" :has-data="!!(app.want_db || app.want_storage)" />
+      <BackupsCard :app-id="app.id" :app-name="app.name" :suspended="suspended" :has-data="!!(app.want_db || app.want_storage)" />
 
       <section id="logs" class="sec sec-pad scroll-mt-4" aria-labelledby="h-logs">
         <details :class="wide ? '' : 'disc'" open @toggle="keepOpen">

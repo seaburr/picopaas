@@ -54,6 +54,7 @@ const improveFull = computed(() => improveIds.value.length >= MAX_IMPROVE_IDS)
 // Starts from the project default; once toggled here it stays as chosen when the project changes.
 const planFirst = ref(false)
 const planTouched = ref(false)
+const browserErrors = ref(false)
 const improveField = () => (improveIds.value.length ? { improve_ids: improveIds.value } : {})
 async function improve() {
   improveError.value = ''
@@ -170,7 +171,7 @@ async function submit() {
   try {
     const heldN = composer.value?.held.length ?? 0
     if (heldN === 0 && draftId.value === null) {
-      const b = await createBuild({ project_id: projectId.value, name: n, brief: brief.value.trim(), output: outputPayload(outForm), plan_first: planFirst.value, ...improveField() })
+      const b = await createBuild({ project_id: projectId.value, name: n, brief: brief.value.trim(), output: outputPayload(outForm), plan_first: planFirst.value, ...(browserErrors.value ? { browser_errors: true } : {}), ...improveField() })
       store.upsert(b)
       if (b.start_error) toast.error(`Build created but not started: ${b.start_error}`)
       router.push(`/kaisen/${b.id}`)
@@ -178,7 +179,7 @@ async function submit() {
     }
     if (draftId.value === null) {
       stage.value = 'creating'
-      const b = await createBuild({ project_id: projectId.value, name: n, brief: brief.value.trim(), output: outputPayload(outForm), start: false, plan_first: planFirst.value, ...improveField() })
+      const b = await createBuild({ project_id: projectId.value, name: n, brief: brief.value.trim(), output: outputPayload(outForm), start: false, plan_first: planFirst.value, ...(browserErrors.value ? { browser_errors: true } : {}), ...improveField() })
       store.upsert(b)
       draftId.value = b.id
     }
@@ -320,6 +321,11 @@ async function startWithout() {
         <div>
           <label class="flex items-center gap-2 text-sm text-zinc-200"><input v-model="planFirst" type="checkbox" class="check" data-testid="plan-first" @change="planTouched = true" /> Confirm the plan first</label>
           <p class="help">Kaisen writes a plan and waits for your go before it builds. Adds one model turn.</p>
+        </div>
+
+        <div>
+          <label class="flex items-center gap-2 text-sm text-zinc-200"><input v-model="browserErrors" type="checkbox" class="check" data-testid="browser-errors" /> Collect browser errors from the preview</label>
+          <p class="help">Static sites only. Takes effect on the next preview deploy. A platform administrator must have turned this on for the project.</p>
         </div>
 
         <details class="disc help" :open="outOpen" @toggle="outOpen = ($event.target as HTMLDetailsElement).open">

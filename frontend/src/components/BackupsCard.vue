@@ -2,16 +2,16 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import IconButton from './IconButton.vue'
-import { backUpNow, deleteBackupSet, downloadBackupSet, getBackupExport, getBackups } from '../api/backups'
+import { backUpNow, deleteBackupSet, downloadBackupSet, getBackupExport, getBackups, restoreBackup } from '../api/backups'
 import { ApiError } from '../api/client'
 import { fullTime, relTime, parseTs, useNow } from '../composables/appUi'
 import { fmt } from '../utils/tz'
 import { useToastStore } from '../stores/toast'
-import type { BackupRunExport, BackupSet, BackupsInfo } from '../types'
+import type { BackupRun, BackupRunExport, BackupSet, BackupSetPart, BackupsInfo } from '../types'
 
 // Backups section for the App health page. One row per backup (a package of db / blob storage / volume parts).
 // Hidden when the platform has backups off / unconfigured / nothing to back up.
-const props = defineProps<{ appId: number; suspended: boolean; hasData: boolean }>()
+const props = defineProps<{ appId: number; appName: string; suspended: boolean; hasData: boolean }>()
 const toast = useToastStore()
 const now = useNow()
 
@@ -43,7 +43,9 @@ const available = computed(() => !!info.value && info.value.feature_enabled && i
 const visible = computed(() => available.value && (props.hasData || (info.value?.kinds.length ?? 0) > 0 || (info.value?.backups?.length ?? 0) > 0))
 const sets = computed(() => info.value?.backups ?? [])
 const live = (x: BackupRunExport | null | undefined) => !!x && (x.status === 'queued' || x.status === 'running')
-const inFlight = computed(() => sets.value.some((b) => b.status === 'running' || b.status === 'deleting'))
+const restoreRuns = computed(() => (info.value?.runs ?? []).filter((r) => r.trigger === 'restore').slice(0, 3))
+const restoreActive = computed(() => (info.value?.runs ?? []).some((r) => r.trigger === 'restore' && (r.status === 'queued' || r.status === 'running')))
+const inFlight = computed(() => sets.value.some((b) => b.status === 'running' || b.status === 'deleting') || restoreActive.value)
 const backupRunning = computed(() => sets.value.some((b) => b.status === 'running'))
 const exportInFlight = computed(() => sets.value.some((b) => live(b.export)))
 
@@ -187,6 +189,41 @@ async function confirmDelete() {
   }
 }
 
+// Owner restore: db and bucket parts only; a safety backup of the current data runs first on the server.
+const resTarget = ref<{ set: BackupSet; part: BackupSetPart } | null>(null)
+const resBusy = ref(false)
+const resError = ref('')
+const restorable = (b: BackupSet) => b.parts.filter((p) => p.status === 'succeeded' && (p.kind === 'db' || p.kind === 'bucket'))
+const resLabel = (k: string) => (k === 'db' ? 'Restore database' : 'Restore storage')
+function openRestore(b: BackupSet, p: BackupSetPart) {
+  resError.value = ''
+  resTarget.value = { set: b, part: p }
+}
+const resMessage = computed(() => {
+  const t = resTarget.value
+  if (!t) return ''
+  const what = t.part.kind === 'db' ? 'database' : 'blob storage'
+  return `Restore the ${kindLabel(t.part.kind).toLowerCase()} backup from ${stamp(t.set.created_at)}. A safety backup of the current ${what} is taken first, then this backup replaces the app's current ${what} contents. If the safety backup fails, nothing is changed.`
+})
+async function confirmRestore(typedName: string) {
+  const t = resTarget.value
+  if (!t || resBusy.value) return
+  resBusy.value = true
+  resError.value = ''
+  try {
+    await restoreBackup(props.appId, t.part.run_id, typedName)
+    toast.success('Restore queued. A safety backup runs first.')
+    resTarget.value = null
+    await load(true)
+  } catch (e) {
+    // 409 busy/full, 422 wrong name or not restorable, 429 daily limit: the detail says what and when.
+    resError.value = errMsg(e, "Couldn't start the restore.")
+  } finally {
+    resBusy.value = false
+  }
+}
+const runLabel = (r: BackupRun) => `${kindLabel(r.kind)} restore`
+
 const clock = (iso: string) => fmt(parseTs(iso), { hour: '2-digit', minute: '2-digit' })
 const nextAt = computed(() => (info.value?.next_backup_at ? clock(info.value.next_backup_at) : ''))
 const when = (iso: string | null) => (iso && !isNaN(parseTs(iso).getTime()) ? relTime(iso, now.value) : '–')
@@ -224,7 +261,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section v-if="loadError || visible" class="sec sec-pad min-w-0" aria-labelledby="h-backups">
+  <section v-if="loadError || visible" id="backups" class="sec sec-pad min-w-0 scroll-mt-4" aria-labelledby="h-backups">
     <div class="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-2">
       <h2 id="h-backups" class="section-title">Backups</h2>
       <span v-if="info && !loadError" class="meta">
@@ -234,7 +271,7 @@ onBeforeUnmount(() => {
       <template v-if="info && !loadError">
         <IconButton label="Backup settings" text="Backup settings" :to="`/apps/${appId}/edit#backups`" />
         <button type="button" class="btn-secondary btn-sm" :disabled="runBusy || inFlight || suspended || locked || full" :aria-describedby="noRun ? 'bk-run-reason' : undefined" @click="runNow">
-          {{ runBusy ? 'Starting…' : backupRunning ? 'Backup running…' : inFlight ? 'Deleting…' : 'Back up now' }}
+          {{ runBusy ? 'Starting…' : backupRunning ? 'Backup running…' : restoreActive ? 'Restore running…' : inFlight ? 'Deleting…' : 'Back up now' }}
         </button>
       </template>
     </div>
@@ -261,6 +298,15 @@ onBeforeUnmount(() => {
           {{ info.volume_backups.note || 'Volume backups are not available yet; ask the admin.' }}
         </p>
 
+        <ul v-if="restoreRuns.length" class="mt-2 space-y-0.5 text-sm" aria-label="Recent restores">
+          <li v-for="r in restoreRuns" :key="r.id" class="min-w-0 wrap-break-word">
+            <span class="text-zinc-400">{{ runLabel(r) }}</span>{{ ' ' }}
+            <span :class="['st', `tone-${statusTone(r.status)}`]">{{ r.status }}</span>{{ ' ' }}
+            <span class="meta" :title="fullTime(r.created_at)">{{ when(r.created_at) }}</span>
+            <span v-if="r.error" class="text-xs text-danger-light">: {{ r.error }}</span>
+          </li>
+        </ul>
+
         <table v-if="sets.length" class="tbl tbl-stack mt-2">
           <colgroup><col class="w-[19%]"><col class="w-[11%]"><col class="w-[11%]"><col><col class="w-[22%]"></colgroup>
           <thead><tr><th>Taken</th><th>Source</th><th>Status</th><th>Contents</th><th class="text-right"><span class="sr-only">Actions</span></th></tr></thead>
@@ -273,7 +319,7 @@ onBeforeUnmount(() => {
                 <span class="meta">
                   <template v-for="(p, i) in b.parts" :key="p.run_id">
                     <span v-if="i > 0" aria-hidden="true"> · </span>
-                    <span :class="partClass(p.status)" :title="p.error || p.status">{{ kindLabel(p.kind) }}<template v-if="p.status === 'succeeded'"><template v-if="p.bytes_added != null"> <span class="mono">{{ fmtBytes(p.bytes_added) }}</span></template></template><template v-else> ({{ p.status }})</template></span>
+                    <span :class="partClass(p.status)" :title="p.error || p.status">{{ kindLabel(p.kind) }}<template v-if="p.status === 'succeeded'"><template v-if="p.bytes_added != null">{{ ' ' }}<span class="mono">{{ fmtBytes(p.bytes_added) }}</span></template></template><template v-else> ({{ p.status }})</template></span>
                   </template>
                 </span>
                 <p v-if="b.status === 'partial' || b.status === 'failed'" class="mt-0.5 wrap-break-word text-xs text-amber-300">
@@ -296,6 +342,15 @@ onBeforeUnmount(() => {
                     :disabled="b.status === 'running' || b.status === 'deleting' || b.status === 'failed' || (b.export ? fetching.has(b.export.id) : false)"
                     @click="onDownload(b)"
                   >Download</button>
+                  <button
+                    v-for="p in restorable(b)"
+                    :key="p.run_id"
+                    type="button"
+                    class="row-act"
+                    :aria-label="`${resLabel(p.kind)} from ${stamp(b.created_at)}`"
+                    :disabled="suspended || locked || restoreActive || inFlight"
+                    @click="openRestore(b, p)"
+                  >{{ resLabel(p.kind) }}</button>
                   <button type="button" class="row-act row-act-danger" aria-label="Delete backup" :disabled="suspended || b.status === 'running' || b.status === 'deleting'" @click="delTarget = b">Delete</button>
                 </div>
               </td>
@@ -317,5 +372,19 @@ onBeforeUnmount(() => {
       @confirm="confirmDelete"
       @cancel="delTarget = null"
     />
+    <ConfirmDialog
+      :open="resTarget !== null"
+      title="Restore backup"
+      :message="resMessage"
+      confirm-label="Restore"
+      busy-label="Starting…"
+      danger
+      :require-text="appName"
+      :busy="resBusy"
+      @confirm="confirmRestore(appName)"
+      @cancel="resTarget = null"
+    >
+      <p v-if="resError" role="alert" class="alert-error mt-3 text-sm">{{ resError }}</p>
+    </ConfirmDialog>
   </section>
 </template>
