@@ -83,8 +83,14 @@ docker run --rm --user 0 --entrypoint sh -v "$NET-vol:/volume" "$IMAGE" -c 'echo
 out="$(vrun -e MODE=backup -e KIND=volume -e TAG=manual)" || true; echo "$out"
 vsnap2="$(sed -E 's/.*"snapshot_id":"([0-9a-f]+)".*/\1/' <<<"$(tail -n1 <<<"$out")")"
 [ "$(snaps)" = "2" ] || { echo "SMOKE FAIL: expected 2 volume snapshots"; exit 1; }
-# retention in its own (platform namespace) Job: one daily kept, grouped by host + path
+# retention in its own (platform namespace) Job: the default keep-last 3 keeps both snapshots and forgets nothing
 out="$(vrun -e MODE=prune -e KIND=volume -e KEEP_DAILY=1 -e KEEP_WEEKLY=1 -e KEEP_MONTHLY=1)" || true; echo "$out"
+[[ "$(tail -n1 <<<"$out")" == 'PICOPAAS_RESULT {"pruned":true,"repo_bytes":'* ]] || { echo "SMOKE FAIL: volume prune (keep-last default)"; exit 1; }
+! grep -q '^PICOPAAS_FORGOTTEN' <<<"$out" || { echo "SMOKE FAIL: keep-last 3 should forget nothing"; exit 1; }
+[ "$(snaps)" = "2" ] || { echo "SMOKE FAIL: keep-last 3 should keep both volume snapshots"; exit 1; }
+# with KEEP_LAST=1: one daily kept, grouped by host + path, and the forgotten id is reported (64-hex)
+out="$(vrun -e MODE=prune -e KIND=volume -e KEEP_LAST=1 -e KEEP_DAILY=1 -e KEEP_WEEKLY=1 -e KEEP_MONTHLY=1)" || true; echo "$out"
+grep -Eq '^PICOPAAS_FORGOTTEN [0-9a-f]{64}$' <<<"$out" || { echo "SMOKE FAIL: forgotten marker"; exit 1; }
 [[ "$(tail -n1 <<<"$out")" == 'PICOPAAS_RESULT {"pruned":true,"repo_bytes":'* ]] || { echo "SMOKE FAIL: volume prune"; exit 1; }
 [ "$(snaps)" = "1" ] || { echo "SMOKE FAIL: prune should leave 1 volume snapshot"; exit 1; }
 # a volume that cannot be read (mode 000 file) must not become a trusted snapshot
