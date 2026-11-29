@@ -93,6 +93,8 @@ async function loadEvents() {
 
 // Resource usage history (one sample a minute, ~3h kept)
 const metrics = ref<MetricsHistory | null>(null)
+const podsNow = computed(() => metrics.value?.pods ?? app.value?.replicas ?? 1)
+const scaling = computed(() => podsNow.value < (app.value?.replicas ?? 1))
 const podCount = computed(() => Math.max(metrics.value?.replicas ?? 1, metrics.value?.pods ?? 1))
 async function loadMetrics() {
   try {
@@ -435,6 +437,13 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
         <p v-if="app.status === 'running'" class="text-sm text-zinc-200">
           Running and serving traffic.
           <span v-if="uptime" class="text-zinc-400" :title="'Since ' + fullTime(new Date(now - uptime * 1000).toISOString())">Uptime <span class="mono">{{ uptimeText(uptime) }}</span>.</span>
+        </p>
+        <p v-if="!suspended" class="mt-1 text-sm" data-testid="status-replicas">
+          <span class="text-zinc-400">Replicas</span> <span class="mono">{{ app.replicas ?? 1 }}</span>
+          <template v-if="metrics">
+            <span class="text-zinc-400"> desired, </span><span class="mono" :style="scaling ? 'color: var(--warn)' : undefined">{{ podsNow }} of {{ app.replicas ?? 1 }} running</span>
+            <span class="meta"> (latest sample{{ scaling ? ', still scaling' : '' }})</span>
+          </template>
         </p>
         <AppStatusNote :app="app" :restarting="restarting" @restart="restart" />
         <p v-if="app.image_update_error" role="alert" class="alert-warn mt-2 flex items-start justify-between gap-2">

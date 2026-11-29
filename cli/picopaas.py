@@ -602,15 +602,21 @@ def cmd_wiring(c, args) -> None:
         return
     ap = w["app"]
     num = lambda n: "-" if n is None else f"{n}"  # noqa: E731
-    print(f"{ap['name']}: {ap['health']}, {ap['replicas']} replica(s), cpu {num(ap.get('latest_cpu_m'))}/{ap['cpu_m_limit']}m, "
-          f"memory {num(ap.get('latest_memory_mb'))}/{ap['memory_mb_limit']} MB, {ap.get('restarts') or 0} restarts")
+    print(f"{ap['name']}: {ap['health']}, {ap['replicas']} replica(s), cpu {num(ap.get('latest_cpu_m_per_pod', ap.get('latest_cpu_m')))}/{ap['cpu_m_limit']}m, "
+          f"memory {num(ap.get('latest_memory_mb_per_pod', ap.get('latest_memory_mb')))}/{ap['memory_mb_limit']} MB per pod, {ap.get('restarts') or 0} restarts")
     nodes = {n["id"]: n for n in w.get("nodes") or []}
-    order = ("routes", "uses", "backs_up", "references")
+    order = ("routes", "service", "uses", "backed_up_to", "references")
     edges = sorted(w.get("edges") or [], key=lambda e: order.index(e["kind"]) if e["kind"] in order else len(order))
     for e in edges:
         kind, src, dst = e["kind"], nodes.get(e["from"]) or {}, nodes.get(e["to"]) or {}
         det = dst.get("detail") or {}
-        if kind == "routes":
+        if kind == "routes" and e["from"] == "service":
+            kind = "service"  # the Service in front of the pods: port and endpoints, not a route of its own
+            sd = src.get("detail") or {}
+            ready = sd.get("ready")
+            text = f"{sd.get('port')} -> {sd.get('target_port')}, " + (
+                f"{ready} of {sd.get('desired')} endpoints ready (latest sample)" if ready is not None else f"{sd.get('desired')} desired, running count unknown")
+        elif kind == "routes":
             text = f"{src.get('label', e['from'])}" + (f" ({src['status']})" if src.get("status") else "")
         elif kind == "uses":
             text = f"{dst.get('label', e['to'])} [{dst.get('kind', '')}] {dst.get('status', '')}"
@@ -618,9 +624,9 @@ def cmd_wiring(c, args) -> None:
                 text += f", {_mb(det.get('used_bytes') or 0)} / {_mb(det['cap_bytes'])} MB"
             elif det.get("size_gi"):
                 text += f", {det['size_gi']} GiB at {det.get('mount_path')}"
-        elif kind == "backs_up":
-            last = (src.get("detail") or {}).get("last_success_at")
-            text = f"{dst.get('label', e['to'])}: backups {src.get('status', '?')}, " + (
+        elif kind == "backed_up_to":  # resource -> backups: data flows into the backup repository
+            last = (dst.get("detail") or {}).get("last_success_at")
+            text = f"{src.get('label', e['from'])}: backups {dst.get('status', '?')}, " + (
                 f"last success {_ago_text(last)}" if last else "no successful backup yet")
         else:
             text = f"{dst.get('label', e['to'])} ({det.get('url') or '-'}) via {e.get('label')}"

@@ -928,6 +928,10 @@ def set_replicas(app_id: int, payload: ReplicasSet, db: Session = Depends(get_db
     old = a.replicas
     a.replicas = payload.replicas
     _requeue(a)
+    if old != a.replicas:  # shows in the app's events list next to restarts and backup failures
+        from app import backups
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        backups._event(db, a.id, int(now.timestamp() * 1000), f"Scaled {old} \u2192 {a.replicas} replicas", now, kind="scaled")
     db.commit()
     audit.record(db, admin, "app.replicas", "app", a.id, f"{old} -> {a.replicas}")
     from app.routers.apps import _app_out

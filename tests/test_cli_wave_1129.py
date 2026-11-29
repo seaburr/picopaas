@@ -98,16 +98,19 @@ WIRING = {
         {"id": "volume", "kind": "volume", "label": "Volume", "status": "Bound",
          "detail": {"size_gi": 1, "mount_path": "/data"}},
         {"id": "backups", "kind": "backups", "label": "Backups", "status": "stale", "detail": {"last_success_at": None}},
-        {"id": "domain:a.x.y", "kind": "domain", "label": "a.x.y", "status": "active", "detail": {}},
+        {"id": "domain:a.x.y", "kind": "domain", "label": "a.x.y", "status": "serving", "detail": {}},
+        {"id": "service", "kind": "service", "label": "Service", "status": "scaling",
+         "detail": {"port": 8080, "target_port": 8080, "desired": 2, "ready": 1}},
         {"id": "app:9", "kind": "app", "label": "api", "status": "healthy", "detail": {"url": "https://api.x.y"}}],
     "edges": [
         {"from": "app:5", "to": "app:9", "kind": "references", "label": "API_URL"},
-        {"from": "backups", "to": "db", "kind": "backs_up", "label": "daily"},
+        {"from": "db", "to": "backups", "kind": "backed_up_to", "label": "daily"},
         {"from": "app:5", "to": "db", "kind": "uses", "label": "postgres"},
         {"from": "app:5", "to": "volume", "kind": "uses", "label": "1 GiB"},
-        {"from": "domain:a.x.y", "to": "app:5", "kind": "routes", "label": ""}]}
+        {"from": "domain:a.x.y", "to": "service", "kind": "routes", "label": ""},
+        {"from": "service", "to": "app:5", "kind": "routes", "label": ""}]}
 MINIMAL = {"app": {**WIRING["app"], "replicas": 1, "latest_cpu_m": None, "latest_memory_mb": None, "restarts": 0},
-           "nodes": [{"id": "domain:a.x.y", "kind": "domain", "label": "a.x.y", "status": "active", "detail": {}}],
+           "nodes": [{"id": "domain:a.x.y", "kind": "domain", "label": "a.x.y", "status": "serving", "detail": {}}],
            "edges": [{"from": "domain:a.x.y", "to": "app:5", "kind": "routes", "label": ""}]}
 PATH = ("GET", "/apps/5/wiring")
 
@@ -116,18 +119,19 @@ def test_wiring_text_full(monkeypatch, capsys):
     code, out, _, _ = run(["wiring", "demo"], {PATH: httpx.Response(200, json=WIRING)}, monkeypatch, capsys)
     lines = out.splitlines()
     assert code == 0
-    assert lines[0] == "demo: healthy, 2 replica(s), cpu 120/500m, memory 200/384 MB, 3 restarts"
-    assert lines[1] == "  routes: a.x.y (active)"  # grouped: routes, uses, backs up, references
+    assert lines[0] == "demo: healthy, 2 replica(s), cpu 120/500m, memory 200/384 MB per pod, 3 restarts"
+    assert lines[1] == "  routes: a.x.y (serving)"
+    assert lines[2] == "  service: 8080 -> 8080, 1 of 2 endpoints ready (latest sample)"  # grouped: routes, uses, backed up to, references
     assert "  uses: Database (postgres) [db] ok, 10.0 / 50.0 MB" in lines
     assert "  uses: Volume [volume] Bound, 1 GiB at /data" in lines
-    assert "  backs up: Database (postgres): backups stale, no successful backup yet" in lines
+    assert "  backed up to: Database (postgres): backups stale, no successful backup yet" in lines
     assert lines[-1] == "  references: api (https://api.x.y) via API_URL"
 
 
 def test_wiring_minimal(monkeypatch, capsys):
     code, out, _, _ = run(["wiring", "demo"], {PATH: httpx.Response(200, json=MINIMAL)}, monkeypatch, capsys)
     assert code == 0 and out.splitlines() == [
-        "demo: healthy, 1 replica(s), cpu -/500m, memory -/384 MB, 0 restarts", "  routes: a.x.y (active)"]
+        "demo: healthy, 1 replica(s), cpu -/500m, memory -/384 MB per pod, 0 restarts", "  routes: a.x.y (serving)"]
 
 
 def test_wiring_json(monkeypatch, capsys):

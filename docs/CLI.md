@@ -200,7 +200,7 @@ picopaas wiring <app> [--json]
 ```
 
 Shows what the app is connected to. The first line is the app (health, replicas, CPU and memory used/limit, restarts), then one line
-per connection, grouped: `routes` (domains that reach the app), `uses` (database, storage, volume with used/cap), `backs up` (backups
+per connection, grouped: `routes` (domains that reach the app), `service` (the cluster Service in front of the pods: ports and ready endpoints from the latest sample), `uses` (database, storage, volume with used/cap), `backed up to` (backups
 status and last success), `references` (other apps whose URL appears in this app's env vars, with the env key). An app with nothing
 attached prints just its line and its domain. `--json` prints the raw `GET /apps/{id}/wiring` response.
 

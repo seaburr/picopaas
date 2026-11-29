@@ -359,7 +359,7 @@ class AppEventOut(BaseModel):
     id: Optional[int] = None
     dismissed_at: Optional[datetime] = None  # set when the owner dismissed this alert; a new occurrence is a new event
     at: datetime
-    kind: str  # disk | evicted | oom | crashed
+    kind: str  # disk | evicted | oom | crashed | backup_failed | restore | scaled
     message: str
 
 

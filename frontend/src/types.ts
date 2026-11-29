@@ -166,6 +166,7 @@ export interface App {
   env: EnvVar[]
   retry_at?: string | null
   uptime_seconds?: number | null // seconds since the app last became ready (backend, optional)
+  replicas?: number // desired replica count
   last_event?: AppEvent | null // newest restart event, only if under 24h old
   resources?: AppResources
   quota?: AppQuota
@@ -1144,16 +1145,19 @@ export interface WiringApp {
   last_deploy_at: string | null
   latest_cpu_m: number | null
   latest_memory_mb: number | null
+  latest_pods: number
+  latest_cpu_m_per_pod: number | null
+  latest_memory_mb_per_pod: number | null
   series: WiringSeriesPoint[]
   restarts: number
 }
 export interface WiringNode {
   id: string
-  kind: 'db' | 'bucket' | 'volume' | 'backups' | 'domain' | 'app' | string
+  kind: 'db' | 'bucket' | 'volume' | 'backups' | 'domain' | 'service' | 'app' | string
   label: string
   status: string
   detail: Record<string, unknown>
   link: { page: 'settings' | 'health' | 'backups' | string; anchor: string | null; app_id: number } | null
 }
-export interface WiringEdge { from: string; to: string; kind: 'uses' | 'backs_up' | 'routes' | 'references' | string; label: string }
+export interface WiringEdge { from: string; to: string; kind: 'uses' | 'backed_up_to' | 'routes' | 'references' | string; label: string }
 export interface Wiring { app: WiringApp; nodes: WiringNode[]; edges: WiringEdge[] }
