@@ -1,4 +1,4 @@
-from logging.config import fileConfig
+import logging
 
 from sqlalchemy import create_engine
 from sqlalchemy import pool
@@ -7,6 +7,7 @@ from alembic import context
 
 from app import models  # noqa: F401  (ensures models are registered on Base.metadata)
 from app.config import DATABASE_URL
+from app import logging_setup
 from app.db import Base
 from app.db_tls import engine_url_and_args
 
@@ -17,8 +18,10 @@ config = context.config
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
 if config.config_file_name is not None:
-    # Keep existing loggers on: the default would silently disable every logger already created in this process.
-    fileConfig(config.config_file_name, disable_existing_loggers=False)
+    # The platform log format (docs/OPERATIONS.md "Log format"), not alembic.ini's own [formatter_generic], so migration
+    # output reads like every other platform line. disable_existing_loggers is False in logging_setup.config_dict.
+    logging_setup.configure("INFO")
+    logging.getLogger("sqlalchemy").setLevel(logging.WARNING)  # alembic.ini's default: no SQL echo
 
 # DATABASE_URL (env-driven, see app/config.py) is the single source of truth
 # for the connection string, so alembic.ini never carries a real URL.

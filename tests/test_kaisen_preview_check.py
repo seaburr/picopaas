@@ -67,6 +67,9 @@ def test_boot_marker_in_app_logs_is_advisory_only():
     assert deploy._booted_other("[kaisen-runtime] bundle sha=" + "b" * 12, sha)
     assert not deploy._booted_other("[kaisen-runtime] bundle sha=" + sha, sha)
     assert not deploy._booted_other("no marker", sha)
+    # the platform log format that boot.py prints since the logging standard (docs/OPERATIONS.md "Log format")
+    line = "2026-11-29T10:00:00.000Z INFO    kaisen-runtime [MainThread] boot.py:720 main() bundle sha="
+    assert deploy._booted_other(line + "b" * 12, sha) and not deploy._booted_other(line + sha, sha)
 
 
 @pytest.mark.parametrize("code", [400, 404, 500])

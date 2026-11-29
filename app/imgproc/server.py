@@ -12,7 +12,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from app import config
+from app import config, logging_setup
 from app.providers.base import ImageProcessError
 
 from . import core
@@ -113,7 +113,7 @@ def apply_memory_limit() -> None:
 
 
 def main() -> None:  # pragma: no cover - process entry point
-    logging.basicConfig(level=logging.INFO, stream=sys.stderr)
+    logging_setup.configure()  # the platform log format (this pod runs the platform image)
     apply_memory_limit()
     global _alarm_ready
     signal.signal(signal.SIGALRM, _on_alarm)

@@ -1,5 +1,7 @@
+import importlib.util
 import logging
 import re
+from pathlib import Path
 
 from app import logging_setup
 
@@ -56,3 +58,74 @@ def test_access_line_masks_kaisen_bundle_token():
                             ("10.0.0.1:5000", "GET", f"/kaisen/bundles/{tok}.tar.gz", "1.1", 200), None)
     line = _fmt("access", rec)
     assert tok not in line and "/kaisen/bundles/<redacted>.tar.gz" in line
+
+
+# --- one format everywhere: the copies in images/kaisen-runtime/boot.py and images/backup/picopaas-backup.sh ---------------
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_boot():
+    spec = importlib.util.spec_from_file_location("kaisen_boot_logging", ROOT / "images" / "kaisen-runtime" / "boot.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_runtime_boot_formats_are_copies_of_the_platform_formats():
+    boot = _load_boot()
+    assert boot.FORMAT == logging_setup.FORMAT and boot.ACCESS_FORMAT == logging_setup.ACCESS_FORMAT
+
+
+def test_runtime_boot_line_has_the_platform_shape_and_leaks_no_token(capsys, monkeypatch):
+    boot = _load_boot()
+    monkeypatch.setenv("KAISEN_BROWSER_ERRORS_TOKEN", "not-the-errors-token-0123456789")
+    monkeypatch.setenv("KAISEN_BUNDLE_URL", "http://platform/kaisen/bundles/not-the-bundle-token-0123456789abcdefgh.tar.gz")
+    boot.log("bundle sha=abcdef123456")
+    boot.log("failed not-the-errors-token-0123456789 http://platform/kaisen/bundles/not-the-bundle-token-0123456789abcdefgh.tar.gz?token=x")
+    out = capsys.readouterr().out.splitlines()
+    assert re.match(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z INFO    kaisen-runtime \[\w+\] test_logging_setup\.py:\d+ "
+                    r"test_runtime_boot_line_has_the_platform_shape_and_leaks_no_token\(\) bundle sha=abcdef123456$", out[0]), out[0]
+    assert "not-the-errors-token" not in out[1] and "not-the-bundle-token" not in out[1] and "token=x" not in out[1]
+
+
+def test_runtime_boot_access_line_matches_the_platform_access_line(capsys):
+    boot = _load_boot()
+
+    class H(boot.StaticHandler):
+        def __init__(self):  # no socket: only what log_request reads
+            self.requestline, self.client_address = "GET /a?token=not-a-token HTTP/1.1", ("10.0.0.1", 5000)
+
+    H().log_request(200, 12)
+    line = capsys.readouterr().out.strip()
+    assert re.match(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z INFO    access 10\.0\.0\.1 "GET /a\?token=<redacted> HTTP/1\.1" 200$', line), line
+
+
+def test_imgproc_main_configures_the_platform_format(monkeypatch):
+    from app.imgproc import server
+
+    seen = []
+
+    class Srv:
+        server_address = ("0.0.0.0", 8080)
+
+        def serve_forever(self):
+            seen.append("serving")
+
+    monkeypatch.setattr(server.logging_setup, "configure", lambda *a: seen.append("configured"))
+    monkeypatch.setattr(server, "apply_memory_limit", lambda: None)
+    monkeypatch.setattr(server.signal, "signal", lambda *a: None)
+    monkeypatch.setattr(server, "make_server", lambda: Srv())
+    server.main()
+    assert seen == ["configured", "serving"]
+
+
+def test_scrub_is_bounded_on_hostile_query():
+    """K176: the query regex is quadratic on long keyword-repeating input with no '='; scrubbing caps the length."""
+    import time
+    hostile = "/x?" + "tokenkeysecret" * 5000  # ~70 KB, no '='
+    t = time.perf_counter()
+    out = logging_setup.scrub_request_path(hostile)
+    assert time.perf_counter() - t < 0.5
+    assert len(out) <= logging_setup.LOG_SCRUB_MAX
+    assert logging_setup.scrub_request_path("/a?token=abc&x=1") == "/a?token=<redacted>&x=1"

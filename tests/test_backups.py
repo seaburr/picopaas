@@ -1,6 +1,7 @@
 """Backups phase 1a: flag/config, scheduling, job secret lifecycle, retention args, failure events, API authz,
 final backup on delete + purge, migration. The suite never runs restic or touches the network (FakeBackupRunner)."""
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -1045,6 +1046,20 @@ def test_script_prints_progress_and_checks_password(tmp_path):
     assert "app-key-id" not in r.stdout and "not-the-app-secret" not in r.stdout and "not-the-password" not in r.stdout
     r = _run_script({**env, "MODE": "backup", "RESTIC_PASSWORD": ""}, tmp_path)
     assert r.returncode == 1 and "PICOPAAS_ERROR the repository password is missing" in r.stdout
+
+
+def test_script_logs_in_the_platform_format_on_stderr_and_keeps_markers_on_stdout(tmp_path):
+    env, calls, fixture, work = _stub_env(tmp_path, {"a.txt": "a"})
+    ts = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"
+    ok = _run_script({**env, "MODE": "backup"}, tmp_path)
+    assert re.search(rf"^{ts} INFO    backup \[main\] picopaas-backup\.sh:- step\(\) start mode=backup kind=bucket$", ok.stderr, re.M)
+    assert "app-key-id" not in ok.stderr and "not-the-app-secret" not in ok.stderr and "not-the-password" not in ok.stderr
+    r = _run_script({**env, "MODE": "backup", "RESTIC_PASSWORD": ""}, tmp_path)
+    assert "PICOPAAS_ERROR the repository password is missing" in r.stdout  # the machine protocol is unchanged
+    assert not re.search(r"^\d{4}-", r.stdout + ok.stdout, re.M)  # formatted lines never go to stdout, where the parser reads
+    assert re.search(rf"^{ts} ERROR   backup \[main\] picopaas-backup\.sh:- fail\(\) the repository password is missing$",
+                     r.stderr, re.M)
+    assert "app-key-id" not in r.stderr and "not-the-app-secret" not in r.stderr and "not-the-password" not in r.stderr
 
 
 def test_script_db_dump_has_connect_timeouts_and_step_lines():

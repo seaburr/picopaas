@@ -28,8 +28,12 @@ _PATH_SECRETS = re.compile(r"(/invites/|/kaisen/bundles/)[^/\s?]+?(?=\.tar\.gz|[
 _QUERY_SECRETS = re.compile(r"(?i)([?&][^=&\s]*(?:token|key|secret|password|code|sig)[^=&\s]*=)[^&\s]*")
 
 
+LOG_SCRUB_MAX = 4096  # K176: the query regex is quadratic on hostile input; scrub (and log) at most this many chars
+
+
 def scrub_request_path(path: str) -> str:
-    return _QUERY_SECRETS.sub(r"\1<redacted>", _PATH_SECRETS.sub(r"\1<redacted>", str(path)))
+    path = str(path)[:LOG_SCRUB_MAX]
+    return _QUERY_SECRETS.sub(r"\1<redacted>", _PATH_SECRETS.sub(r"\1<redacted>", path))
 
 
 class UTCAccessFormatter(UTCFormatter):

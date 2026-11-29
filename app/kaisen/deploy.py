@@ -24,7 +24,9 @@ _CONTROL = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f-\x9f]"
 _BUNDLE_URL = re.compile(r"/bundles/[A-Za-z0-9_-]{20,}\.tar\.gz")
 # ASCII URL path (+ optional query) only: no '@', backslash, '#', spaces, control or non-ASCII characters.
 _HEALTH_OK = re.compile(r"/[A-Za-z0-9._~!$&'()*+,;=:%/?-]*")
-_BOOT_SHA = re.compile(r"\[kaisen-runtime\] bundle sha=([0-9a-f]{12})")  # printed by boot.py after it verified the bundle
+# Printed by boot.py after it verified the bundle: the platform log format (docs/OPERATIONS.md "Log format"), or the older
+# `[kaisen-runtime]` prefix that runtime images pinned before the format change still print.
+_BOOT_SHA = re.compile(r"(?:\[kaisen-runtime\]|kaisen-runtime \[[^\]\n]*\] boot\.py:\d+ \w+\(\)) bundle sha=([0-9a-f]{12})")
 
 
 class DeployError(Exception):

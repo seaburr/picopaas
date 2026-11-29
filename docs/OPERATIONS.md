@@ -78,14 +78,41 @@ Traefik answers 404 for paths that hold secrets (`/.env*`, `/.git`, `/.aws`, `/.
 - Test: `curl -si https://<any-app-host>/.env` answers 404 with the plain busybox page. If `error-pages` is down, these paths answer 503 and still don't reach the app.
 - Limit: this stops known paths only. A secret at a path not on the list is still served. Kaisen's static runtime has its own broader guard (docs/design/kaisen.md 16.10).
 
-## Reading platform logs
+## Log format
 
-Every platform line carries a UTC timestamp, level, logger, thread and the call site (`app/logging_setup.py`):
+One format for every PicoPaaS and Kaisen component (code: `app/logging_setup.py`, `FORMAT` and `ACCESS_FORMAT`): UTC ISO time with
+milliseconds, level, logger, thread, `file:line function()`, message. It is a superset of the old `asctime - levelname - filename -
+funcName - message` shape.
 
 ```
 2026-10-29T14:03:12.345Z WARNING app.reconciler [ThreadPoolExecutor-0_0] reconciler.py:123 reconcile_app() app 7 failed
 2026-10-29T14:03:12.400Z INFO    access 10.150.0.57:51832 "GET /healthz HTTP/1.1" 200
 ```
+
+Where it applies:
+
+| Component | How |
+|---|---|
+| API, reconciler, scheduler, Kaisen worker, `kaisen-imgproc` pod | `logging_setup.configure()` (`app.main`, `app.kaisen.worker`, `app.imgproc`); uvicorn's own and access lines are replaced too |
+| `alembic upgrade head` (entrypoint) | `alembic/env.py` calls `configure()`; SQL echo stays off |
+| Kaisen runtime image (`images/kaisen-runtime/boot.py`, stdout) | stdlib-only copy of `FORMAT`/`ACCESS_FORMAT` (it ships alone in its image); static-server access lines use the access format, query tokens redacted |
+| Backup image (`images/backup/picopaas-backup.sh`, stderr) | `log LEVEL msg` helper; busybox ash has no `FUNCNAME` and `date` has no milliseconds, so the call site is `picopaas-backup.sh:-` and the time ends `.000Z` |
+| Kaisen repo (`seaburr/kaisen`) | `service/kaisen/logging_setup.py` and `runtime/boot.py`, see its `docs/LOGGING.md` |
+
+Not covered on purpose: user-facing CLI output (`cli/picopaas.py`, `python -m app.manage`, `scripts/` tools), tenant apps and
+examples that wrap upstream software (Ghost, WordPress...), test apps under `testapps/`, and shell in `deploy/` manifests.
+
+Machine protocol lines are not log lines and stay exactly as they are, because the platform parses them: the backup Job's
+`PICOPAAS_STEP`/`PICOPAAS_RESULT`/`PICOPAAS_ERROR` on stdout (each step and error is mirrored by a formatted line on stderr) and the
+Kaisen runtime's `KAISEN_TESTS_BEGIN`/`KAISEN_TESTS_RESULT` markers. The one parser of a formatted line is
+`app/kaisen/deploy.py::_BOOT_SHA` (`bundle sha=` from `boot.py`), which accepts both the new format and the older `[kaisen-runtime]`
+prefix of runtime images pinned before the change.
+
+Rules: copies of the formatter carry a comment naming `app/logging_setup.py`, and `tests/test_logging_setup.py` fails when a copy's
+format string drifts. Never log tokens, keys, bundle URLs or repository passwords; request paths go through `scrub_request_path`
+(or its copy) and Admin > Health > Logs additionally runs `app/log_redact.py` over every line.
+
+## Reading platform logs
 
 Set `LOG_LEVEL=DEBUG` on the platform deployment for more detail (default `INFO`). `apscheduler`, `httpx` and `httpcore` stay at
 `WARNING` regardless, because they log every 15 s job run and every request URL. Admin > Health > Logs still redacts secrets

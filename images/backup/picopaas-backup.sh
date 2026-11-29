@@ -36,8 +36,15 @@
 set -u
 umask 077
 
-step() { echo "PICOPAAS_STEP $1"; }
-fail() { echo "PICOPAAS_ERROR $1"; exit 1; }
+# Log format (the platform standard, docs/OPERATIONS.md "Log format", canonical app/logging_setup.py), on stderr:
+#   2026-10-29T14:03:12.000Z INFO    backup [main] picopaas-backup.sh:- step() message
+# busybox ash has no FUNCNAME/BASH_LINENO and its `date` has no sub-second field, so the call site is a fixed `-` and the
+# milliseconds are `.000`. Messages are the same fixed text as the markers below: never credentials or restic output.
+log() { printf '%s %-7s backup [main] picopaas-backup.sh:- %s() %s\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$1" "${LOG_FUNC:--}" "$2" >&2; }
+# The PICOPAAS_* marker lines on stdout are the machine protocol app/providers/backup.py parses (unchanged); each is
+# mirrored by a formatted log line on stderr.
+step() { echo "PICOPAAS_STEP $1"; LOG_FUNC=step log INFO "$1"; }
+fail() { echo "PICOPAAS_ERROR $1"; LOG_FUNC=fail log ERROR "$1"; exit 1; }
 
 # busybox has `timeout`; fall back to running without one where it is missing (local test boxes).
 if ! command -v timeout >/dev/null 2>&1; then
