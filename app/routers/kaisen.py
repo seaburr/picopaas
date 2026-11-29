@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app import audit, config, image_history, models, platform_settings, projects, ratelimit
 from app.db import get_db
 from app.dependencies import get_active_user, get_registry
-from app.kaisen import builder, buildsecrets, secretscan, uploads as kuploads, deploy as deploy_mod, members as kmembers, export, pushing, packages, reviewing, settings as ksettings, snapshots, testresults, watchdog
+from app.kaisen import browsererrors, builder, buildsecrets, secretscan, uploads as kuploads, deploy as deploy_mod, members as kmembers, export, pushing, packages, reviewing, settings as ksettings, snapshots, testresults, watchdog
 from app.kaisen.github import GitHubError, RealGitHub
 from app.kaisen.llm import AnthropicClient, ModelError, ModelTimeout
 from app.kaisen.models import (KaisenBuild, KaisenBundle, KaisenEvent, KaisenFile, KaisenInbox, KaisenPush, KaisenRun, KaisenSecret, KaisenSnapshot)
@@ -175,6 +175,7 @@ class BuildIn(BaseModel):
     brief: str = Field(min_length=1, max_length=config.KAISEN_BRIEF_MAX)
     output: Optional[OutputIn] = None
     plan_first: Optional[bool] = None  # None: the project default; true/false overrides it for this build
+    browser_errors: bool = False  # opt in to browser error reporting (403 unless the project allows it); static builds only
     start: bool = True  # false: create the build idle with no run queued (attach uploads first, then POST .../run)
     # Improve brief presses (improve_id from POST /kaisen/improve-brief) whose cost belongs to this build. Ids that do
     # not qualify are skipped silently.
@@ -328,6 +329,7 @@ def _list_item(db: Session, b: KaisenBuild) -> dict:
         "created_at": b.created_at.isoformat(),
         "forked_from_id": b.forked_from_id,
         "plan_first": bool(b.plan_first),
+        "browser_errors": bool(b.browser_errors),
     }
 
 
@@ -391,6 +393,7 @@ def _detail(db: Session, b: KaisenBuild, request: Request) -> dict:
         "has_anthropic_key": bool(rs.anthropic_api_key),
         "snapshots_kept": config.KAISEN_SNAPSHOTS_KEPT,
         "uploads": {**kuploads.build_summary(db, b), **kuploads.availability(db, b.project_id)},
+        "browser_errors": browsererrors.availability(db, b),
         "can_run": getattr(request.state, "api_scope", "full") != "read",
     })
     return out
@@ -420,11 +423,14 @@ def create_build(payload: BuildIn, request: Request, db: Session = Depends(get_d
     _refuse_credential(db, user, "name", payload.name)
     _refuse_credential(db, user, "brief", payload.brief)
     _require_build_slot(db, project.id)
+    if payload.browser_errors and not browsererrors.project_enabled(db, project.id):
+        raise HTTPException(status_code=403, detail=browsererrors.NOT_ALLOWED)
     b = KaisenBuild(project_id=project.id, created_by=user.id, name=payload.name, brief=payload.brief,
                     slug=builder.unique_slug(db, payload.name), status="idle",
                     output_mode="download", github_repo="", github_branch="", push_on_finish=True, open_pr=False,
                     github_auth="project",
-                    plan_first=ksettings.load(db, project.id).plan_first if payload.plan_first is None else payload.plan_first)
+                    plan_first=ksettings.load(db, project.id).plan_first if payload.plan_first is None else payload.plan_first,
+                    browser_errors=payload.browser_errors)
     out_data = payload.output.model_dump(exclude_unset=True) if payload.output else {}
     if out_data:
         try:
@@ -921,6 +927,30 @@ def put_output(build_id: int, payload: OutputIn, db: Session = Depends(get_db),
     db.commit()
     audit.record(db, user, "kaisen.output_update", "kaisen_build", b.id, "fields=" + ",".join(ksettings.changed_fields(data)))
     return ksettings.describe_output(b, rs)
+
+
+class BrowserErrorsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
+@router.get("/kaisen/builds/{build_id}/browser-errors")
+def get_browser_errors(build_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
+    return browsererrors.availability(db, get_build(db, build_id, user))
+
+
+@router.put("/kaisen/builds/{build_id}/browser-errors")
+def put_browser_errors(build_id: int, payload: BrowserErrorsIn, db: Session = Depends(get_db),
+                       user: models.User = Depends(get_active_user)):
+    """Opt this build in or out of browser error reporting. Turning it on needs the project flag (403 otherwise);
+    turning it off always works. Takes effect on the next deploy_preview."""
+    b = get_build(db, build_id, user)
+    if payload.enabled and not browsererrors.project_enabled(db, b.project_id):
+        raise HTTPException(status_code=403, detail=browsererrors.NOT_ALLOWED)
+    b.browser_errors = payload.enabled
+    db.commit()
+    audit.record(db, user, "kaisen.browser_errors_update", "kaisen_build", b.id, f"enabled={payload.enabled}")
+    return browsererrors.availability(db, b)
 
 
 @router.post("/kaisen/builds/{build_id}/output/test")

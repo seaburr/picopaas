@@ -222,6 +222,7 @@ class AdminProjectOut(BaseModel):
     suspended_by_email: Optional[str] = None
     kaisen_uploads_enabled: bool = False  # PUT /admin/projects/{id}/features changes it
     kaisen_web_search_enabled: bool = True  # ditto
+    kaisen_browser_errors_enabled: bool = False  # ditto
 
 
 def _clean_reason(v: str) -> str:
@@ -276,7 +277,8 @@ def _admin_project_out(db: Session, p: models.Project) -> AdminProjectOut:
         app_limit_effective=projects.effective_project_app_limit(db, p), status=p.status,
         suspended_reason=p.suspended_reason, suspended_at=p.suspended_at, suspended_by_email=_email_of(db, p.suspended_by),
         kaisen_uploads_enabled=bool(p.kaisen_uploads_enabled),
-        kaisen_web_search_enabled=bool(p.kaisen_web_search_enabled))
+        kaisen_web_search_enabled=bool(p.kaisen_web_search_enabled),
+        kaisen_browser_errors_enabled=bool(p.kaisen_browser_errors_enabled))
 
 
 @router.get("/projects", dependencies=[Depends(require_admin_session)])
@@ -312,11 +314,13 @@ class FeaturesIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kaisen_web_search: Optional[bool] = None
     kaisen_uploads: Optional[bool] = None
+    kaisen_browser_errors: Optional[bool] = None
 
 
 def _features(p: models.Project) -> dict:
     return {"project_id": p.id, "name": p.name, "kaisen_web_search": bool(p.kaisen_web_search_enabled),
-            "kaisen_uploads": bool(p.kaisen_uploads_enabled)}
+            "kaisen_uploads": bool(p.kaisen_uploads_enabled),
+            "kaisen_browser_errors": bool(p.kaisen_browser_errors_enabled)}
 
 
 @router.get("/projects/{project_id}/features")
@@ -330,17 +334,21 @@ def get_project_features(project_id: int, db: Session = Depends(get_db)):
 @router.put("/projects/{project_id}/features")
 def set_project_features(project_id: int, payload: FeaturesIn, db: Session = Depends(get_db),
                          admin: models.User = Depends(require_admin_action)):
-    """Turn per-project Kaisen features on or off. Audit: kaisen.uploads_flag / kaisen.web_search_flag."""
+    """Turn per-project Kaisen features on or off. Audit: kaisen.uploads_flag / kaisen.web_search_flag / kaisen.browser_errors_flag."""
     p = projects.live_project(db, project_id)
     if p is None:
         raise HTTPException(status_code=404, detail="We can't find that project.")
     if payload.kaisen_uploads is not None:
         p.kaisen_uploads_enabled = payload.kaisen_uploads
+    if payload.kaisen_browser_errors is not None:
+        p.kaisen_browser_errors_enabled = payload.kaisen_browser_errors
     if payload.kaisen_web_search is not None:
         p.kaisen_web_search_enabled = payload.kaisen_web_search
     db.commit()
     if payload.kaisen_uploads is not None:
         audit.record(db, admin, "kaisen.uploads_flag", "project", p.id, f"project={p.id} enabled={payload.kaisen_uploads}")
+    if payload.kaisen_browser_errors is not None:
+        audit.record(db, admin, "kaisen.browser_errors_flag", "project", p.id, f"project={p.id} enabled={payload.kaisen_browser_errors}")
     if payload.kaisen_web_search is not None:
         audit.record(db, admin, "kaisen.web_search_flag", "project", p.id, f"project={p.id} enabled={payload.kaisen_web_search}")
     return _features(p)

@@ -206,7 +206,8 @@ def world(make_client):
 def test_features_get_put_audit_and_old_route(world):
     admin, a, b, pid = world
     assert admin.get(f"/admin/projects/{pid}/features").json() == {
-        "project_id": pid, "name": "Alpha Team", "kaisen_web_search": True, "kaisen_uploads": False}
+        "project_id": pid, "name": "Alpha Team", "kaisen_web_search": True, "kaisen_uploads": False,
+        "kaisen_browser_errors": False}
     r = admin.put(f"/admin/projects/{pid}/features", json={"kaisen_web_search": False, "kaisen_uploads": True})
     assert r.status_code == 200 and r.json()["kaisen_web_search"] is False and r.json()["kaisen_uploads"] is True
     p = db().get(models.Project, pid)

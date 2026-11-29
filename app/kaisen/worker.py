@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy import delete, select, text, update
 
 from app import config, db as appdb
-from . import builder, deploy as deploy_mod, httptool, pkgindex, pushing, testresults, watchdog
+from . import browsererrors, builder, deploy as deploy_mod, httptool, pkgindex, pushing, testresults, watchdog
 from .github import GitHubError, RealGitHub
 from .llm import AnthropicClient, ModelError
 from .models import KaisenBuild, KaisenEvent, KaisenInbox, KaisenRun
@@ -166,6 +166,9 @@ def make_deployer(S, registry_factory, runtime, wait_s, clock=time.monotonic, sl
         if res.ok:
             _await_tests(s, b, runtime, app.id, rs.secret_values(), clock, sleep)
         block = redact(testresults.tool_block(s, b), rs.secret_values())
+        if res.ok:  # the browser errors block is empty unless the project allows it and the build opted in
+            host = runtime.status(app.id)[1]
+            block += browsererrors.collect(s, b, deploy_mod.live_app(s, b), runtime, host, rs.secret_values())
         _fence()
         watchdog.stamp(run)
         s.commit()

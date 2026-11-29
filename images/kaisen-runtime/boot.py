@@ -13,9 +13,12 @@ The app starts whatever the result, so the preview stays reachable. Old manifest
 """
 import functools
 import hashlib
+import hmac
 import http.server
+import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -350,11 +353,141 @@ def is_sensitive(rel_parts: list[str], public_mode: bool) -> bool:
     return False
 
 
+# ---- browser error reporting (static runtime only; docs/design/kaisen.md "Browser errors"). Active only when the deploy
+# sets KAISEN_BROWSER_ERRORS=1 and a per-deploy KAISEN_BROWSER_ERRORS_TOKEN. Paths under /__kaisen/ are then reserved
+# (a tenant file with that path is shadowed); when it is off they are ordinary paths.
+REPORT_PREFIX = "/__kaisen/"
+REPORT_SCRIPT_TAG = b'<script src="/__kaisen/report.js" defer></script>'
+RING_MAX = 50  # events kept
+REPORT_BODY_MAX = 4096  # bytes accepted by POST /__kaisen/report
+REPORT_EVENTS_MAX = 20  # events read from one report
+FIELD_MAX = 1024  # message
+SHORT_MAX = 300  # url / source / type
+RATE_WINDOW_S = 60
+RATE_MAX = 30  # report requests per client per window
+RATE_CLIENTS_MAX = 500
+HTML_INJECT_MAX = 2 * 1024 * 1024  # bigger pages are served untouched
+EVENT_TYPES = ("error", "rejection", "console", "http", "network", "resource", "other")
+
+REPORT_JS = r"""(function(){
+'use strict';
+var MAX=20,sent=0,seen={},queue=[],timer=null;
+function s(v,n){try{v=String(v==null?'':v)}catch(e){v='?'}return v.length>n?v.slice(0,n):v}
+function skip(u){return String(u||'').indexOf('/__kaisen/')>-1}
+function flush(){timer=null;if(!queue.length)return;var body=JSON.stringify({events:queue.splice(0,MAX)});
+try{if(navigator.sendBeacon&&navigator.sendBeacon('/__kaisen/report',new Blob([body],{type:'application/json'})))return}catch(e){}
+try{fetch('/__kaisen/report',{method:'POST',headers:{'Content-Type':'application/json'},body:body,keepalive:true}).catch(function(){})}catch(e){}}
+function add(t,m,u,x){try{if(sent>=MAX)return;var k=t+'|'+s(m,200)+'|'+s(u,200);if(seen[k])return;seen[k]=1;sent++;
+var e={type:t,message:s(m,1024),url:s(u,300),page:s(location.pathname,300)};if(x)for(var i in x)e[i]=x[i];queue.push(e);if(!timer)timer=setTimeout(flush,400)}catch(e){}}
+window.addEventListener('error',function(ev){try{var t=ev.target;
+if(t&&t!==window&&(t.src||t.href)){if(!skip(t.src||t.href))add('resource',(t.tagName||'resource')+' failed to load',t.src||t.href);return}
+add('error',ev.message||'error',ev.filename,{line:ev.lineno|0,col:ev.colno|0})}catch(e){}},true);
+window.addEventListener('unhandledrejection',function(ev){try{var r=ev.reason;add('rejection',r&&r.message?r.message:r,'')}catch(e){}});
+var ce=console.error;console.error=function(){try{add('console',Array.prototype.slice.call(arguments).map(function(a){return a&&a.message?a.message:a}).join(' '),'')}catch(e){}
+return ce.apply(console,arguments)};
+if(window.fetch){var of=window.fetch;window.fetch=function(i,o){var u=(i&&i.url)||i,m=(o&&o.method)||(i&&i.method)||'GET';
+return of.apply(this,arguments).then(function(r){if(r&&r.status>=400&&!skip(u))add('http',m+' '+r.status,u,{status:r.status});return r},
+function(e){if(!skip(u))add('network',m+' failed: '+(e&&e.message),u);throw e})}}
+if(window.XMLHttpRequest){var P=XMLHttpRequest.prototype,oo=P.open;P.open=function(m,u){this.__k=[m,u];return oo.apply(this,arguments)};
+var os=P.send;P.send=function(){var x=this;x.addEventListener('loadend',function(){try{var k=x.__k||['GET',''];
+if((x.status>=400||x.status===0)&&!skip(k[1]))add(x.status?'http':'network',k[0]+' '+(x.status||'failed'),k[1],{status:x.status|0})}catch(e){}});return os.apply(this,arguments)}}
+window.addEventListener('pagehide',flush);
+})();
+"""
+
+
+def inject_reporter(html: bytes) -> bytes:
+    """Put the reporter script tag right before </head>, else just after the opening <body ...>; else unchanged."""
+    m = re.search(rb"</head\s*>", html, re.IGNORECASE)
+    if m:
+        return html[:m.start()] + REPORT_SCRIPT_TAG + html[m.start():]
+    m = re.search(rb"<body(?:\s[^>]*)?>", html, re.IGNORECASE)
+    if m:
+        return html[:m.end()] + REPORT_SCRIPT_TAG + html[m.end():]
+    return html
+
+
+def _clip(v, n: int) -> str:
+    v = v if isinstance(v, str) else ("" if v is None else str(v))
+    return "".join(c for c in v if c >= " " and c != "\x7f" or c in "\n\t")[:n]
+
+
+class ErrorCollector:
+    """Bounded ring buffer of browser events, per-client rate limit, and the bearer-token check. Thread-safe."""
+
+    def __init__(self, token: str, clock=time.monotonic):
+        self._token = token.encode()
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._events: list[dict] = []
+        self._hits: dict[str, list[float]] = {}
+
+    def token_ok(self, header: str | None) -> bool:
+        if not header or not header.startswith("Bearer "):
+            return False
+        return hmac.compare_digest(header[7:].strip().encode(), self._token)
+
+    def allow(self, client: str) -> bool:
+        now = self._clock()
+        with self._lock:
+            if client not in self._hits and len(self._hits) >= RATE_CLIENTS_MAX:
+                self._hits = {k: v for k, v in self._hits.items() if v and now - v[-1] < RATE_WINDOW_S}
+                if len(self._hits) >= RATE_CLIENTS_MAX:
+                    return False
+            hits = [t for t in self._hits.get(client, []) if now - t < RATE_WINDOW_S]
+            if len(hits) >= RATE_MAX:
+                self._hits[client] = hits
+                return False
+            hits.append(now)
+            self._hits[client] = hits
+            return True
+
+    def add(self, raw_events) -> int:
+        """Store the events of one report (a list of dicts); returns how many were kept. Never raises."""
+        if not isinstance(raw_events, list):
+            return 0
+        kept = 0
+        with self._lock:
+            for raw in raw_events[:REPORT_EVENTS_MAX]:
+                if not isinstance(raw, dict):
+                    continue
+                typ = raw.get("type") if raw.get("type") in EVENT_TYPES else "other"
+                ev = {"type": typ, "message": _clip(raw.get("message"), FIELD_MAX), "url": _clip(raw.get("url"), SHORT_MAX),
+                      "page": _clip(raw.get("page"), SHORT_MAX)}
+                for k in ("status", "line", "col"):
+                    if isinstance(raw.get(k), int) and not isinstance(raw.get(k), bool):
+                        ev[k] = max(0, min(raw[k], 10 ** 9))
+                same = next((e for e in self._events if all(e.get(k) == ev.get(k) for k in ("type", "message", "url", "page"))), None)
+                if same is not None:
+                    same["count"] = min(same["count"] + 1, 10 ** 6)
+                else:
+                    ev["count"] = 1
+                    self._events.append(ev)
+                    del self._events[:-RING_MAX]
+                kept += 1
+        return kept
+
+    def drain(self, max_bytes: int = 24000) -> list[dict]:
+        """Hand out the oldest events that fit in max_bytes of JSON (so the reader's fetch cap never cuts the body in half);
+        the rest stay buffered for the next read."""
+        with self._lock:
+            out, used = [], 0
+            for ev in self._events:
+                size = len(json.dumps(ev)) + 2
+                if out and used + size > max_bytes:
+                    break
+                out.append(ev)
+                used += size
+            del self._events[:len(out)]
+        return out
+
+
 class StaticHandler(http.server.SimpleHTTPRequestHandler):
     """Plain static serving plus, for every response, nosniff; files under uploads/ also get a fixed image Content-Type
     for known extensions, a strict CSP (with sandbox, so an SVG opened directly cannot run anything) and no directory listing."""
 
-    def __init__(self, *args, uploads_root=None, public_mode=False, **kwargs):
+    def __init__(self, *args, uploads_root=None, public_mode=False, collector=None, **kwargs):
+        self.collector = collector  # ErrorCollector when browser error reporting is on for this deploy
         # public_mode: the site is served from public/, so archives and config.* there are deliberate; when the whole
         # repo is served (no public/) they are blocked as well.
         self.public_mode = public_mode
@@ -387,10 +520,132 @@ class StaticHandler(http.server.SimpleHTTPRequestHandler):
                 continue
         return True  # resolves outside the served tree (a symlink): never serve
 
+    def _reserved(self) -> str | None:
+        """The /__kaisen/ endpoint a request addresses (only while reporting is on), else None."""
+        if self.collector is None:
+            return None
+        path = urllib.parse.urlsplit(getattr(self, "path", "/")).path
+        return path if path.startswith(REPORT_PREFIX) else None
+
+    def _json(self, code: int, obj=None) -> None:
+        body = b"" if obj is None else json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if body and self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _client(self) -> str:
+        fwd = self.headers.get("X-Forwarded-For", "")
+        return (fwd.split(",")[-1].strip() if fwd else self.client_address[0])[:64]
+
+    def _serve_reserved(self, path: str) -> bool:
+        """Handle /__kaisen/*; True when the request was answered here."""
+        c = self.collector
+        if path == "/__kaisen/report.js" and self.command in ("GET", "HEAD"):
+            body = REPORT_JS.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(body)
+            return True
+        if path == "/__kaisen/errors" and self.command == "GET":
+            if not c.token_ok(self.headers.get("Authorization")):
+                self.send_error(404, "File not found")  # same answer as any missing file: the endpoint is not advertised
+            else:
+                self._json(200, {"events": c.drain()})
+            return True
+        if path == "/__kaisen/report" and self.command == "POST":
+            origin = self.headers.get("Origin")
+            if origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host", ""):
+                self._json(403, {})
+            elif not c.allow(self._client()):
+                self._json(429, {})
+            elif (self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json"):
+                self._json(415, {})
+            else:
+                try:
+                    n = int(self.headers.get("Content-Length", ""))
+                except ValueError:
+                    n = -1
+                if n < 0:
+                    self._json(411, {})
+                elif n > REPORT_BODY_MAX:
+                    self._json(413, {})
+                else:
+                    try:
+                        data = json.loads(self.rfile.read(n) or b"null")
+                    except ValueError:
+                        data = None
+                    if isinstance(data, dict) and isinstance(data.get("events"), list):
+                        c.add(data["events"])
+                        self._json(204)
+                    else:
+                        self._json(400, {})
+            return True
+        self.send_error(404, "File not found")
+        return True
+
+    def do_GET(self):
+        path = self._reserved()
+        if path is not None and self._serve_reserved(path):
+            return
+        super().do_GET()
+
+    def do_HEAD(self):
+        path = self._reserved()
+        if path is not None and self._serve_reserved(path):
+            return
+        super().do_HEAD()
+
+    def do_POST(self):
+        path = self._reserved()
+        if path is not None and self._serve_reserved(path):
+            return
+        self.send_error(501, "Unsupported method ('POST')")
+
+    def _html_target(self) -> str | None:
+        """The HTML file a GET would serve (the request path, or index.html of a directory path ending in '/')."""
+        path = urllib.parse.urlsplit(getattr(self, "path", "/")).path
+        full = self.translate_path(self.path)
+        if os.path.isdir(full):
+            if not path.endswith("/"):
+                return None  # the parent class redirects to the slash form
+            for index in ("index.html", "index.htm"):
+                if os.path.isfile(os.path.join(full, index)):
+                    return os.path.join(full, index)
+            return None
+        return full if os.path.isfile(full) and self.guess_type(full).startswith("text/html") else None
+
+    def _send_injected(self, target: str):
+        try:
+            if os.path.getsize(target) > HTML_INJECT_MAX:
+                return None
+            with open(target, "rb") as f:
+                body = inject_reporter(f.read())
+        except OSError:
+            return None
+        self.send_response(200)
+        self.send_header("Content-Type", self.guess_type(target))
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        return io.BytesIO(body)
+
     def send_head(self):
         if self._blocked():
             self.send_error(404, "File not found")
             return None
+        if self.collector is not None:
+            target = self._html_target()
+            if target is not None:
+                f = self._send_injected(target)
+                if f is not None:
+                    return f
         return super().send_head()
 
     def _in_uploads(self) -> bool:
@@ -421,6 +676,15 @@ class StaticHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+def collector_from_env(env) -> "ErrorCollector | None":
+    """Browser error reporting needs both the flag and a per-deploy token of a sane length; anything else means off."""
+    token = env.get("KAISEN_BROWSER_ERRORS_TOKEN", "")
+    if env.get("KAISEN_BROWSER_ERRORS") == "1" and len(token) >= 16:
+        log("browser error reporting is on (static site)")
+        return ErrorCollector(token)
+    return None
+
+
 def serve_static(root: str, port: int) -> None:
     directory = os.path.join(root, "public")
     if not os.path.isdir(directory):
@@ -429,7 +693,7 @@ def serve_static(root: str, port: int) -> None:
     up = os.path.join(root, "uploads")
     handler = functools.partial(StaticHandler, directory=directory,
                                 uploads_root=up if directory != root and os.path.isdir(up) else None,
-                                public_mode=directory != root)
+                                public_mode=directory != root, collector=collector_from_env(os.environ))
     http.server.ThreadingHTTPServer(("0.0.0.0", port), handler).serve_forever()
 
 

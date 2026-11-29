@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import audit, config, crypto, models, projects
-from . import buildsecrets, export, paths, testresults, uploads
+from . import browsererrors, buildsecrets, export, paths, testresults, uploads
 from .models import KaisenBuild, KaisenBundle, KaisenFile, KaisenInbox
 from .redact import redact
 
@@ -171,7 +171,8 @@ def owned_key(key: str) -> bool:
 
 def spec_yaml(name: str, image: str, sha: str, project_slug: str, database: str | None = None,
               keep_env: dict[str, str] | None = None, keep_secrets: list[str] | None = None, *,
-              bucket: bool = False, volume_path: str | None = None, build_secrets: list[str] | None = None) -> str:
+              bucket: bool = False, volume_path: str | None = None, build_secrets: list[str] | None = None,
+              browser_errors: bool = False) -> str:
     """The bundle URL is a bearer capability, so it goes in as a spec secret (KAISEN_BUNDLE_URL), never in the YAML.
     keep_env / keep_secrets carry the user's own variables (names only for secrets) through the deploy; build_secrets are
     the names of the build's own secrets (values travel in the deploy request, never in the YAML)."""
@@ -189,9 +190,11 @@ def spec_yaml(name: str, image: str, sha: str, project_slug: str, database: str 
     env = {"KAISEN_BUNDLE_SHA256": sha, "KAISEN_TEST_TIMEOUT_SECONDS": str(config.KAISEN_TEST_TIMEOUT_SECONDS),
            "KAISEN_TEST_OUTPUT_BYTES": str(config.KAISEN_TEST_OUTPUT_BYTES), **(DB_ENV if database else {}),
            **(PG_EXTRA_ENV if database and config.KAISEN_DATABASES[database] == "pg" else {}),
-           **(BUCKET_ENV if bucket else {}), **(keep_env or {})}
+           **(BUCKET_ENV if bucket else {}), **({"KAISEN_BROWSER_ERRORS": "1"} if browser_errors else {}),
+           **(keep_env or {})}
     out += "env:\n" + "".join(f"  {q(k)}: {q(v)}\n" for k, v in env.items())
-    names = ["KAISEN_BUNDLE_URL", *(keep_secrets or []), *(build_secrets or [])]
+    names = ["KAISEN_BUNDLE_URL", *([config.KAISEN_BROWSER_ERRORS_TOKEN_ENV] if browser_errors else []),
+             *(keep_secrets or []), *(build_secrets or [])]
     out += "secrets:\n" + "".join(f"  - {q(k)}\n" for k in dict.fromkeys(names))
     return out
 
@@ -215,7 +218,7 @@ def user_env(existing: models.App | None) -> tuple[dict[str, str], list[str]]:
     return plain, secret_names
 
 
-def stale(existing: models.App | None, want: Wanted, bsecrets: dict[str, str]) -> bool:
+def stale(existing: models.App | None, want: Wanted, bsecrets: dict[str, str], browser_errors: bool = False) -> bool:
     """True when the live app's resources or secrets differ from what the build asks for now (so an unchanged bundle
     still needs a redeploy)."""
     if existing is None:
@@ -224,6 +227,8 @@ def stale(existing: models.App | None, want: Wanted, bsecrets: dict[str, str]) -
             or bool(existing.want_storage) != want.bucket
             or (existing.volume_size_gi is not None) != (want.volume_path is not None)
             or (want.volume_path is not None and existing.volume_mount_path != want.volume_path)):
+        return True
+    if (browsererrors.token_of(existing) is not None) != browser_errors:  # switched on or off since the last deploy
         return True
     have = {v.key: crypto.try_decrypt(v.value_encrypted) for v in existing.env_vars if v.is_secret}
     return any(have.get(k) != v for k, v in bsecrets.items())
@@ -275,12 +280,13 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
         db.rollback()
         raise
     bsecrets = buildsecrets.values(db, b.id)
+    be = browsererrors.active(db, b)
     # An app deployed before the URL became a secret still holds it as a visible plain variable: never reuse that
     # one, mint a fresh URL (the old one stops working) so the redeploy stores it as a secret.
     legacy_plain_url = existing is not None and any(
         v.key == "KAISEN_BUNDLE_URL" and not v.is_secret for v in existing.env_vars)
     url, sha, unchanged = make_bundle(db, b, reuse=existing is not None and not force and not legacy_plain_url
-                                      and not stale(existing, want, bsecrets))
+                                      and not stale(existing, want, bsecrets, be))
     if url is None:
         close_deploy_notices(db, b)
         db.commit()
@@ -289,9 +295,10 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
     keep_env = {k: v for k, v in keep_env.items() if k not in bsecrets}  # the build's own secrets win
     keep_secrets = [k for k in keep_secrets if k not in bsecrets]
     yaml_text = spec_yaml(name, config.KAISEN_RUNTIME_IMAGE, sha, project.slug, want.database, keep_env, keep_secrets,
-                          bucket=want.bucket, volume_path=want.volume_path, build_secrets=list(bsecrets))
+                          bucket=want.bucket, volume_path=want.volume_path, build_secrets=list(bsecrets), browser_errors=be)
+    be_secret = {config.KAISEN_BROWSER_ERRORS_TOKEN_ENV: secrets.token_urlsafe(32)} if be else {}  # fresh per deploy
     try:
-        out = deploy_spec(SpecDeploy(spec=yaml_text, secrets={"KAISEN_BUNDLE_URL": url, **bsecrets}), db=db,
+        out = deploy_spec(SpecDeploy(spec=yaml_text, secrets={"KAISEN_BUNDLE_URL": url, **bsecrets, **be_secret}), db=db,
                           current_user=creator, registry=registry)
     except HTTPException as e:
         db.rollback()

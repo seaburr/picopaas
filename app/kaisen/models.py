@@ -69,6 +69,8 @@ class KaisenBuild(Base):
     forked_from_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # no FK: the source may be deleted later
     forked_from_snapshot_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     plan_first: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())  # confirm the plan before building
+    # Per-build opt-in for browser error reporting; only effective while the project flag allows it (kaisen/browsererrors.py).
+    browser_errors: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
 
 
 class KaisenFile(Base):
