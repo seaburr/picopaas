@@ -334,6 +334,27 @@ def _event(session: Session, app_id: int, run_id: int, message: str, at: datetim
         session.query(models.AppEvent).filter(models.AppEvent.id.in_(old)).delete(synchronize_session=False)
 
 
+SNAPSHOT_GONE = "snapshot not found"  # the backup script's fixed phrase when restic cannot find the snapshot
+SNAPSHOT_EXPIRED_MSG = "This backup's snapshot has been removed by retention; pick a newer one."
+
+
+def mark_expired(session: Session, app_id: int, kind: str, forgotten: Any, now: datetime) -> int:
+    """Mark the app's succeeded runs of `kind` whose snapshot retention just forgot. `forgotten` is the Job's list of full ids;
+    runs keep restic's short id, so a run matches when its id is a prefix of a forgotten one. Anything not 64-hex is ignored."""
+    ids = [i for i in (forgotten if isinstance(forgotten, list) else []) if isinstance(i, str) and re.fullmatch(r"[0-9a-f]{64}", i)]
+    if not ids:
+        return 0
+    n = 0
+    for r in session.execute(select(models.BackupRun).where(
+            models.BackupRun.app_id == app_id, models.BackupRun.kind == kind, models.BackupRun.snapshot_id.is_not(None),
+            models.BackupRun.snapshot_expired_at.is_(None))).scalars():
+        sid = (r.snapshot_id or "").lower()
+        if len(sid) >= 8 and any(i.startswith(sid) for i in ids):
+            r.snapshot_expired_at = now
+            n += 1
+    return n
+
+
 def _finish(session: Session, run: models.BackupRun, runner: Optional[BackupRunner], *, ok: bool,
             result: Optional[dict[str, Any]] = None, error: Optional[str] = None, now: datetime) -> None:
     """Record the outcome of a run (and clean its Job + Secret up), the per-app summary, an event on failure."""
@@ -353,6 +374,13 @@ def _finish(session: Session, run: models.BackupRun, runner: Optional[BackupRunn
         run.snapshot_id = str(result.get("snapshot_id") or "")[:64] or None
         run.bytes_added = _int(result.get("bytes_added"))
         run.repo_bytes = _int(result.get("repo_bytes"))
+    if ok:
+        mark_expired(session, run.app_id, run.kind, result.get("forgotten"), now)
+    elif run.trigger == "restore" and SNAPSHOT_GONE in (run.error or "") and run.source_run_id:
+        # works without the retention marker too (older runs, older backup image): the repo says the snapshot is gone
+        src = session.get(models.BackupRun, run.source_run_id)
+        if src is not None and src.snapshot_expired_at is None:
+            src.snapshot_expired_at = now
     if ok and run.kind == "volume" and run.trigger in BACKUP_TRIGGERS:
         volume_stat.record(session.get(models.App, run.app_id), result.get("used_bytes"), now)  # a backup measures the mount too
     cfg = session.get(models.AppBackupConfig, run.app_id)
@@ -404,7 +432,7 @@ def _finish(session: Session, run: models.BackupRun, runner: Optional[BackupRunn
     detail = f"{run.kind} {run.trigger}{set_tag(run)}" + ("" if ok else f": {run.error}")
     if run.trigger == "prune":
         audit.record(session, None, "backup.pruned" if ok else "backup.prune_failed", "app", run.app_id,
-                     f"run={run.id} kind={run.kind} keep=daily:{config.BACKUP_KEEP_DAILY},weekly:{config.BACKUP_KEEP_WEEKLY},"
+                     f"run={run.id} kind={run.kind} keep=last:{config.BACKUP_KEEP_LAST},daily:{config.BACKUP_KEEP_DAILY},weekly:{config.BACKUP_KEEP_WEEKLY},"
                      f"monthly:{config.BACKUP_KEEP_MONTHLY}" + ("" if ok else f": {run.error}"), actor_email="system")
         return
     if run.trigger == "purge":
@@ -430,7 +458,7 @@ def _finish(session: Session, run: models.BackupRun, runner: Optional[BackupRunn
                  f"run={run.id} {detail}", actor_email="system")
     if ok and run.kind != "volume":  # db/bucket Jobs end with `forget --prune` (a volume's prune is its own "prune" run)
         audit.record(session, None, "backup.pruned", "app", run.app_id,
-                     f"run={run.id} kind={run.kind} keep=daily:{config.BACKUP_KEEP_DAILY},weekly:{config.BACKUP_KEEP_WEEKLY},"
+                     f"run={run.id} kind={run.kind} keep=last:{config.BACKUP_KEEP_LAST},daily:{config.BACKUP_KEEP_DAILY},weekly:{config.BACKUP_KEEP_WEEKLY},"
                      f"monthly:{config.BACKUP_KEEP_MONTHLY}", actor_email="system")
 
 
@@ -991,6 +1019,7 @@ def _build_env(session: Session, app: models.App, cfg: models.AppBackupConfig, r
     env.update({
         "MODE": "purge" if run.trigger == "purge" else "backup",
         "KIND": run.kind,
+        "KEEP_LAST": str(config.BACKUP_KEEP_LAST),
         "KEEP_DAILY": str(config.BACKUP_KEEP_DAILY),
         "KEEP_WEEKLY": str(config.BACKUP_KEEP_WEEKLY),
         "KEEP_MONTHLY": str(config.BACKUP_KEEP_MONTHLY),
@@ -1030,7 +1059,7 @@ def _restore_source_snapshot(session: Session, run: models.BackupRun) -> Optiona
 def _build_prune_env(session: Session, app: models.App, cfg: models.AppBackupConfig, run: models.BackupRun) -> dict[str, str]:
     """Retention for a repo whose backup Job ran in a tenant namespace: forget by policy + prune, in the platform namespace."""
     env = _repo_env(session, app.id, run.kind, cfg)
-    env.update({"MODE": "prune", "KIND": run.kind, "KEEP_DAILY": str(config.BACKUP_KEEP_DAILY),
+    env.update({"MODE": "prune", "KIND": run.kind, "KEEP_LAST": str(config.BACKUP_KEEP_LAST), "KEEP_DAILY": str(config.BACKUP_KEEP_DAILY),
                 "KEEP_WEEKLY": str(config.BACKUP_KEEP_WEEKLY), "KEEP_MONTHLY": str(config.BACKUP_KEEP_MONTHLY)})
     return env
 
@@ -1058,6 +1087,8 @@ def enqueue_restore(session: Session, source: models.BackupRun, target: models.A
         raise RestoreRefused("Only database and blob storage backups can be restored.")
     if source.status != "succeeded" or not source.snapshot_id:
         raise RestoreRefused("That backup run didn't finish successfully, so there is no snapshot to restore.")
+    if source.snapshot_expired_at is not None:
+        raise RestoreRefused(SNAPSHOT_EXPIRED_MSG, 409)
     src_cfg = session.get(models.AppBackupConfig, source.app_id)
     if src_cfg is None or src_cfg.repo_password_enc is None or src_cfg.purged_at is not None:
         raise RestoreRefused("The repository for that backup has been purged.", 410)
@@ -1086,11 +1117,18 @@ def enqueue_restore(session: Session, source: models.BackupRun, target: models.A
 OWNER_RESTORE_WINDOW = timedelta(hours=24)
 
 
+# A restore that failed because its snapshot was gone never touched the app's data, so it does not use one of the day's restores.
+# (A restore refused because its safety backup failed still counts: that backup costs the platform real work.)
+REFUNDED_RESTORE_ERRORS = (SNAPSHOT_GONE,)
+
+
 def owner_restores_in_window(session: Session, app_id: int, now: Optional[datetime] = None) -> list[datetime]:
     now = _now(now)
-    return sorted(_naive(c) for c in session.execute(select(models.BackupRun.created_at).where(
+    rows = session.execute(select(models.BackupRun.created_at, models.BackupRun.status, models.BackupRun.error).where(
         models.BackupRun.app_id == app_id, models.BackupRun.trigger == "restore",
-        models.BackupRun.created_at > now - OWNER_RESTORE_WINDOW)).scalars())
+        models.BackupRun.created_at > now - OWNER_RESTORE_WINDOW)).all()
+    return sorted(_naive(c) for c, st, err in rows
+                  if not (st == "failed" and any(m in (err or "") for m in REFUNDED_RESTORE_ERRORS)))
 
 
 def enqueue_owner_restore(session: Session, app: models.App, source: models.BackupRun, now: Optional[datetime] = None,
@@ -1112,6 +1150,8 @@ def enqueue_owner_restore(session: Session, app: models.App, source: models.Back
         raise RestoreRefused("That backup is being deleted.", 409)
     if source.status != "succeeded" or not source.snapshot_id:
         raise RestoreRefused("That backup run didn't finish successfully, so there is no snapshot to restore.")
+    if source.snapshot_expired_at is not None:
+        raise RestoreRefused(SNAPSHOT_EXPIRED_MSG, 409)
     cfg = session.get(models.AppBackupConfig, app.id)
     if cfg is None or cfg.repo_password_enc is None or cfg.purged_at is not None:
         raise RestoreRefused("The repository for that backup has been purged.", 410)

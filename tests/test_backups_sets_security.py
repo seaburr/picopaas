@@ -149,7 +149,7 @@ def test_volume_job_secret_carries_only_the_backup_key_and_this_apps_repo_passwo
     backups.tick(db_session, runner, NOW + timedelta(minutes=1))
     spec = next(s for s in runner.started if s.kind == "volume")
     assert set(spec.env) <= {"RESTIC_REPOSITORY", "RESTIC_PASSWORD", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION",
-                             "LIMIT_UPLOAD_KIB", "MODE", "KIND", "KEEP_DAILY", "KEEP_WEEKLY", "KEEP_MONTHLY", "TAG", "VOLUME_DIR"}
+                             "LIMIT_UPLOAD_KIB", "MODE", "KIND", "KEEP_LAST", "KEEP_DAILY", "KEEP_WEEKLY", "KEEP_MONTHLY", "TAG", "VOLUME_DIR"}
     assert spec.env["RESTIC_REPOSITORY"].endswith(f"/apps/{app_ctx}/volume")
     _, job = __import__("app.providers.backup", fromlist=["job_manifests"]).job_manifests(spec)
     c = job["spec"]["template"]["spec"]["containers"][0]

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -20,6 +21,8 @@ log = logging.getLogger(__name__)
 LABEL = "picopaas.io/backup"  # on every Job and Secret we create, so the orphan sweep only ever touches ours
 RESULT_PREFIX = "PICOPAAS_RESULT "
 ERROR_PREFIX = "PICOPAAS_ERROR "
+FORGOTTEN_PREFIX = "PICOPAAS_FORGOTTEN "  # space-separated full 64-hex ids retention forgot (printed before the RESULT line)
+FORGOTTEN_ID = re.compile(r"[0-9a-f]{64}")
 
 
 _egress_applied: list[str] = []
@@ -178,8 +181,12 @@ def parse_pod_output(lines: list[str]) -> tuple[Optional[dict[str, Any]], Option
     """(result, error) from a pod's last log lines: the newest PICOPAAS_RESULT json / PICOPAAS_ERROR text."""
     result: Optional[dict[str, Any]] = None
     error: Optional[str] = None
+    forgotten: list[str] = []
     for line in lines:
-        if line.startswith(RESULT_PREFIX):
+        if line.startswith(FORGOTTEN_PREFIX):
+            # only full 64-hex ids count; anything else on the line (or a malformed marker) is dropped, never trusted
+            forgotten += [t for t in line[len(FORGOTTEN_PREFIX):].split() if FORGOTTEN_ID.fullmatch(t)]
+        elif line.startswith(RESULT_PREFIX):
             try:
                 parsed = json.loads(line[len(RESULT_PREFIX):])
             except ValueError:
@@ -187,6 +194,8 @@ def parse_pod_output(lines: list[str]) -> tuple[Optional[dict[str, Any]], Option
             result = parsed if isinstance(parsed, dict) else None
         elif line.startswith(ERROR_PREFIX):
             error = line[len(ERROR_PREFIX):].strip()
+    if forgotten and result is not None:
+        result["forgotten"] = list(dict.fromkeys(forgotten))
     return result, error
 
 

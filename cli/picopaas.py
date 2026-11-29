@@ -539,7 +539,7 @@ def cmd_backup_list(c, args) -> None:
         return
     print(f"{'ID':>6}  {'HOW':<10} {'STATUS':<10} {'PARTS':<22} {'SIZE':>9}  WHEN")
     for st in sets:
-        parts = ",".join(f"{p['kind']}{'' if p['status'] == 'succeeded' else ' (' + p['status'] + ')'}" for p in st["parts"])
+        parts = ",".join(f"{p['kind']}{' (expired)' if p['status'] == 'succeeded' and p.get('snapshot_expired_at') else '' if p['status'] == 'succeeded' else ' (' + p['status'] + ')'}" for p in st["parts"])
         print(f"{st['id']:>6}  {st['trigger']:<10} {st['status']:<10} {parts:<22} {_mb(st.get('size_bytes') or 0):>6} MB  {_ago_text(st['created_at'])}")
         for p in st["parts"]:
             if p.get("error"):
@@ -547,10 +547,12 @@ def cmd_backup_list(c, args) -> None:
     print(f"Download one with: picopaas backup download {shlex.quote(a['name'])} [ID]")
     _print_restores(runs)
     parts = [(p["run_id"], p["kind"], st["id"]) for st in sets for p in st["parts"]
-             if p["status"] == "succeeded" and p["kind"] in ("db", "bucket")]
+             if p["status"] == "succeeded" and not p.get("snapshot_expired_at") and p["kind"] in ("db", "bucket")]
     if parts:
         print("Restorable parts (run id, kind, backup): " + "; ".join(f"{r} {k} (backup {i})" for r, k, i in parts))
         print(f"Restore one with: picopaas backup restore {shlex.quote(a['name'])} RUN_ID")
+    if any(p["status"] == "succeeded" and p.get("snapshot_expired_at") for st in sets for p in st["parts"]):
+        print("(expired) = retention removed that backup's snapshot, so it can't be restored.")
 
 
 def _print_restores(runs: list) -> None:
@@ -572,7 +574,8 @@ def _print_runs(a: dict, runs: list) -> None:
     print(f"{'RUN':>6}  {'KIND':<8} {'HOW':<10} {'STATUS':<10} {'SIZE':>9}  WHEN")
     for r in runs:
         size = f"{_mb(r['bytes_added'])} MB" if r.get("bytes_added") is not None else "-"
-        line = f"{r['id']:>6}  {r['kind']:<8} {r['trigger']:<10} {r['status']:<10} {size:>9}  {_ago_text(r['created_at'])}"
+        status = "expired" if r["status"] == "succeeded" and r.get("snapshot_expired_at") else r["status"]
+        line = f"{r['id']:>6}  {r['kind']:<8} {r['trigger']:<10} {status:<10} {size:>9}  {_ago_text(r['created_at'])}"
         print(line + (f"  ({r['error']})" if r.get("error") else ""))
 
 

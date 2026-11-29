@@ -193,7 +193,7 @@ async function confirmDelete() {
 const resTarget = ref<{ set: BackupSet; part: BackupSetPart } | null>(null)
 const resBusy = ref(false)
 const resError = ref('')
-const restorable = (b: BackupSet) => b.parts.filter((p) => p.status === 'succeeded' && (p.kind === 'db' || p.kind === 'bucket'))
+const restorable = (b: BackupSet) => b.parts.filter((p) => p.status === 'succeeded' && !p.snapshot_expired_at && (p.kind === 'db' || p.kind === 'bucket'))
 const resLabel = (k: string) => (k === 'db' ? 'Restore database' : 'Restore storage')
 function openRestore(b: BackupSet, p: BackupSetPart) {
   resError.value = ''
@@ -319,7 +319,7 @@ onBeforeUnmount(() => {
                 <span class="meta">
                   <template v-for="(p, i) in b.parts" :key="p.run_id">
                     <span v-if="i > 0" aria-hidden="true"> · </span>
-                    <span :class="partClass(p.status)" :title="p.error || p.status">{{ kindLabel(p.kind) }}<template v-if="p.status === 'succeeded'"><template v-if="p.bytes_added != null">{{ ' ' }}<span class="mono">{{ fmtBytes(p.bytes_added) }}</span></template></template><template v-else> ({{ p.status }})</template></span>
+                    <span :class="partClass(p.status)" :title="p.snapshot_expired_at ? 'Removed by retention: this backup can no longer be restored.' : (p.error || p.status)">{{ kindLabel(p.kind) }}<template v-if="p.status === 'succeeded'"><template v-if="p.bytes_added != null">{{ ' ' }}<span class="mono">{{ fmtBytes(p.bytes_added) }}</span></template></template><template v-else> ({{ p.status }})</template><template v-if="p.status === 'succeeded' && p.snapshot_expired_at"> (expired)</template></span>
                   </template>
                 </span>
                 <p v-if="b.status === 'partial' || b.status === 'failed'" class="mt-0.5 wrap-break-word text-xs text-amber-300">

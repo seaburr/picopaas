@@ -68,6 +68,7 @@ class BackupRunOut(BaseModel):
     bytes_added: Optional[int] = None
     repo_bytes: Optional[int] = None
     snapshot_id: Optional[str] = None
+    snapshot_expired_at: Optional[datetime] = None  # retention removed the snapshot: listed, but cannot be restored (409)
     error: Optional[str] = None
     source_run_id: Optional[int] = None  # restore runs: the backup run that was restored
     set_id: Optional[int] = None  # the backup (set) this run is a part of
@@ -81,6 +82,7 @@ class SetPartOut(BaseModel):
     status: str  # queued | running | succeeded | failed | deleting
     bytes_added: Optional[int] = None
     error: Optional[str] = None
+    snapshot_expired_at: Optional[datetime] = None  # retention removed this part's snapshot: it cannot be restored
 
 
 class SetExportOut(BaseModel):
@@ -177,7 +179,8 @@ def _set_out(st: models.BackupSet, parts: List[models.BackupRun], export: Option
     out = BackupSetOut(
         id=st.id, trigger=st.trigger, created_at=st.created_at, finished_at=backups.set_finished_at(parts),
         status=backups.set_status(st, parts), size_bytes=backups.set_size(parts),
-        parts=[SetPartOut(run_id=p.id, kind=p.kind, status=p.status, bytes_added=p.bytes_added, error=p.error) for p in parts])
+        parts=[SetPartOut(run_id=p.id, kind=p.kind, status=p.status, bytes_added=p.bytes_added, error=p.error,
+                          snapshot_expired_at=p.snapshot_expired_at) for p in parts])
     if export is None:
         out.failed_export = _failure(failed)
     if export is not None:

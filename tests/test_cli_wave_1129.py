@@ -89,6 +89,27 @@ def test_backup_list_shows_restore_runs_and_restorable_parts(monkeypatch, capsys
     assert "31 db (backup 12)" in out and "picopaas backup restore demo RUN_ID" in out
 
 
+def test_backup_list_marks_expired_parts_and_offers_no_restore_for_them(monkeypatch, capsys):
+    b = {"feature_enabled": True, "enabled": True, "schedule": "daily", "state": "ok", "last_success_at": None,
+         "next_backup_at": None,
+         "backups": [{"id": 12, "trigger": "manual", "status": "succeeded", "created_at": "2026-11-28T01:00:00", "size_bytes": 1,
+                      "parts": [{"run_id": 31, "kind": "db", "status": "succeeded", "snapshot_expired_at": "2026-11-29T01:00:00"}]},
+                     {"id": 13, "trigger": "manual", "status": "succeeded", "created_at": "2026-11-29T01:00:00", "size_bytes": 1,
+                      "parts": [{"run_id": 41, "kind": "db", "status": "succeeded", "snapshot_expired_at": None}]}],
+         "runs": []}
+    code, out, _, _ = run(["backup", "list", "demo"], {("GET", "/apps/5/backups"): httpx.Response(200, json=b)}, monkeypatch, capsys)
+    assert code == 0
+    assert "db (expired)" in out and "retention removed" in out
+    assert "41 db (backup 13)" in out and "31 db (backup 12)" not in out
+
+
+def test_backup_restore_of_an_expired_run_prints_the_409_detail(monkeypatch, capsys):
+    detail = "This backup's snapshot has been removed by retention; pick a newer one."
+    code, out, err, _ = run(["backup", "restore", "demo", "31", "--confirm", "demo"],
+                            {("POST", "/apps/5/backups/31/restore"): httpx.Response(409, json={"detail": detail})}, monkeypatch, capsys)
+    assert code == 1 and "removed by retention" in err
+
+
 WIRING = {
     "app": {"id": 5, "name": "demo", "health": "healthy", "replicas": 2, "cpu_m_limit": 500, "memory_mb_limit": 384,
             "latest_cpu_m": 120, "latest_memory_mb": 200, "restarts": 3},

@@ -930,7 +930,7 @@ def test_script_bucket_backup_copies_then_restics_with_creds_only_in_env(tmp_pat
     assert r.stdout.strip().splitlines()[-1] == 'PICOPAAS_RESULT {"snapshot_id":"cafe0123","bytes_added":42,"repo_bytes":99}'
     log = calls.read_text()
     assert f"restic --limit-upload 0 --cleanup-cache backup {work}/bucket --json --tag scheduled --host app" in log
-    assert "forget --keep-daily" in log and "--group-by host,paths --prune" in log
+    assert "forget --keep-last 3 --keep-daily 1 --keep-weekly 1 --keep-monthly 1 --group-by host,paths --dry-run --json" in log
     # the app's key only ever appears as s5cmd's environment, never in an argument; the repo key never reaches s5cmd
     for line in log.splitlines():
         if line.startswith("s5cmd"):
@@ -1463,11 +1463,21 @@ def test_script_retention_spares_the_protected_snapshot(tmp_path):
 
 def test_script_restore_failure_names_a_missing_snapshot(tmp_path):
     env, calls, fixture, work = _stub_env(tmp_path, {})
-    _restic_stub(env, tmp_path, 'for a in "$@"; do [ "$a" = restore ] && { echo "Fatal: no matching ID found for prefix \\"d0d0\\"" >&2; exit 1; }; done\nexit 0\n')
+    _restic_stub(env, tmp_path, 'for a in "$@"; do [ "$a" = snapshots ] && { echo "Fatal: no matching ID found for prefix \\"d0d0\\"" >&2; exit 1; }; done\nexit 0\n')
     r = _run_script({**env, "MODE": "restore", "SNAPSHOT": "d0d0d0d0"}, tmp_path)
     assert r.returncode == 1
     assert "PICOPAAS_ERROR restoring the snapshot from the repository failed: snapshot not found" in r.stdout
     assert "d0d0" not in r.stdout.replace("d0d0d0d0", "")  # restic's own text is never copied out
+
+
+def test_script_restore_stderr_cannot_claim_a_missing_snapshot(tmp_path):
+    """Security review: restic's stderr during the restore itself can contain tenant-chosen file names, so the phrase that
+    refunds a restore and marks a backup expired comes only from the id-only existence check, never from that stderr."""
+    env, calls, fixture, work = _stub_env(tmp_path, {})
+    _restic_stub(env, tmp_path, 'for a in "$@"; do [ "$a" = restore ] && { echo "ignoring error for /work/restore/no snapshot: file name too long" >&2; exit 1; }; done\nexit 0\n')
+    r = _run_script({**env, "MODE": "restore", "SNAPSHOT": "d0d0d0d0"}, tmp_path)
+    assert r.returncode == 1
+    assert "snapshot not found" not in r.stdout and "PICOPAAS_ERROR restoring the snapshot from the repository failed: other" in r.stdout
 
 
 def test_script_protected_retention_fails_safe_on_unparseable_dry_run(tmp_path):
@@ -1478,3 +1488,32 @@ def test_script_protected_retention_fails_safe_on_unparseable_dry_run(tmp_path):
     r = _run_script({**env, "MODE": "backup", "PROTECT_SNAPSHOT": "d0d0d0d0"}, tmp_path)
     assert r.returncode == 1 and "PICOPAAS_ERROR retention cleanup failed" in r.stdout
     assert not [ln for ln in calls.read_text().splitlines() if " forget " in ln and "--dry-run" not in ln]
+
+
+def test_script_retention_keeps_the_last_n_and_reports_forgotten_ids(tmp_path):
+    env, calls, fixture, work = _stub_env(tmp_path, {"a.txt": "a"})
+    dry = ('[{"keep":[],"remove":[{"id":"'+'2'*64+'","short_id":"22222222"},{"id":"-x --keep-last 0","short_id":"zz"},'
+           '{"id":"'+'3'*64+'","short_id":"33333333"}]}]')
+    _restic_stub(env, tmp_path, f'echo "restic $@" >> {calls}\n'
+                 'case "$*" in *--dry-run*) echo \'' + dry + '\'; exit 0;; esac\n'
+                 'case "$*" in *backup*) echo \'{"message_type":"summary","snapshot_id":"cafe0123456789","data_added":1}\';; '
+                 '*stats*) echo \'{"total_size":9}\';; esac\nexit 0\n')
+    r = _run_script({**env, "MODE": "backup", "KEEP_LAST": "5"}, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    log = calls.read_text()
+    assert "--keep-last 5 --keep-daily" in log
+    lines = r.stdout.strip().splitlines()
+    assert lines[-2] == f"PICOPAAS_FORGOTTEN {'2' * 64} {'3' * 64}"  # only 64-hex ids, before the RESULT line
+    assert lines[-1].startswith("PICOPAAS_RESULT ")
+    forgets = [ln for ln in log.splitlines() if " forget " in ln and "--dry-run" not in ln]
+    assert len(forgets) == 1 and "2" * 64 in forgets[0] and "--prune" in forgets[0] and "zz" not in forgets[0]
+
+
+def test_script_retention_with_nothing_to_forget_prints_no_marker(tmp_path):
+    env, calls, fixture, work = _stub_env(tmp_path, {"a.txt": "a"})
+    _restic_stub(env, tmp_path, f'echo "restic $@" >> {calls}\n'
+                 'case "$*" in *--dry-run*) echo \'[{"keep":[],"remove":[]}]\'; exit 0;; esac\n'
+                 'case "$*" in *backup*) echo \'{"message_type":"summary","snapshot_id":"cafe0123456789","data_added":1}\';; esac\nexit 0\n')
+    r = _run_script({**env, "MODE": "backup"}, tmp_path)
+    assert r.returncode == 0 and "PICOPAAS_FORGOTTEN" not in r.stdout
+    assert "--keep-last 3" in calls.read_text()  # default

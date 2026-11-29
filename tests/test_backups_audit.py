@@ -30,7 +30,7 @@ def test_scheduled_create_one_row_per_enqueue_and_prune(on, user, db_session, ru
     pruned = rows(db_session, "backup.pruned")
     assert len(pruned) == 2 and all(p.actor_id is None and p.actor_email == "system" for p in pruned)
     assert {p.detail.split()[1] for p in pruned} == {"kind=db", "kind=bucket"}
-    assert pruned[0].detail.endswith("keep=daily:1,weekly:1,monthly:1")
+    assert pruned[0].detail.endswith("keep=last:3,daily:1,weekly:1,monthly:1")
     # a failed run prunes nothing
     runner2_before = len(pruned)
     backups.tick(db_session, runner, NOW + timedelta(days=2))

@@ -191,7 +191,7 @@ current database or blob storage, and if the safety backup fails nothing changes
 `--confirm <app>` instead (without a terminal and without `--confirm` the command exits with an error and changes nothing). On success it
 prints the restore's run id and the safety backup's run id; follow them with `picopaas backup list <app>`, where restores appear under
 "Restores:" (trigger `restore`). API errors are shown as the server wrote them (for example 429 says how many minutes to wait). Limits: 3
-restores per app per day, one backup or restore at a time.
+restores per app per day, one backup or restore at a time. A backup whose snapshot retention removed shows `(expired)` in `list`, is left out of the "Restorable parts" line, and `restore` of it exits with the 409 message; that refusal uses no daily restore.
 
 ## wiring
 

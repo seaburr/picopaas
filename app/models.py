@@ -478,6 +478,9 @@ class BackupRun(Base):
     bytes_added: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)  # new data this run stored
     repo_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)  # repo size after the run
     snapshot_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)  # restic short snapshot id
+    # Set once retention forgot this run's snapshot (the Job reported it, or a restore found it gone): the run stays listed but
+    # can no longer be restored, downloaded or exported.
+    snapshot_expired_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
     error: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     job_name: Mapped[Optional[str]] = mapped_column(String(63), nullable=True)
     # trigger == "restore": app_id is the TARGET app; this is the backup run (succeeded snapshot) being restored.

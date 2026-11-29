@@ -448,6 +448,7 @@ export interface BackupRun {
   bytes_added: number | null
   repo_bytes: number | null
   snapshot_id: string | null
+  snapshot_expired_at?: string | null // retention removed the snapshot: listed, not restorable
   error: string | null
   source_run_id: number | null
   // Absent before the async-export backend deploys: treat as null.
@@ -467,6 +468,7 @@ export interface BackupSetPart {
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'deleting' | string
   bytes_added: number | null
   error: string | null
+  snapshot_expired_at?: string | null // retention removed the snapshot: not restorable
 }
 export interface BackupSet {
   id: number
