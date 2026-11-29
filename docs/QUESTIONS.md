@@ -92,9 +92,6 @@ background on each item if you want it.
   Recommend verifying on flavor change too (one line). Admin-only, availability only. OK to add?
 
 
-- **Browser errors reaching the builder: accept the residual? (security-reviewer 2026-11-29, PENTEST K169, INFO)** Visitors of a preview can
-  put text in front of the builder; it is fenced, capped and double opt-in. Recommend accepting for now and enabling the project flag
-  only on projects you trust until live probes after deploy are done. OK?
 
 ## To-dos (only you can do these)
 
@@ -113,6 +110,9 @@ background on each item if you want it.
 
 ## Resolved
 
+- **Browser errors reaching the builder: accept the residual? **Chas 2026-11-29: yes, keep it off by default.** (security-reviewer 2026-11-29, PENTEST K169, INFO)** Visitors of a preview can
+  put text in front of the builder; it is fenced, capped and double opt-in. Recommend accepting for now and enabling the project flag
+  only on projects you trust until live probes after deploy are done. OK?
 - **Improve brief cap and next research item (2026-11-12).** Chas: no separate Improve brief cap; its cost goes into the cost of building the app (counted as Kaisen spend under the existing caps). Next item to build: Fork a Kaisen build (research B1).
 
 - **Health advisor, rule-based, no LLM (2026-11-11).** Research: [research/health-advisor-2026-11-11.md](research/health-advisor-2026-11-11.md).
