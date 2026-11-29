@@ -62,8 +62,8 @@ verification email can't be delivered and would lock the admin out. Trade-off: t
 
 ### Image tags
 `ghcr.io/seaburr/picopaas-example-ghost6:latest` and `:<sha>` (the Ghost 5 build and `GHOST_MAJOR` were removed 2026-10-25).
-The live blogs (apps 98 and 164) run `ghost6:72f3f07` (Ghost 6.75, pinned, `auto_update` off), moved on 2026-11-05 from `ghost6:14ac3a1` (Ghost 6.72) after a manual backup of each. That image no longer patches Ghost's code. Earlier cutovers are in the sections below.
-Pin a sha, never a moving `:latest`; back up first. To go back, restore the pre-upgrade backup and set the image to the previous tag (`:14ac3a1`). Don't revert to `ghcr.io/seaburr/picopaas-example-ghost:6-bb61e2e` once a blog has run a newer Ghost; migrations are one-way.
+The live blogs (apps 98 and 164) run `ghost6:b1709bc` (Ghost 6.79, pinned, `auto_update` off), moved on 2026-11-29 from `ghost6:72f3f07` (Ghost 6.75) after a manual backup of each (sets 85 and 86) and a green rehearsal on a throwaway app restored from set 85 (Ghost 6.76 to 6.79 add tables such as segments and rate_limits; they migrated cleanly, `sql_require_primary_key` is off since request 0009). Before that: 2026-11-05 `ghost6:14ac3a1` (Ghost 6.72) to `72f3f07`. Rollback to `72f3f07`: suspend the app, restore the pre-upgrade set (98: set 85, 164: set 86) with `overwrite_source`, re-pin `72f3f07`; migrations are one-way. That image no longer patches Ghost's code. Earlier cutovers are in the sections below.
+Pin a sha, never a moving `:latest`; back up first. To go back, restore the pre-upgrade backup and set the image to the previous tag (`:72f3f07`). Don't revert to `ghcr.io/seaburr/picopaas-example-ghost:6-bb61e2e` once a blog has run a newer Ghost; migrations are one-way.
 
 ### Facts (checked 2026-10-25)
 - Ghost 6.0 shipped 2025-08-04 (ghost.org/changelog/6). Ghost 5 is now the LTS line and its end of life is January 2026 (docs.ghost.org/faq/major-versions-lts): treat 5 as unsupported and insecure.
