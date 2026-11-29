@@ -277,11 +277,21 @@ def record_app_events(session: Session, apps: list[models.App], by_ns: dict[str,
     return added
 
 
+# Informational events (an admin changing replicas) show in the events list but never become the app's alert banner,
+# so they can't hide an undismissed OOM/crash alert (K175).
+INFO_EVENT_KINDS = frozenset({"scaled"})
+
+
+def alert_event(app: models.App) -> Optional[models.AppEvent]:
+    """Newest event that can be an alert (skips informational kinds)."""
+    return next((e for e in app.events if e.kind not in INFO_EVENT_KINDS), None)
+
+
 def last_event(app: models.App, now: Optional[datetime] = None) -> Optional[models.AppEvent]:
-    """Newest event, only if it's under 24h old."""
-    if not app.events:
+    """Newest alert-worthy event, only if it's under 24h old."""
+    ev = alert_event(app)
+    if ev is None:
         return None
-    ev = app.events[0]
     if ev.dismissed_at is not None:
         return None
     return ev if (_naive(now) if now else _utcnow()) - _naive(ev.at) < LAST_EVENT_MAX_AGE else None

@@ -10,7 +10,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app import audit, config, resources, image_check, image_history, k8s_manifests, models, projects, schemas
+from app import audit, config, resources, image_check, image_history, k8s_manifests, models, projects, reconciler, schemas
 from app.db import get_db
 from app.dependencies import get_active_user, get_kube, get_registry
 from app.providers.base import KubeProvider, Registry
@@ -229,8 +229,9 @@ def dismiss_alert(app_id: int, kind: Literal["event", "image_update"], db: Sessi
     app = projects.get_app_for_member(db, app_id, user, detail="App not found.")
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if kind == "event":
-        if app.events and app.events[0].dismissed_at is None:
-            app.events[0].dismissed_at = now
+        ev = reconciler.alert_event(app)
+        if ev is not None and ev.dismissed_at is None:
+            ev.dismissed_at = now
     elif app.image_update_error:
         app.image_update_error_dismissed = True
     db.commit()

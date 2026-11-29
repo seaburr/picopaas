@@ -164,3 +164,28 @@ def test_scale_2_to_1_prunes_same_namespace_policy_and_1_to_2_adds_it(admin, use
     _put(admin, aid, 2)
     _sweep(db_session, kube)
     assert "allow-same-namespace" in _live_policies(kube, aid)
+
+
+def test_scaling_records_an_app_event(admin, user, db_session):
+    aid = user.post("/apps", json=APP).json()["id"]
+    assert _put(admin, aid, 2).status_code == 200
+    assert _put(admin, aid, 2).status_code == 200  # unchanged: no second event
+    assert _put(admin, aid, 1).status_code == 200
+    evs = user.get(f"/apps/{aid}/events").json()
+    msgs = sorted(e["message"] for e in evs if e["kind"] == "scaled")
+    assert msgs == ["Scaled 1 \u2192 2 replicas", "Scaled 2 \u2192 1 replicas"]
+
+
+def test_scaled_event_never_hides_a_restart_alert():
+    """K175: an informational `scaled` event newer than an OOM event doesn't become the banner or eat its dismissal."""
+    from datetime import datetime, timedelta
+    from app import reconciler
+    now = datetime.utcnow()
+    app = models.App(name="k175", image="x", hostname="k175")
+    oom = models.AppEvent(kind="oom", message="OOM", at=now - timedelta(minutes=5))
+    scaled = models.AppEvent(kind="scaled", message="Scaled 1 → 2 replicas", at=now)
+    app.events = [scaled, oom]  # newest first, as the relationship orders them
+    assert reconciler.alert_event(app) is oom
+    assert reconciler.last_event(app, now) is oom
+    app.events = [scaled]
+    assert reconciler.last_event(app, now) is None
