@@ -1434,7 +1434,7 @@ def test_script_retention_spares_the_protected_snapshot(tmp_path):
     """K172: a restore's safety backup must not forget the snapshot the restore is about to read."""
     env, calls, fixture, work = _stub_env(tmp_path, {"a.txt": "a"})
     dry = ('[{"keep":[{"id":"cafe0123456789","short_id":"cafe0123"}],"remove":'
-           '[{"id":"d0d0d0d0aaaa","short_id":"d0d0d0d0"},{"id":"1111111122","short_id":"11111111"}]}]')
+           '[{"id":"d0d0d0d0aaaa","short_id":"d0d0d0d0"},{"id":"'+'1'*64+'","short_id":"11111111"},{"id":"-x --keep-last 0","short_id":"zz"}]}]')
     _restic_stub(env, tmp_path, f'echo "restic $@" >> {calls}\n'
                  'case "$*" in *--dry-run*) echo \'' + dry + '\'; exit 0;; esac\n'
                  'case "$*" in *backup*) echo \'{"message_type":"summary","snapshot_id":"cafe0123456789","data_added":1}\';; '
@@ -1442,7 +1442,8 @@ def test_script_retention_spares_the_protected_snapshot(tmp_path):
     r = _run_script({**env, "MODE": "backup", "PROTECT_SNAPSHOT": "d0d0d0d0"}, tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
     forgets = [ln for ln in calls.read_text().splitlines() if " forget " in ln and "--dry-run" not in ln]
-    assert len(forgets) == 1 and "1111111122" in forgets[0] and "d0d0d0d0" not in forgets[0] and "--prune" in forgets[0]
+    assert len(forgets) == 1 and "1"*64 in forgets[0] and "d0d0d0d0" not in forgets[0] and "--prune" in forgets[0]
+    assert "--keep-last" not in forgets[0]  # an id that is not 64 hex is never passed to restic
 
 
 def test_script_restore_failure_names_a_missing_snapshot(tmp_path):
@@ -1452,3 +1453,13 @@ def test_script_restore_failure_names_a_missing_snapshot(tmp_path):
     assert r.returncode == 1
     assert "PICOPAAS_ERROR restoring the snapshot from the repository failed: snapshot not found" in r.stdout
     assert "d0d0" not in r.stdout.replace("d0d0d0d0", "")  # restic's own text is never copied out
+
+
+def test_script_protected_retention_fails_safe_on_unparseable_dry_run(tmp_path):
+    env, calls, fixture, work = _stub_env(tmp_path, {})
+    _restic_stub(env, tmp_path, f'echo "restic $@" >> {calls}\n'
+                 'case "$*" in *--dry-run*) echo "not json"; exit 0;; esac\n'
+                 'case "$*" in *backup*) echo \'{"message_type":"summary","snapshot_id":"cafe0123456789","data_added":1}\';; esac\nexit 0\n')
+    r = _run_script({**env, "MODE": "backup", "PROTECT_SNAPSHOT": "d0d0d0d0"}, tmp_path)
+    assert r.returncode == 1 and "PICOPAAS_ERROR retention cleanup failed" in r.stdout
+    assert not [ln for ln in calls.read_text().splitlines() if " forget " in ln and "--dry-run" not in ln]

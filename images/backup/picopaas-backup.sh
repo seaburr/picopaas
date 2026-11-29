@@ -96,8 +96,11 @@ apply_retention() {
     case "$PROTECT_SNAPSHOT" in *[!0-9a-f]*) fail "the snapshot to protect is not valid" ;; esac
     $RESTIC forget --keep-daily "${KEEP_DAILY:-1}" --keep-weekly "${KEEP_WEEKLY:-1}" --keep-monthly "${KEEP_MONTHLY:-1}" \
         --group-by host,paths --dry-run --json >"$TMP/forget.json" 2>"$err" \
-      || { why="$(safe_reason "$err")"; rm -f "$err"; fail "retention cleanup failed${why:+: $why}"; }
-    ids="$(jq -r --arg p "$PROTECT_SNAPSHOT" '.[]?.remove[]? | select((.short_id != $p) and ((.id | startswith($p)) | not)) | .id' "$TMP/forget.json" 2>/dev/null)"
+      || { why="$(safe_reason "$err")"; rm -f "$err" "$TMP/forget.json"; fail "retention cleanup failed${why:+: $why}"; }
+    # Fail safe: only full 64-hex ids other than the protected one are ever passed on (nothing from the JSON can act as an
+    # option, glob or extra word), and a jq failure (missing, or JSON of an unexpected shape) forgets nothing and fails the step.
+    ids="$(jq -r --arg p "$PROTECT_SNAPSHOT" '.[]?.remove[]? | select((.short_id != $p) and ((.id | startswith($p)) | not)) | .id | select(test("^[0-9a-f]{64}$"))' "$TMP/forget.json" 2>/dev/null)" \
+      || { rm -f "$err" "$TMP/forget.json"; fail "retention cleanup failed"; }
     rm -f "$TMP/forget.json"
     if [ -n "$ids" ]; then
       # shellcheck disable=SC2086
