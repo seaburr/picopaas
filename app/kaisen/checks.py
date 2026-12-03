@@ -9,6 +9,8 @@ from re import _constants as _c, _parser
 from . import deploy
 
 RUNTIMES = ("static", "python", "node")
+PWA_SHORT_NAME_MAX = 12
+PWA_DISPLAYS = ("standalone", "fullscreen", "minimal-ui")
 MANIFEST_KEYS = ("runtime", "start", "health", "database", "bucket", "volume", "test")
 
 
@@ -37,6 +39,41 @@ def _manifest_problems(data) -> list[str]:
     return out
 
 
+def _pwa_manifest_problems(data) -> list[str]:
+    if not isinstance(data, dict):
+        return ["web app manifest must be a JSON object"]
+    out = []
+    name, short = data.get("name"), data.get("short_name")
+    if not (isinstance(name, str) and name.strip()):
+        out.append('web app manifest needs a "name"')
+    if not (isinstance(short, str) and short.strip()):
+        out.append('web app manifest needs a "short_name"')
+    if isinstance(short, str) and len(short) > PWA_SHORT_NAME_MAX:
+        out.append(f'web app manifest "short_name" is longer than {PWA_SHORT_NAME_MAX} characters')
+    if not isinstance(data.get("start_url"), str) or not data.get("start_url"):
+        out.append('web app manifest needs a "start_url" (use "/")')
+    if data.get("display") not in PWA_DISPLAYS:
+        out.append(f'web app manifest "display" should be one of {", ".join(PWA_DISPLAYS)} to be installable')
+    icons = data.get("icons")
+    if not isinstance(icons, list) or not icons:
+        out.append('web app manifest needs a non-empty "icons" list')
+    else:
+        for i, icon in enumerate(icons):
+            if not isinstance(icon, dict) or not all(isinstance(icon.get(k), str) and icon.get(k) for k in ("src", "sizes", "type")):
+                out.append(f'web app manifest icon #{i + 1} needs "src", "sizes" and "type"')
+    return out
+
+
+def _sw_problems(content: str) -> list[str]:
+    out = []
+    if "caches." in content and not re.search(r"""addEventListener\(\s*['"]activate['"]|\bonactivate\b""", content):
+        out.append("service worker uses caches but has no activate handler, so old caches are never deleted")
+    guarded = re.search(r"""(startsWith|includes|indexOf)\(\s*['"]/api/""", content)
+    if "/api/" in content and re.search(r"\.(addAll|add|put)\(", content) and not guarded:
+        out.append("service worker mentions /api/ and writes to a cache: keep API and authenticated responses network-only")
+    return out
+
+
 def check(path: str, content: str) -> str:
     """"" when the file looks fine, else one "\\nWARNING: ..." line per problem."""
     problems: list[str] = []
@@ -57,6 +94,17 @@ def check(path: str, content: str) -> str:
         else:
             if path == "kaisen.json":
                 problems += _manifest_problems(data)
+            elif path.rsplit("/", 1)[-1] == "manifest.json":
+                problems += _pwa_manifest_problems(data)
+    if path.endswith(".webmanifest"):
+        try:
+            problems += _pwa_manifest_problems(json.loads(content))
+        except ValueError as e:
+            problems.append(f"invalid JSON at line {getattr(e, 'lineno', '?')}: {getattr(e, 'msg', e)}")
+        except (RecursionError, MemoryError):
+            problems.append("JSON is nested too deeply to parse")
+    if path.rsplit("/", 1)[-1] == "sw.js":
+        problems += _sw_problems(content)
     return "".join(f"\nWARNING: {p}" for p in problems)
 
 

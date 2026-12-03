@@ -21,6 +21,7 @@ import secrets
 from typing import Iterable, List, Optional, Protocol, Set
 
 from app import config
+from app.cloudflare_ips import all_in_cloudflare
 
 
 class CustomDomainError(ValueError):
@@ -61,6 +62,7 @@ def challenge_record(host: str) -> str:
 class Lookup(Protocol):
     def txt(self, name: str) -> List[str]: ...
     def a(self, name: str) -> Set[str]: ...
+    def aaaa(self, name: str) -> Set[str]: ...
 
 
 class DnsLookup:
@@ -106,9 +108,22 @@ class DnsLookup:
                 raise CustomDomainError(f"Couldn't read DNS for {name} (try again in a minute).") from exc
         return addrs
 
+    def aaaa(self, name: str) -> Set[str]:
+        import dns.resolver
 
-def verify(host: str, token: str, *, lookup: Optional[Lookup] = None) -> None:
-    """Raise CustomDomainError (with a user message) unless both checks pass. Returns None on success."""
+        try:
+            return {rdata.address for rdata in self._resolver().resolve(name, "AAAA")}
+        except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+            return set()
+        except dns.exception.DNSException as exc:
+            raise CustomDomainError(f"Couldn't read DNS for {name} (try again in a minute).") from exc
+
+
+def verify(host: str, token: str, *, lookup: Optional[Lookup] = None) -> str:
+    """Raise CustomDomainError (with a user message) unless both checks pass.
+
+    Returns "direct" (host resolves to our LB) or "cloudflare" (every A/AAAA answer is a Cloudflare proxy address).
+    """
     lk = lookup or DnsLookup()
 
     # 1. Ownership TXT. Fail closed: a missing/blank token must never match (e.g. an empty TXT value).
@@ -133,16 +148,21 @@ def verify(host: str, token: str, *, lookup: Optional[Lookup] = None) -> None:
             f"{host} doesn't resolve yet. Add a CNAME from {host} to {target} (or point it at the platform LB), "
             "then try again."
         )
+    if ours & theirs:
+        return "direct"
+    # Cloudflare-proxied ("orange cloud"): every A and AAAA answer must be a Cloudflare address. Mixed answers fail.
+    if all_in_cloudflare(theirs) and all_in_cloudflare(theirs | lk.aaaa(host)):
+        return "cloudflare"
     if not ours:
         # Fail closed: if we can't resolve our own LB we can't prove the host points at us.
         raise CustomDomainError(
             "We couldn't check the platform's address right now, so the domain can't be verified yet. "
             "Try again in a minute."
         )
-    if not (ours & theirs):
-        raise CustomDomainError(
-            f"{host} resolves, but not to the platform. Point it at {target} with a CNAME and try again."
-        )
+    raise CustomDomainError(
+        f"{host} resolves, but not to the platform. Point it at {target} with a CNAME and try again. "
+        "Records proxied by Cloudflare are accepted; other proxies and CDNs are not."
+    )
 
 
 def intersects(a: Iterable[str], b: Iterable[str]) -> bool:

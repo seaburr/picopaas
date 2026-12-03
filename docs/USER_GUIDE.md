@@ -663,6 +663,21 @@ it and will revert manual changes.
 Notes: if your domain has a `CAA` record, make sure it permits `letsencrypt.org` or issuance will fail. Removing the
 domain stops serving it and cleans up its certificate; your generated subdomain is unaffected.
 
+### Behind Cloudflare
+
+You can keep your domain proxied by Cloudflare (orange cloud). **Verify DNS** accepts a host whose A and AAAA records
+all resolve to Cloudflare's published proxy addresses, as long as the ownership TXT record matches. Mixed answers
+(some Cloudflare, some elsewhere) are refused, and so are other proxies and CDNs.
+
+- Add the CNAME to `lb.picopaas.xyz` as usual and leave the TXT record **DNS only** (TXT records are never proxied).
+- Once the certificate is issued, set Cloudflare's **SSL/TLS** mode to **Full (strict)**.
+- For the first certificate, either add the CNAME as **DNS only** (grey cloud) until the certificate shows active and
+  then switch it to proxied, or use SSL mode **Full** until it is issued. "Always Use HTTPS" together with Full
+  (strict) before a certificate exists fails with a 526 error.
+- Your app sees the visitor's address in the `CF-Connecting-IP` header; the connecting address is Cloudflare's.
+- Cloudflare caches static file types (images, CSS, JavaScript) by default. HTML and API responses are not cached
+  unless you add a cache rule.
+
 ## 12. App statuses
 
 The UI and CLI show friendly names. The API uses the raw value in the second column.
@@ -860,6 +875,10 @@ Type what to change (up to 4000 characters) in the box under the thread. Kaisen 
 - Remember the limits: one web process only (no background workers or cron), no email sending. Outside API keys go in as build secrets (see "Build secrets").
 - Fold changes you already know you want into the brief. One bigger first run is cheaper than three small follow-ups.
 
+### Installable apps
+
+To get an app you can put on a phone's home screen, say so in the brief ("installable on a phone, works offline"). Kaisen then adds a web app manifest, an SVG icon and a service worker, and builds a layout that works at phone width. Open the preview on the phone to install it: on Android in Chrome use the menu, then **Install app** or **Add to Home screen**; on iOS in Safari tap Share, then **Add to Home Screen**. iOS shows a screenshot of the page instead of the SVG icon. Previews are served over HTTPS, which service workers require. Apps that keep data on a server only work offline for the page itself, not for their data.
+
 ### Confirm the plan first
 
 Tick **Confirm the plan first** on New build (it starts from the project default, which owners set under **Plan first** in Kaisen settings; off by default) and the builder writes PLAN.md, then asks you one question that holds the whole plan and waits. The build page shows it as **Plan to confirm**: press **Build it** (sends "Go."), or say what to change in the box below (**Send changes**); the build then continues in the same run. Until you answer, the builder cannot write other files, deploy or finish. It adds one model turn and one wait to the build, and Stop while waiting also lifts the hold. A change request on the finished build is never held back. A fork does not copy the setting.
@@ -898,6 +917,12 @@ Build a habit tracker as a static page that saves to the browser's localStorage,
 
 ```
 Build a recipe scaler as a static page with no server and nothing saved. I paste a recipe's ingredient list, one ingredient per line (like "1 1/2 cups flour"), and set the original and wanted number of servings. The page shows the scaled list, handling fractions and decimals and showing results as friendly fractions. A toggle converts between metric and US units (cups, tablespoons, teaspoons, ounces, pounds, grams, millilitres) and leaves lines it cannot parse unchanged. Include a print view that shows only the scaled recipe in a clean layout. Light theme only. Out of scope: saving recipes, importing from web pages, nutrition information.
+```
+
+**Workout log (installable)**
+
+```
+Build a workout log as a static page with no server that saves to the browser's localStorage. It must be installable on a phone home screen and fully usable offline. I log exercises with sets, reps and weight per date. The main screen is a today view with a quick add form (exercise name, reps, weight) that remembers the last values used for each exercise. A history view per exercise lists past sessions and highlights the best set. Add Export and Import buttons for all data as a JSON file, and validate the file on import. Support a dark mode toggle remembered in the browser. The layout must work at phone width with large tap targets. Out of scope: accounts, syncing between devices, charts.
 ```
 
 ### Read project files

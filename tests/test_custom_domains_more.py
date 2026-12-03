@@ -175,6 +175,9 @@ class FakeLookup:
     def a(self, name):
         return set(self._a.get(name, set()))
 
+    def aaaa(self, name):
+        return {x for x in self._a.get(name, set()) if ":" in x}
+
 
 def test_verify_token_among_several_txt_values():
     lk = FakeLookup(txt={cd.challenge_record(HOST): ["v=spf1 -all", "tok", "other"]},
@@ -399,12 +402,13 @@ def test_clear_when_nothing_attached_is_a_noop(owner, db_session):
 def test_domain_actions_are_audited(owner, admin, monkeypatch):
     aid = _mk(owner)
     owner.put(f"/apps/{aid}/domain", json={"host": HOST})
-    monkeypatch.setattr("app.routers.apps.custom_domains.verify", lambda *a, **k: None)
+    monkeypatch.setattr("app.routers.apps.custom_domains.verify", lambda *a, **k: "cloudflare")
     owner.post(f"/apps/{aid}/domain/verify")
     owner.delete(f"/apps/{aid}/domain")
     actions = {e["action"]: e for e in admin.get("/admin/audit?limit=100").json() if e["action"].startswith("app.domain")}
     assert set(actions) == {"app.domain.set", "app.domain.verify", "app.domain.clear"}
     assert all(HOST in e["detail"] for e in actions.values())
+    assert "mode=cloudflare" in actions["app.domain.verify"]["detail"]
 
 
 def test_challenge_token_is_never_listed_for_other_users(owner, make_client):
