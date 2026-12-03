@@ -44,7 +44,7 @@ GOOD = {"name": "x", "brief": "do it", "checks": [{"method": "GET", "path": "/",
 # ---- brief loading
 def test_shipped_briefs_are_valid_and_complete():
     briefs = ke.load_briefs()
-    assert len(briefs) == 8
+    assert len(briefs) == 9
     by = {b['name']: b for b in briefs}
     assert by['Small CRM']['database'] == 'postgres' and by['Small CRM']['version'] == 1 and by['Small CRM']['flow']
     assert by['Kanban board']['version'] == 2 and '/api/signup' in by['Kanban board']['brief'] and '/api/login' in by['Kanban board']['brief']

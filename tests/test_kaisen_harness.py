@@ -597,3 +597,51 @@ def test_deeply_nested_json_is_a_warning_not_a_crash():
     for name in ("data.json", "kaisen.json"):
         out = checks.check(name, "[" * 100000)
         assert "WARNING" in out and ("nested too deeply" in out or "invalid JSON" in out)
+
+
+# ---- PWA write-time checks (warn, never block)
+GOOD_PWA = {"name": "Workout log", "short_name": "Workouts", "start_url": "/", "display": "standalone",
+            "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]}
+
+
+def test_pwa_manifest_good_has_no_warning():
+    assert checks.check("manifest.json", json.dumps(GOOD_PWA)) == ""
+    assert checks.check("public/app.webmanifest", json.dumps(GOOD_PWA)) == ""
+
+
+@pytest.mark.parametrize("change,expect", [
+    ({"name": None}, 'needs a "name"'),
+    ({"short_name": None}, 'needs a "short_name"'),
+    ({"short_name": "x" * (checks.PWA_SHORT_NAME_MAX + 1)}, "longer than"),
+    ({"start_url": None}, "start_url"),
+    ({"display": "browser"}, '"display" should be one of'),
+    ({"icons": None}, "non-empty"),
+    ({"icons": []}, "non-empty"),
+    ({"icons": [{"src": "/icon.svg"}]}, 'icon #1 needs "src", "sizes" and "type"'),
+])
+def test_pwa_manifest_warnings(change, expect):
+    data = {**GOOD_PWA, **change}
+    data = {k: v for k, v in data.items() if v is not None}
+    out = checks.check("manifest.json", json.dumps(data))
+    assert out.startswith("\nWARNING: ") and expect in out
+
+
+def test_pwa_manifest_not_an_object_and_bad_json():
+    assert "must be a JSON object" in checks.check("manifest.json", "[1]")
+    assert "invalid JSON" in checks.check("x/site.webmanifest", "{nope")
+
+
+def test_pwa_manifest_write_still_succeeds(ws):
+    out = tool(ws, "write_file", path="manifest.json", content="{}")
+    assert ws.read("manifest.json") == "{}" and "WARNING" in out
+
+
+def test_service_worker_checks():
+    ok = "addEventListener('activate', e => caches.keys());"
+    assert checks.check("sw.js", ok) == ""
+    assert "no activate handler" in checks.check("sw.js", "caches.open('v1')")
+    bad = ok + "caches.open('v1').then(c => c.addAll(['/', '/api/items']));"
+    assert "/api/" in checks.check("sw.js", bad)
+    guarded = ok + "if (url.pathname.startsWith('/api/')) return; caches.open('v1').then(c => c.addAll(['/']));"
+    assert checks.check("sw.js", guarded) == ""
+    assert checks.check("other/notsw.js", "caches.open('v1')") == ""

@@ -341,5 +341,27 @@
         ]
       }
     ]
+  },
+  {
+    "name": "Workout log",
+    "brief": "Build a workout log as a static page with no server that saves to the browser's localStorage. It must be installable on a phone home screen and fully usable offline. I log exercises with sets, reps and weight per date. The main screen is a today view with a quick add form (exercise name, reps, weight) that remembers the last values used for each exercise. A history view per exercise lists past sessions and highlights the best set. Add Export and Import buttons for all data as a JSON file, and validate the file on import. Support a dark mode toggle remembered in the browser. The layout must work at phone width with large tap targets. Out of scope: accounts, syncing between devices, charts.",
+    "checks": [
+      {
+        "method": "GET",
+        "path": "/",
+        "expect_status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/manifest.json",
+        "expect_status": 200,
+        "expect_contains": "short_name"
+      },
+      {
+        "method": "GET",
+        "path": "/sw.js",
+        "expect_status": 200
+      }
+    ]
   }
 ]
