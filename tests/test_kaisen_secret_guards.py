@@ -231,3 +231,23 @@ def test_runtime_and_builder_lists_agree():
     assert set(paths.SERVED_BLOCK_NAMES) == boot.BLOCK_NAMES
     assert set(paths.PRIVATE_KEY_PREFIX) <= set(boot.BLOCK_PREFIX)
     assert set(paths.SERVED_BLOCK_PREFIX) <= set(boot.BLOCK_PREFIX)
+
+
+def test_bundle_hash_ignores_run_finish_time(world):  # noqa: F811
+    """A run finishing (finished_at set, maybe seconds after created_at) must not change the bundle hash of identical
+    files, or the finish-time deploy redeploys and rotates the browser errors token (CI flake, 2026-12-03)."""
+    from datetime import timedelta
+
+    from app.kaisen import deploy as deploy_mod
+    from app.kaisen.models import KaisenBuild, KaisenRun
+    s = db()
+    s.add(KaisenFile(build_id=world.bid, path="kaisen.json", content="{}", size=2))
+    run = KaisenRun(build_id=world.bid, status="running")
+    s.add(run)
+    s.commit()
+    _, before, _ = deploy_mod.make_bundle(s, s.get(KaisenBuild, world.bid))
+    s.commit()
+    run.status, run.finished_at = "done", run.created_at + timedelta(seconds=7)
+    s.commit()
+    url, after, unchanged = deploy_mod.make_bundle(s, s.get(KaisenBuild, world.bid), reuse=True)
+    assert after == before and unchanged and url is None

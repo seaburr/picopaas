@@ -7,6 +7,7 @@ import secrets
 import time
 import unicodedata
 from dataclasses import dataclass
+from datetime import timezone
 from typing import Protocol
 
 import httpx
@@ -57,7 +58,11 @@ def make_bundle(db: Session, b: KaisenBuild, *, reuse: bool = False) -> tuple[st
              if not paths.is_secret_file(r.path)]  # legacy builds: a .env or key file never reaches the public preview
     if not files:
         raise DeployError("The build has no files yet.")
-    data = export.build_tarball(b.slug, files, export.build_mtime(db, b), binaries=uploads.asset_blobs(db, b.id))
+    # Tar entries carry the build's creation time, not export.build_mtime: that one moves when a run finishes, so
+    # identical files would hash differently and the finish-time deploy would redeploy (and rotate the browser
+    # errors token) for nothing.
+    mtime = int(b.created_at.replace(tzinfo=timezone.utc).timestamp()) if b.created_at else 0
+    data = export.build_tarball(b.slug, files, mtime, binaries=uploads.asset_blobs(db, b.id))
     sha = hashlib.sha256(data).hexdigest()
     newest = db.scalars(select(KaisenBundle).where(KaisenBundle.build_id == b.id).order_by(KaisenBundle.id.desc())).first()
     unchanged = newest is not None and newest.sha256 == sha
