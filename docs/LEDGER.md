@@ -5,6 +5,9 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-02 [scm-security] DONE: pushed 5d99a7f (feat(domains): Cloudflare-proxied custom domains, K180) and c3a03f4 (docs), plus this ledger commit; private log 4ebf85c pushed (K180 LOW accepted). gitleaks clean per commit. CI 47028441168 green, image 47028441124 green, deploy 47028651536 green. Focused domain tests (125) and ruff passed locally; the full suite ran in CI. Security review: see the security-reviewer DONE line.
+- 2026-12-02 [manager] DONE: docs/research/kaisen-mobile-apps.md (uncommitted). Recommends PWA starter now, then an Expo starter (web-export preview on PicoPaaS + generated EAS GitHub workflow with the user's EXPO_TOKEN; no platform secrets or cost), on-device Expo Go preview later. Open questions for Chas in the doc.
+- 2026-12-02 [manager] START: desk research, iOS/Android apps from Kaisen (docs/research/kaisen-mobile-apps.md). No code.
 - 2026-12-02 [scm-security] START: commit and push Cloudflare-proxied custom domains (K180 LOW accepted) plus private log.
 - 2026-12-02 [security-reviewer] DONE: review of the Cloudflare-proxied custom-domain verify diff. No authz/ownership bypass (TXT check unchanged and first; mixed/empty/unparseable answers fail closed; DNS errors fail with the retry message). One LOW note K180 in the private log (no code change). Pinned v4 ranges match cloudflare.com today. Focused tests green. Verdict: ship.
 - 2026-12-02 [security-reviewer] START: review of Cloudflare-proxied custom-domain verify (NEEDS-SECURITY-REVIEW from backend-dev).
