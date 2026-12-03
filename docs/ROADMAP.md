@@ -85,6 +85,27 @@ Chas: "we've done it before for Tribal, so the whole thing is understood." A pro
 - Prereq worth doing first: a documented, versioned API surface (and the `/api/` prefix, issue #10) so the provider
   isn't pinned to SPA-shared paths.
 
+## Up next (planned 2026-12-03, Chas)
+
+### CDN in front of apps
+- **Shipped 2026-12-02:** custom domains behind Cloudflare's proxy verify (TXT ownership + every A/AAAA answer in
+  Cloudflare's ranges; `app/cloudflare_ips.py`, K180). Tenant-owned CDN, $0 to us. Live-tested 2026-12-03 on app 292
+  (proxied verify, HTTPS and the /.env block through Cloudflare). Later: first certificate issued with the proxy on from
+  the start (fresh hostname), to confirm the USER_GUIDE advice.
+- **Soon: Bunny CDN experiment.** A pull zone whose origin is an app's `*.picopaas.xyz` host, served on Bunny's
+  `*.b-cdn.net` name (a custom hostname on Bunny would fail our verify, which accepts only our LB or Cloudflare).
+  About $0.01/GB, $1/month minimum (from memory, check bunny.net). Paid, so it needs a `docs/requests/` request
+  before anything is created. Open: should verify accept other CDNs (per-provider ranges, or a TXT-only mode)?
+  Apps behind Bunny see Bunny's IPs, not the visitor's.
+- Later, Chas's call: the whole platform behind Cloudflare (moves DNS off DO, changes client-IP trust).
+
+### Mobile-friendly apps from Kaisen
+Research: `docs/research/kaisen-mobile-apps.md`.
+- **Soon: installable web apps (PWA).** Builder prompt guidance plus a starter: responsive layout, web app manifest,
+  service worker, icons; optional reviewer check. No new infra, $0.
+- Later: Expo starter (web-export preview on PicoPaaS, generated EAS GitHub workflow using the user's own token), then
+  on-device preview through Expo Go.
+
 ## Kaisen (Preview): shipped 2026-10-29
 
 Shipped: per-project settings (Anthropic key, model, effort, caps, output), builds with questions, feedback and resume, previews deployed as normal apps in the project, MySQL for previews, download and GitHub push (optional pull request), spend caps, audit events, the `kaisen-worker` Deployment and a pinned runtime image.
