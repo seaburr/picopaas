@@ -663,6 +663,21 @@ it and will revert manual changes.
 Notes: if your domain has a `CAA` record, make sure it permits `letsencrypt.org` or issuance will fail. Removing the
 domain stops serving it and cleans up its certificate; your generated subdomain is unaffected.
 
+### Behind Cloudflare
+
+You can keep your domain proxied by Cloudflare (orange cloud). **Verify DNS** accepts a host whose A and AAAA records
+all resolve to Cloudflare's published proxy addresses, as long as the ownership TXT record matches. Mixed answers
+(some Cloudflare, some elsewhere) are refused, and so are other proxies and CDNs.
+
+- Add the CNAME to `lb.picopaas.xyz` as usual and leave the TXT record **DNS only** (TXT records are never proxied).
+- Once the certificate is issued, set Cloudflare's **SSL/TLS** mode to **Full (strict)**.
+- For the first certificate, either add the CNAME as **DNS only** (grey cloud) until the certificate shows active and
+  then switch it to proxied, or use SSL mode **Full** until it is issued. "Always Use HTTPS" together with Full
+  (strict) before a certificate exists fails with a 526 error.
+- Your app sees the visitor's address in the `CF-Connecting-IP` header; the connecting address is Cloudflare's.
+- Cloudflare caches static file types (images, CSS, JavaScript) by default. HTML and API responses are not cached
+  unless you add a cache rule.
+
 ## 12. App statuses
 
 The UI and CLI show friendly names. The API uses the raw value in the second column.
