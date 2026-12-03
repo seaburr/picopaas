@@ -23,6 +23,9 @@ class FakeLookup:
     def a(self, name):
         return set(self._a.get(name, set()))
 
+    def aaaa(self, name):
+        return {x for x in self._a.get(name, set()) if ":" in x}
+
 
 # --- host validation ---
 

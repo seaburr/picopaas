@@ -631,7 +631,7 @@ def verify_custom_domain(
     if not app.custom_domain:
         raise HTTPException(status_code=400, detail="This app has no custom domain to verify.")
     try:
-        custom_domains.verify(app.custom_domain, app.custom_domain_token or "")
+        mode = custom_domains.verify(app.custom_domain, app.custom_domain_token or "")
     except custom_domains.CustomDomainError as exc:
         app.custom_domain_status = "pending"
         app.custom_domain_error = str(exc)
@@ -643,7 +643,8 @@ def verify_custom_domain(
     app.status = "pending"  # requeue: render the custom Ingress + request the cert
     app.reset_retry()
     db.commit()
-    audit.record(db, user, "app.domain.verify", "app", app.id, f"host={app.custom_domain}")
+    audit.record(db, user, "app.domain.verify", "app", app.id,
+                 f"host={app.custom_domain} mode={mode}")
     return _app_out(app)
 
 
