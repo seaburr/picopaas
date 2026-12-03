@@ -198,7 +198,7 @@ def test_anthropic_retries_then_succeeds_with_backoff_and_extra_body_effort():
 def test_anthropic_client_error_is_not_retried_and_gives_up_after_retries():
     import anthropic
     c, sleeps, _ = _sdk_client([anthropic.APIStatusError("bad", response=_resp(400), body=None)])
-    with pytest.raises(llm.ModelError, match="API error 400"):
+    with pytest.raises(llm.ModelError, match=r"\(Anthropic 400: bad\)"):
         c.create(model="m", messages=[], effort="low")
     assert sleeps == []
     c, sleeps, _ = _sdk_client([anthropic.RateLimitError("slow", response=_resp(429), body=None)] * 5)
@@ -445,3 +445,28 @@ def test_review_preview_status_shows_redacted_log_snapshot_after_deploy(env):
     go(model, runtime=FakeRuntime(logs="booted ok"))
     assert any(r == "reviewer" for r in model.roles)
     assert _review_of(env)["verdict"] == "approve"
+
+
+def test_create_4xx_shows_the_api_message_not_the_raw_body():
+    import anthropic
+
+    def client_raising(exc):
+        def stream(**k):
+            raise exc
+        return llm.AnthropicClient(client=NS(messages=NS(stream=stream)), sleep=lambda s: None)
+    body = {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"},
+            "request_id": "req_not_a_real_id"}
+    with pytest.raises(llm.ModelError) as ei:
+        client_raising(anthropic.AuthenticationError("Error code: 401 - {...}", response=_resp(401), body=body)).create(
+            model="m", messages=[{"role": "user", "content": "x"}], effort="low")
+    text = str(ei.value)
+    assert text.startswith("Anthropic rejected the project's API key") and "(Anthropic 401: invalid x-api-key)" in text
+    assert "{" not in text and "req_not_a_real_id" not in text
+    credit = {"type": "error", "error": {"type": "invalid_request_error",
+                                         "message": "Your credit balance is too low to access the Anthropic API."}}
+    with pytest.raises(llm.ModelError, match="out of credit"):
+        client_raising(anthropic.BadRequestError("x", response=_resp(400), body=credit)).create(
+            model="m", messages=[{"role": "user", "content": "x"}], effort="low")
+    with pytest.raises(llm.ModelError, match=r"refused the request\. \(Anthropic 418: odd\)"):
+        client_raising(anthropic.APIStatusError("odd", response=_resp(418), body=None)).create(
+            model="m", messages=[{"role": "user", "content": "x"}], effort="low")

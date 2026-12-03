@@ -376,7 +376,7 @@ class AnthropicClient:
                 err = "Anthropic rate limit hit"
             except self._a.APIStatusError as e:
                 if e.status_code < 500:
-                    raise ModelError(f"Anthropic API error {e.status_code}: {_short(e)}") from None
+                    raise ModelError(api_error_text(e.status_code, _api_message(e))) from None
                 err = f"Anthropic server error {e.status_code}"
             except self._a.APITimeoutError:  # subclass of APIConnectionError: must come first
                 raise ModelTimeout("The model stream went silent") from None
@@ -402,6 +402,33 @@ class AnthropicClient:
 
 def _short(e) -> str:
     return str(getattr(e, "message", e))[:200]
+
+
+def _api_message(e) -> str:
+    """The API's own one-line message from the error body ({"error": {"message": ...}}), not the SDK's repr of the
+    whole body (which carries the request id and Python dict syntax)."""
+    body = getattr(e, "body", None)
+    err = body.get("error") if isinstance(body, dict) else None
+    msg = err.get("message") if isinstance(err, dict) else None
+    return (msg if isinstance(msg, str) and msg.strip() else _short(e)).strip()[:200]
+
+
+_API_HINTS = {
+    401: "Anthropic rejected the project's API key. It may be expired or revoked: update it in Kaisen settings, then press Resume.",
+    403: "This Anthropic API key isn't allowed to use that model or feature. Check the key's workspace in the Anthropic Console.",
+    404: "Anthropic doesn't know that model for this key. Pick another model in Kaisen settings.",
+    413: "The request was too large for the Anthropic API.",
+}
+
+
+def api_error_text(status: int, message: str) -> str:
+    """Plain text for a 4xx from the Anthropic API: a hint for the common cases plus the API's own message."""
+    low = message.lower()
+    if status == 400 and ("credit balance" in low or "billing" in low):
+        hint = "The Anthropic account behind this key is out of credit. Add credit in the Anthropic Console, then press Resume."
+    else:
+        hint = _API_HINTS.get(status, "The Anthropic API refused the request.")
+    return f"{hint} (Anthropic {status}: {message})" if message else f"{hint} (Anthropic {status})"
 
 
 # ---- test helpers ----------------------------------------------------------

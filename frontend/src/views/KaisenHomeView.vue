@@ -37,7 +37,7 @@ const { project: curProject, suspended: projSuspended } = useProjectSuspension((
 const projName = computed(() => projectLabel(curProject.value))
 useProjectTitle('Kaisen builds', projName)
 const blocked = computed(() => projSuspended.value || noKey.value || atLimit.value)
-const blockedWhy = computed(() => (projSuspended.value ? 'Project is suspended' : noKey.value ? (canEdit.value ? 'Add an Anthropic key in Kaisen settings first' : 'Ask an owner to add an Anthropic API key') : 'App limit reached. Ask an administrator to raise it.'))
+const blockedWhy = computed(() => (projSuspended.value ? 'Project is suspended' : noKey.value ? (canEdit.value ? 'Add an Anthropic key in Kaisen settings first' : 'Ask an owner to add an Anthropic API key') : 'App limit reached. Ask an administrator to raise it'))
 
 // Name of the build a fork came from, when that build is in this list.
 const forkOf = (b: KaisenBuild) => (b.forked_from_id ? store.builds.find((x) => x.id === b.forked_from_id)?.name ?? '' : '')
