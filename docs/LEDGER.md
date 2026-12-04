@@ -5,6 +5,8 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-04 [scm-security] START: commit/push landing connector fan, watch CI/image/deploy, verify live.
+- 2026-12-04 [lead] DONE: landing hero connectors fan from one point on the app box (M42 53) and each service box is centered on its line end (translateY(-50%), tops 20/53/86%). frontend/public/landing.html only. Checked in headless Chrome at 1440 and 390.
 - 2026-12-04 [scm-security] DONE: pushed 24607af (fix(site): landing connector), 4a068ea (docs: ledger). gitleaks clean per commit. CI 47321831806 green, image 47321831896 green, deploy 47323525815 green. Live: grep -c "M42 53 L 58 53" on picopaas.xyz = 1. Pushed without security review (static SVG path change).
 - 2026-12-04 [scm-security] START: commit/push landing connector fix, watch CI/image/deploy, verify live.
 - 2026-12-04 [manager] DONE: landing hero diagram: middle connector (app -> Object Storage) was M42 52 L 58 53 (sloped); now M42 53 L 58 53. Checked in Chrome at 1440 and 390 px. Chas reported.
