@@ -5,7 +5,11 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-03 [qa-tester] START: unit-test coverage pass (baseline from one full coverage run; tests only).
+- 2026-12-03 [ui-ux-designer] DONE: blog restyle applied via Ghost Admin API (settings only, no theme change): accent_color #e0b040, codeinjection_head = docs/blog/code-injection-head.html (landing tokens, dark default, light under prefers-color-scheme, amber links/buttons, mono for dates/tags), navigation Home / PicoPaaS / Log in. Backup + rollback values: docs/blog/ghost-settings-backup-2026-12-03.json. Verified 1280/390 dark+light on home, post, draft; no horizontal scroll; screenshots in scratchpad blog-refresh/.
+- 2026-12-03 [ui-ux-designer] START: restyle Ghost blog to match the website using settings and code injection only.
 - 2026-12-03 [scm-security] DONE: pushed 6542def (fix(kaisen): iOS icon wording, builder prompt) and dcad384 (docs: installable apps guide, PWA live test, roadmap, ledger). gitleaks clean per commit. CI 47252996745 green, image 47252996551 green, deploy 47253109808 green. Prompt/docs only, pushed without security review. Not committed (other agents' work): untracked docs/blog/ and ui-ux-designer ledger lines.
+- 2026-12-03 [scm-security] DONE: pushed 98eb46b (feat(site): landing page installable-apps item) and da9c919 (ledger); 29e9c7a already on main. gitleaks clean. CI 47253853907 cancelled (superseded), CI 47254650876 green, image 47254650957 green, deploy 47255988248 green; picopaas.xyz serves "Installable on a phone". Pushed without security review (static copy). docs/blog/ left uncommitted.
 - 2026-12-03 [scm-security] START: push landing page installable-apps item (98eb46b) and ledger; docs/blog/ left uncommitted (ui-ux task).
 - 2026-12-03 [marketing-writer] DONE: landing.html Kaisen list gets one item "Installable on a phone" (PWA, Workout log starter, data stays on device, not store apps). Approved by Chas, committed 98eb46b.
 - 2026-12-03 [marketing-writer] START: landing copy for installable web apps (PWA) in Kaisen.
