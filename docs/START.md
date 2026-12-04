@@ -1,6 +1,6 @@
 # Start here
 
-PicoPaaS puts a small project on the internet with its own HTTPS address, no servers to run. It is for side projects, demos and prototypes. Sign-up is approved by an administrator, so expect a short wait before you can deploy.
+PicoPaaS puts a small project on the internet with its own HTTPS address, no servers to run. It's for side projects, demos and prototypes. Sign-up is approved by an administrator, so expect a short wait before you can deploy.
 
 ## What you get
 
@@ -14,22 +14,49 @@ PicoPaaS puts a small project on the internet with its own HTTPS address, no ser
 
 ## Three ways to deploy
 
-**From a template**
+### From a template
+
 1. Open **Templates** in the left tree and click **Use this template**.
 2. Choose the project, review the prefilled form and set any empty secrets.
 3. Click **Create app**.
 
-**Your own image**
+### Your own image
+
 1. Open your project > **Apps** and click **New app**.
 2. Enter a **Name**, an **Image** (such as `nginxinc/nginx-unprivileged:alpine`) and the **Container port**.
 3. Tick **Add-ons** if you want a database or bucket, then click **Create app**.
 
-**With Kaisen**
-1. Add your Anthropic API key under your project's **Kaisen > Settings**, then press **Test Anthropic**.
-2. Click **New app**, then **Build with Kaisen** (or **New build** on the Kaisen page).
-3. Enter a name and a brief, then click **Start building**.
+### With Kaisen
 
-Your app is deployed and you get back a working HTTPS URL, typically in about a minute.
+Describe the app in words and Kaisen builds it. See [Build an app with Kaisen](#build-an-app-with-kaisen-preview) below.
+
+From a template or your own image, you get back a working HTTPS URL, typically in about a minute.
+
+## Build an app with Kaisen (Preview)
+
+Describe the app you want in plain words. Kaisen, powered by Claude, writes the code and its tests, deploys it as a normal PicoPaaS app, and changes it whenever you ask.
+
+### What you need
+
+Your own Anthropic API key, saved in your project's **Kaisen > Settings** (press **Test Anthropic** to check it). Model cost goes to your Anthropic account, and the project's spend caps ($2 per run, $8 per day, $30 per build by default) stop a build early. Our recent test builds cost from about $0.01 to $0.07.
+
+### Build it
+
+1. Click **New app**, then **Build with Kaisen** (or **New build** on your project's Kaisen page).
+2. Name it and write a brief: what the screen shows, what data it must remember, and what is out of scope. Stuck? Pick one of the **Starters**, or press **Improve brief** for a suggested rewrite.
+3. Press **Start building** and follow along in the build's conversation. If Kaisen asks a question, answer it in the box at the bottom.
+4. When it's done, open your app from **Live app and preview**. It has its own HTTPS URL, logs and settings, like any other app.
+
+### Change it
+
+Type what you want changed in the box under the conversation, and Kaisen edits and redeploys the same app. One change per message works best: each message is a run, and runs cost money.
+
+### Good to know
+
+- Tick **Confirm the plan first** to approve Kaisen's plan before it writes any code.
+- Every run saves a restore point, so you can go back if a change goes wrong.
+- Built apps run one web process: no background jobs, scheduled tasks or email yet.
+- Script builds from a terminal or CI with [`picopaas kaisen`](CLI.md#kaisen-preview).
 
 ## After it's live
 

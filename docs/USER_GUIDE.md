@@ -11,27 +11,38 @@ Platform URL: `https://platform.picopaas.xyz` (the CLI default).
 PicoPaaS runs one Docker image per app, with env vars and secrets and an optional database and blob storage bucket, for throwaway
 projects. You push an image, the platform runs it behind HTTPS on a generated hostname, and you watch it from the web UI, the API or the CLI.
 
-**How it is organised.** A project holds apps and Kaisen builds and is shared with its members (section 15). Every account has a personal project.
+### How it's organized
+
+A project holds apps and Kaisen builds and is shared with its members (section 15). Every account has a personal project.
 The left tree reads Projects > your project > Apps / Kaisen. Below it are Templates, Docs and, at the bottom, Account. Platform admins also see Administration.
 Per-app limits (memory 384 MB, CPU 200m by default, 512 MB images, 8 KiB per env var value) are listed in section 2 and section 10.
 
-**Deploy from a template.**
+### Deploy from a template
 
 1. Open **Templates** in the left tree and click **Use this template** on a row.
 2. Choose the project and continue (skipped if you only have one).
 3. Review the prefilled form (image, port, add-ons, env vars; secrets are listed with empty values you must set) and click **Create app**.
 
-**Deploy a public image.**
+### Deploy a public image
 
 1. In the tree, open your project > **Apps** and choose **New app**.
 2. Enter a **Name** (display only), an **Image** such as `nginxinc/nginx-unprivileged:alpine`, and the **Container port**, here `8080`.
 3. Optionally tick **Add-ons** (database, bucket), add **Environment variables**, then click **Create app**.
 
-**What happens next.** Your app is deployed and you get back a working HTTPS URL, typically in about a minute (statuses: section 12). Its URL is
+### Build with Kaisen (Preview)
+
+1. Save your project's Anthropic API key under **Kaisen > Settings** and press **Test Anthropic**.
+2. Choose **New app** > **Build with Kaisen**, give it a name and a brief (or pick a **Starter**), and press **Start building**.
+3. Answer any question Kaisen asks in the build's conversation; when it's done, open the app from **Live app and preview**.
+4. Ask for changes in the same conversation; Kaisen edits and redeploys the same app. Details: section 16.
+
+### What happens next
+
+Your app is deployed and you get back a working HTTPS URL, typically in about a minute (statuses: section 12). Its URL is
 shown on the app page. Click the app for its health page: status, usage gauges, logs and recent versions. **Settings** holds the
 spec form, env vars, add-ons, custom domain, backups and the danger zone (delete).
 
-**Next steps.**
+### Next steps
 
 - Env vars, secrets and `${{ ... }}` references: section 5.
 - Databases and blob storage: sections 5a, 6 and 7.
@@ -55,15 +66,23 @@ The Getting started dialog shown after sign-in can be reopened from the Account 
 Requesting access with an email that already has an account gives the same response as a new request, so the form
 can't be used to check who has an account. Log in instead.
 
-**Forgot your password?** Ask the administrator for a temporary password, log in with it and change it on **Account**.
+### Forgot your password?
+
+Ask the administrator for a temporary password, log in with it and change it on **Account**.
 
 A suspended account gets `403` ("Your account is suspended..."), and its apps are scaled to zero until the administrator restores it.
 
-**Timezone.** On **Account** you can pick your timezone for local times; unset uses your browser's. Server-written text (audit CSV, notices) stays in UTC.
+### Timezone
 
-**The left tree.** Everything is reached from the tree on the left (behind the **Menu** button on a phone). **Projects** holds each project you belong to, with its app count. Under each project are **Apps** (its apps with their status; click one for its **Health** and **Settings** links) and **Kaisen** (marked Preview, when it is on for you) with **Builds** and **Settings**. There is no top-level Kaisen section. Apps built by Kaisen carry a **Kaisen** tag on the Apps page. Below the projects are **Templates** and **Docs**; at the bottom are **Account**, **Log out** and **Legal** (the privacy page, with the terms of use, how to report abuse, and an **On this page** list). A small triangle opens or closes a node; clicking a name goes to that page. Pages name their project in the title and address: `/projects/<id>/apps`, `/projects/<id>/apps/new` and `/projects/<id>/kaisen` (also `/new` and `/settings`). Older bookmarks to `/apps`, `/apps/new`, `/kaisen`, `/kaisen/new` and `/kaisen/settings` redirect to the same page of the project you work in. App pages stay at `/apps/<id>` and `/apps/<id>/edit`, builds at `/kaisen/<id>`. The tree remembers opened and closed nodes in this browser and always opens the path to the current page. Clicking a project makes it the project you work in (the Apps page, new-app form and Kaisen new build follow it). Administrators also see an **Administration** node.
+On **Account** you can pick your timezone for local times; unset uses your browser's. Server-written text (audit CSV, notices) stays in UTC.
 
-**Theme.** **Account > Theme** switches between **Dark** (default) and **Light**. The choice is saved on your account and follows you to other browsers. Each browser also keeps a copy so pages, including sign-in, load in your theme without a flash; the copy stays after sign-out and your account's value replaces it at next sign-in.
+### The left tree
+
+Everything is reached from the tree on the left (behind the **Menu** button on a phone). **Projects** holds each project you belong to, with its app count. Under each project are **Apps** (its apps with their status; click one for its **Health** and **Settings** links) and **Kaisen** (marked Preview, when it's on for you) with **Builds** and **Settings**. There's no top-level Kaisen section. Apps built by Kaisen carry a **Kaisen** tag on the Apps page. Below the projects are **Templates** and **Docs**; at the bottom are **Account**, **Log out** and **Legal** (the privacy page, with the terms of use, how to report abuse, and an **On this page** list). A small triangle opens or closes a node; clicking a name goes to that page. Pages name their project in the title and address: `/projects/<id>/apps`, `/projects/<id>/apps/new` and `/projects/<id>/kaisen` (also `/new` and `/settings`). Older bookmarks to `/apps`, `/apps/new`, `/kaisen`, `/kaisen/new` and `/kaisen/settings` redirect to the same page of the project you work in. App pages stay at `/apps/<id>` and `/apps/<id>/edit`, builds at `/kaisen/<id>`. The tree remembers opened and closed nodes in this browser and always opens the path to the current page. Clicking a project makes it the project you work in (the Apps page, new-app form and Kaisen new build follow it). Administrators also see an **Administration** node.
+
+### Theme
+
+**Account > Theme** switches between **Dark** (default) and **Light**. The choice is saved on your account and follows you to other browsers. Each browser also keeps a copy so pages, including sign-in, load in your theme without a flash; the copy stays after sign-out and your account's value replaces it at next sign-in.
 
 ## 2. Platform rules
 
@@ -73,14 +92,14 @@ A suspended account gets `403` ("Your account is suspended..."), and its apps ar
 | Image size | Summed compressed layers at most **512 MB** (checked against the registry manifest on create and update). |
 | Image visibility | Public images only. A missing or private image gives `422` ("Couldn't find that image, or it's private..."). |
 | CPU / memory | Each app gets a limit of **200m CPU / 384Mi** (request 64m / 128Mi) and runs one replica. Only a platform administrator can raise CPU, memory, replicas (1 to 3), scratch disk, outbound bandwidth, database connections or quotas for an app. |
-| Outbound bandwidth | **20 Mbit/s** (about 2.5 MB/s) per app, enforced on the pod, on everything your app sends including HTTP responses to visitors, so a download-heavy app is throttled. Inbound traffic is not capped. An administrator can raise it per app (up to 160 Mbit/s). |
+| Outbound bandwidth | **20 Mbit/s** (about 2.5 MB/s) per app, enforced on the pod, on everything your app sends including HTTP responses to visitors, so a download-heavy app is throttled. Inbound traffic isn't capped. An administrator can raise it per app (up to 160 Mbit/s). |
 | Scratch disk | **250 MB** of local disk per app (container filesystem, `/tmp`, logs). Over it, the pod is evicted and restarted. Store files in the blob storage bucket. |
 | Port | Your app must listen on the `port` in your spec, on all interfaces. The platform also sets env `PORT=<port>` unless you define `PORT` in `env`. |
 | Apps per user | **1** by default (`app_limit`, the per-user setting). An administrator can raise it, never above the platform-wide hard max of **5** apps per account (`MAX_APPS_PER_USER`). Platform administrators have their own limits (at least 5, up to 10). Over the limit gives `403` ("You've reached your limit of N apps..."). |
 | Database | Optional database, your choice of MySQL or PostgreSQL (see section 5a), 50 MB. |
 | Blob storage | Optional blob storage bucket (S3-compatible), 100 MB. |
 | Spec size | A YAML spec is at most 64 KB. |
-| Hardening | Pods run with seccomp `RuntimeDefault`, no privilege escalation, all capabilities dropped. Without a persistent volume (section 7a) there is no persistent disk; use the database or blob storage. |
+| Hardening | Pods run with seccomp `RuntimeDefault`, no privilege escalation, all capabilities dropped. Without a persistent volume (section 7a) there's no persistent disk; use the database or blob storage. |
 
 Example Dockerfile:
 
@@ -108,7 +127,7 @@ Each app has two pages. **App health** (`/apps/:id`) shows status, resource usag
 versions. **Settings** (`/apps/:id/edit`) holds the deployment form (image, port, env, and under **Advanced options** the health check and **Serve sensitive paths**) and the same **Resources** sliders as the new-app form. Below the form, a full-width **Other settings** section holds everything not in the YAML spec: **Custom domain**, **Short address** (administrators), moving the app to another project, backups and the **Danger zone** (rotate credentials, delete). A button at the top of each page links to
 the other. Saving the deployment form redeploys the app.
 
-The **Apps** list is a table with columns Name (plain text, not a link), Status, Image, PSQL, MySQL, Disk, Blob, Host and Age. The four add-on columns show a check mark when that add-on is attached (PostgreSQL, MySQL, persistent volume, blob storage); Age is time since creation. Each row ends with the text actions **Health**, **Restart** and **Settings**. There is no Delete in the list: delete from the app's **Settings** page (Danger zone). Port and resource limits are also on Settings. **Restart** asks for confirmation (it briefly interrupts the app), as does the restart button in an app's status note.
+The **Apps** list is a table with columns Name (plain text, not a link), Status, Image, PSQL, MySQL, Disk, Blob, Host and Age. The four add-on columns show a check mark when that add-on is attached (PostgreSQL, MySQL, persistent volume, blob storage); Age is time since creation. Each row ends with the text actions **Health**, **Restart** and **Settings**. There's no Delete in the list: delete from the app's **Settings** page (Danger zone). Port and resource limits are also on Settings. **Restart** asks for confirmation (it briefly interrupts the app), as does the restart button in an app's status note.
 
 ### 3b. YAML in the UI
 
@@ -191,9 +210,9 @@ Every app gets the platform's CPU, memory, scratch disk and (with a bucket) stor
 | Scratch disk | Temporary files on the container filesystem and `/tmp`. Cleared on every restart. | 64 MB |
 | Object storage quota | Size cap of the bucket (only when the app has a bucket). Lowering it never deletes files. | 1 MB |
 
-- **Volume floor.** An app with a persistent volume cannot go below 128 MB of memory or scratch disk, so its backups can run; the form says so.
-- **Restarts.** Saving a new CPU, memory or scratch value restarts the app (the form warns you); changing only the storage quota does not.
-- **Storage below usage is refused.** You cannot set the bucket quota under what it already holds; the error says how much to free first, or the lowest value that works.
+- **Volume floor.** An app with a persistent volume can't go below 128 MB of memory or scratch disk, so its backups can run; the form says so.
+- **Restarts.** Saving a new CPU, memory or scratch value restarts the app (the form warns you); changing only the storage quota doesn't.
+- **Storage below usage is refused.** You can't set the bucket quota under what it already holds; the error says how much to free first, or the lowest value that works.
 - **Administrator ceilings.** An administrator can lower or raise an app's limits. Your choice never exceeds the ceiling; the smaller wins. If a raised ceiling comes, your choice stays unless you left the slider at its maximum, in which case the app follows the new ceiling. The form shows "Your limit on this app is ..." when an administrator has changed the ceiling. App health shows a **custom** badge on Resources when you have lowered something.
 - **Reset.** **Reset all to maximum** returns every slider to its ceiling.
 - **Rate limit.** A value change rolls the pod and may swap the bucket key, so an app accepts at most 12 owner resource changes per hour (`OWNER_RESOURCE_CHANGES_PER_HOUR`). The 13th gets `429` with a `Retry-After` header. Saving without moving a slider doesn't count; administrator changes are separate.
@@ -223,11 +242,11 @@ secrets:
 | `apiVersion` | string | yes | | Exactly `picopaas/v1`. |
 | `name` | string | yes | | 1 to 255 chars. Identifies the app: applying the same name again updates it. Display only; the generated hostname never changes. |
 | `image` | string | yes | | 1 to 512 chars. Public, non-root `USER`, at most 512 MB. |
-| `port` | integer | **yes** | none | 1024 to 65535 (non-root containers cannot bind lower ports). There is no default. |
-| `resources.db` | boolean | no | `false` | Provisions a database (engine chosen by `resources.db_engine`). Cannot be removed from an existing app via spec (422). |
-| `resources.db_engine` | string | no | `mysql` | `mysql` or `pg` (PostgreSQL). Chooses the engine for `db: true`. `pg` is refused (422) on a platform with no PostgreSQL server attached. Immutable once the app has a database. The `${{ db.* }}` refs work the same either way. Specs written before PostgreSQL existed don't set it, so when it is omitted the platform provisions MySQL (backward compatibility); set it explicitly in new specs. |
+| `port` | integer | **yes** | none | 1024 to 65535 (non-root containers can't bind lower ports). There's no default. |
+| `resources.db` | boolean | no | `false` | Provisions a database (engine chosen by `resources.db_engine`). Can't be removed from an existing app via spec (422). |
+| `resources.db_engine` | string | no | `mysql` | `mysql` or `pg` (PostgreSQL). Chooses the engine for `db: true`. `pg` is refused (422) on a platform with no PostgreSQL server attached. Immutable once the app has a database. The `${{ db.* }}` refs work the same either way. Specs written before PostgreSQL existed don't set it, so when it's omitted the platform provisions MySQL (backward compatibility); set it explicitly in new specs. |
 | `resources.storage` | boolean | no | `false` | Provisions a blob storage bucket. Same removal rule. |
-| `resources.volume` | map | no | none | Persistent volume (only where the platform has enabled them): `sizeGi` (integer, default 1, at most the platform limit) and `mountPath` (default `/data`). Cannot be removed once added. See section 7a. |
+| `resources.volume` | map | no | none | Persistent volume (only where the platform has enabled them): `sizeGi` (integer, default 1, at most the platform limit) and `mountPath` (default `/data`). Can't be removed once added. See section 7a. |
 | `resources.cpuM` | integer | no | platform default | CPU limit in millicores, from the floor up to the app's ceiling (section 3, "Lowering resources"). Omitted on a re-apply leaves the current value; `null` resets to the ceiling. Out of range is a `422` naming the allowed range. |
 | `resources.memoryMi` | integer | no | platform default | Memory limit in MiB. Same rules. |
 | `resources.scratchMi` | integer | no | platform default | Scratch disk limit in MiB. Same rules. |
@@ -243,7 +262,7 @@ Types are strict: `port: "8080"` (a string) or `db: "yes"` is rejected.
 
 ### Sensitive paths are blocked
 
-Bots scan every website for files like `/.env` and `/.git/config`. PicoPaaS answers 404 for these paths before the request reaches your app, on every hostname including custom domains. The block covers hundreds of names at any folder depth, such as `.env*`, `.git`, `.aws`, `.ssh`, `.htpasswd`, `.pgpass`, shell history files, database dumps like `backup.sql.gz`, `wp-config.php`, private key names such as `id_rsa`, Terraform files (`*.tf`, state), cloud credential and `*.env` files, `Dockerfile` and `docker-compose*.yml`, `.github` folders, and debug pages such as `phpinfo.php` or `/actuator/env`. The list is based on the [OWASP Core Rule Set](https://coreruleset.org/) plus our own additions, and we review its updates. `/.well-known` and ordinary paths like `/wp-admin` or `/config.json` are not affected.
+Bots scan every website for files like `/.env` and `/.git/config`. PicoPaaS answers 404 for these paths before the request reaches your app, on every hostname including custom domains. The block covers hundreds of names at any folder depth, such as `.env*`, `.git`, `.aws`, `.ssh`, `.htpasswd`, `.pgpass`, shell history files, database dumps like `backup.sql.gz`, `wp-config.php`, private key names such as `id_rsa`, Terraform files (`*.tf`, state), cloud credential and `*.env` files, `Dockerfile` and `docker-compose*.yml`, `.github` folders, and debug pages such as `phpinfo.php` or `/actuator/env`. The list is based on the [OWASP Core Rule Set](https://coreruleset.org/) plus our own additions, and we review its updates. `/.well-known` and ordinary paths like `/wp-admin` or `/config.json` aren't affected.
 
 If your app really serves such paths (a Git host showing repository files), turn on **Serve sensitive paths** (under **Advanced options** in Settings; `allowSensitivePaths: true` in a spec, `allow_sensitive_paths` in the API). The Forgejo template does this for you.
 
@@ -255,7 +274,7 @@ This is a safety net, not a guarantee: don't put secrets in files your app serve
 
 - Create: every name in `secrets` needs a value (`secrets` in the API body, `--secret NAME=value` in the CLI). Otherwise you get
   `422` ("Missing values for these secrets: ...").
-- Update: a secret you do not resupply keeps its stored value. A new secret name needs a value.
+- Update: a secret you don't resupply keeps its stored value. A new secret name needs a value.
 - Update is declarative: `image`, `port`, `env`, `secrets` and `healthCheck` become exactly what the
   spec says. An env var or secret missing from the spec is removed, and a spec without `healthCheck` turns the
   health check off.
@@ -268,7 +287,7 @@ Your env vars (plain or secret) reach your container as environment variables. C
 A value can be a `${{ ref }}` alone, or plain text with up to 16 references mixed in (optional spaces inside
 the braces), for example `postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}`.
 A value can be at most 8 KiB (8192 bytes); a longer one gives `422`. References are replaced at deploy time in a single pass: the inserted value is used as is (no URL or shell encoding)
-and never scanned for further references. Generated database passwords use only letters and digits, so they are safe
+and never scanned for further references. Generated database passwords use only letters and digits, so they're safe
 in a URL. Every `${{` must start a complete, known reference (lowercase, closed with `}}`); a misspelled,
 unknown, unclosed or stray one gives `422` ("A value containing '${{' may only contain complete references like
 ${{ db.url }}..." or "Unknown reference ..."), and so does more than 16. A `db.*` reference needs
@@ -294,7 +313,7 @@ Otherwise you get `422` ("${{ db.url }} needs a database, but this app doesn't h
 | `${{ storage.secret_key }}` | Bucket secret key |
 | `${{ app.url }}` | Your app's own public URL — a custom domain or reserved subdomain if one is set, otherwise the generated host like `https://myapp-ab12cd.example.com` (always available, no database or bucket needed) |
 
-You pick your own variable names; the platform does not inject `DATABASE_URL` and friends.
+You pick your own variable names; the platform doesn't inject `DATABASE_URL` and friends.
 
 ## 5a. Choosing a DB engine
 
@@ -331,7 +350,9 @@ env:
   DB_TLS: ${{ db.tls }}
 ```
 
-**MySQL.** Python (pymysql). Python 3.13 enables `VERIFY_X509_STRICT`, which rejects DigitalOcean's CA ("Basic Constraints
+### MySQL
+
+Python (pymysql). Python 3.13 enables `VERIFY_X509_STRICT`, which rejects DigitalOcean's CA ("Basic Constraints
 of CA cert not marked critical"), so clear that flag; chain and hostname checks stay on.
 
 ```python
@@ -374,7 +395,9 @@ conn = psycopg.connect(host=os.environ["DB_HOST"], port=int(os.environ["DB_PORT"
                        sslmode="verify-full", sslrootcert="/tmp/db-ca.pem")
 ```
 
-**Database TLS: the CA as a file.** For an app whose database server has a CA, the platform mounts the CA
+### Database TLS: the CA as a file
+
+For an app whose database server has a CA, the platform mounts the CA
 certificate read-only at `/etc/picopaas/db-ca.pem` (`/etc/picopaas` is reserved: a
 volume can't be mounted there). `${{ db.ca_file }}` gives clients that want a file path instead of PEM text that path. A PostgreSQL DSN that verifies the server certificate:
 
@@ -389,7 +412,9 @@ For MySQL, point your client's CA option at the same path, for example `ssl-ca=/
 The file is updated in place if the platform rotates the CA, so re-read it on each new connection instead of caching
 it. Servers without a CA have no file and `${{ db.ca_file }}` is an empty string.
 
-**Connection limits.** MySQL: your user is capped at 10 simultaneous connections (platform setting `MAX_DB_USER_CONNECTIONS`); beyond that MySQL returns `exceeded the 'max_user_connections' resource` (for example, set Knex/Ghost `pool.max` to 10 or less). PostgreSQL: your role is capped at 5 (`CONNECTION LIMIT 5`). Keep your pool's maximum size at or below the cap.
+### Connection limits
+
+MySQL: your user is capped at 10 simultaneous connections (platform setting `MAX_DB_USER_CONNECTIONS`); beyond that MySQL returns `exceeded the 'max_user_connections' resource` (for example, set Knex/Ghost `pool.max` to 10 or less). PostgreSQL: your role is capped at 5 (`CONNECTION LIMIT 5`). Keep your pool's maximum size at or below the cap.
 
 ## 7. Blob storage (S3)
 
@@ -436,13 +461,13 @@ picopaas storage download myapp restore/site.tar.gz -o site.tar.gz
 ```
 
 The CLI asks PicoPaaS for a short-lived link (10 minutes) for that one object and streams the file directly to blob storage. An upload is
-refused if it would not fit in the remaining quota, or while the bucket is over its cap (see Recovering from over-cap).
+refused if it wouldn't fit in the remaining quota, or while the bucket is over its cap (see Recovering from over-cap).
 
 ## 7a. Persistent volume
 
 An app's local disk is scratch space, wiped on every restart. A persistent volume is a small disk that
 survives restarts, deploys and node moves, for apps that keep files on disk (SQLite databases, uploads, plugins, a CMS).
-It is optional and only available when your administrator has enabled it; if you don't see the option, it is off.
+It's optional and only available when your administrator has enabled it; if you don't see the option, it's off.
 
 ```yaml
 resources: { volume: { sizeGi: 1, mountPath: /data } }
@@ -456,7 +481,7 @@ In the UI and API the same thing is `volume: {size_gi, mount_path}`. Rules to kn
   under `mountPath` (default `/data`). Don't mount over directories your image needs to start, unless it copies them in.
 - **Size.** 1 GiB by default; an administrator can grow it. Volumes only grow, never shrink. Growing an existing volume is supported by the API (DigitalOcean's CSI driver expands the filesystem online) but not yet tested live here, so plan the size up front.
 - **No detaching.** To drop a volume, delete the app; its data is destroyed.
-- **Backed up when your administrator allows it.** A volume is part of your backups once the platform has volume backups on (they need a bucket-scoped backup key; see section 7b). If the Backups section says "Volume backups need a bucket-scoped backup key; ask the admin", the volume is not backed up yet: treat it as one copy of the data.
+- **Backed up when your administrator allows it.** A volume is part of your backups once the platform has volume backups on (they need a bucket-scoped backup key; see section 7b). If the Backups section says "Volume backups need a bucket-scoped backup key; ask the admin", the volume isn't backed up yet: treat it as one copy of the data.
 
 ## 7b. Backups
 
@@ -466,7 +491,7 @@ by itself, but you can start a backup by hand at any time. Each backup is encryp
 weekly and one monthly copy. A backup you start by hand replaces that day's daily copy. Since only these few copies are kept,
 **download** anything you need long term (see below). What is covered:
 - **Database: yes.** A full dump of your app's database (MySQL or PostgreSQL).
-- **Persistent volume: yes, when enabled.** Every file is copied read-only while your app keeps running, and stored as the `volume` part. Files are read as your app's user, so unreadable files make the volume part fail ("some files on the volume could not be read"); the other parts still succeed and the backup shows as **partial** with the error. It is a file-level copy, not an atomic snapshot: a database file on the volume can be caught mid-write. Restoring a volume is not self-service yet (ask an administrator); see "Restoring a backup" for the database and blob storage.
+- **Persistent volume: yes, when enabled.** Every file is copied read-only while your app keeps running, and stored as the `volume` part. Files are read as your app's user, so unreadable files make the volume part fail ("some files on the volume could not be read"); the other parts still succeed and the backup shows as **partial** with the error. It's a file-level copy, not an atomic snapshot: a database file on the volume can be caught mid-write. Restoring a volume isn't self-service yet (ask an administrator); see "Restoring a backup" for the database and blob storage.
 - **Blob storage: yes.** Every object in your bucket is copied and stored the same way (as its own backup, shown as `bucket`
   in the status). A bucket larger than 512 MB is skipped with an error. The backup reads your bucket with your app's own key,
   so it sees what your app sees.
@@ -476,19 +501,19 @@ The **Backups** section of the app's health page shows the schedule status (dail
 
 - **Download** works on a finished backup (automatic ones too). You can leave the page while it prepares and press it again within an hour.
 - **Delete** removes the whole backup for good: it shows "deleting" for a minute or two, then disappears (or comes back with an event if part of the delete failed). It also removes a download already prepared from it. API: `DELETE /apps/{id}/backups/sets/{id}`; the older per-part `DELETE /apps/{id}/backups/{run_id}` still works.
-- You can't delete or download a backup while it is being taken or while another backup, restore or download of the same kind is running.
+- You can't delete or download a backup while it's being taken or while another backup, restore or download of the same kind is running.
 - Turn scheduled backups on or off and choose daily or weekly under **Settings**, in the **Backups** section of "Other settings" (the **Backup settings** button jumps there); changes save immediately.
 
-**Turning backups on or off, and limits.**
+### Turning backups on or off, and limits
 
 - You can turn scheduled backups on or off at any time (Settings, or `PATCH /apps/{id}/backups`). Whether new apps start with them on depends on a platform setting.
-- A platform admin can **disable backups for an app**: no scheduled or manual backup runs and you cannot turn them back on ("Backups for this app were disabled by a platform admin"). The reason is shown; existing backups are kept and stay downloadable.
+- A platform admin can **disable backups for an app**: no scheduled or manual backup runs and you can't turn them back on ("Backups for this app were disabled by a platform admin"). The reason is shown; existing backups are kept and stay downloadable.
 - The platform keeps at most a set number of backups per app (default 14, manual ones included) and has a storage ceiling per app. At either, the oldest backups roll off, failed or partial first; the newest good backup is never removed to make room. If storage is still full, a new backup is refused with "Backup storage for this app is full (X of Y)" and a scheduled one is skipped and listed as failed with that reason; delete a backup you no longer need.
 - Rate limits: one backup started per app per hour ("You can start 1 backup per hour") and 3 backup downloads prepared per hour, counted per backup ("You can prepare 3 backup downloads per hour"). A failed download doesn't count, and the Backups section shows why it failed.
 
 `GET /apps/{id}/backups` returns the status (last backup, size, recent runs). `POST /apps/{id}/backups` starts one now
 (one per hour; works whether or not scheduled backups are on). `PATCH /apps/{id}/backups` turns scheduled backups on or off or switches to weekly. A failed backup adds an event to your app and
-shows in the status. Backup storage has its own cap (2 GiB per app) and does not count against your database or storage quota.
+shows in the status. Backup storage has its own cap (2 GiB per app) and doesn't count against your database or storage quota.
 
 ```bash
 # opt in to daily backups, run one now, list them
@@ -502,7 +527,9 @@ picopaas backup run myapp
 picopaas backup list myapp
 ```
 
-**Downloading a backup.** A download is ONE `.tar.gz` package (`<app>-backup<id>.tar.gz`) holding `MANIFEST.json` (app name, backup id, time taken,
+### Downloading a backup
+
+A download is ONE `.tar.gz` package (`<app>-backup<id>.tar.gz`) holding `MANIFEST.json` (app name, backup id, time taken,
 database engine, PicoPaaS version, and each part with its size and sha256) plus the parts that succeeded: `database.sql.gz` (or `database.pgdump` for
 PostgreSQL), `blob-storage.tar.gz` and `volume.tar.gz` (the volume's files under a top-level `volume/` folder). `picopaas backup download myapp` saves the newest
 finished backup; add a backup id (from `backup list`) for a specific one and `-o file` to name the file. API:
@@ -511,21 +538,23 @@ finished backup; add a backup id (from `backup list`) for a specific one and `-o
 prepare 3 downloads per app per hour. Preparation runs in the background, so you can leave and come back within the hour: `GET /apps/{id}/backups/exports` lists your prepared downloads, and each backup in `GET /apps/{id}/backups` (`backups[]`) carries an `export` field ("Ready to download"). A volume bigger than 1 GiB is too big for a package; fetch the other parts. A single part can still be downloaded with `POST /apps/{id}/backups/{run_id}/download` (CLI: `backup download myapp --run RUN_ID`).
 
 When you delete an app the platform takes a final backup **only if scheduled backups are on for it**, and keeps it for 14 days.
-If they are off, no final backup is taken, but earlier manual backups are kept for the same 14 days, so download what you need before deleting. You restore a database or blob storage backup yourself, as described next.
+If they're off, no final backup is taken, but earlier manual backups are kept for the same 14 days, so download what you need before deleting. You restore a database or blob storage backup yourself, as described next.
 
-**Restoring a backup.** On the app's health page, a succeeded **database** or **blob storage** part has a **Restore** button. Any project member (owner or member) can use it, only into the same app the backup came from. A restore **replaces** the current contents: a database loses every table and view and gets the backup's, a bucket is emptied and gets the backup's files. You confirm by typing the app's exact name. Before anything is replaced, PicoPaaS takes a **safety backup** of what is there now (a manual backup of the same kind, which counts toward your manual backups per hour and appears in the list); the restore starts only when that backup succeeded, otherwise nothing is restored. Your app keeps running. The restore shows as its own row in the backup list, and the app gets a `restore` event when it finishes. Limits: one backup or restore at a time per app, and `OWNER_RESTORES_PER_DAY` (3 by default) restores per app in any rolling 24 hours. Only the newest backups stay restorable: retention keeps the 3 newest snapshots plus 1 daily, 1 weekly and 1 monthly one. A backup whose snapshot was removed stays in the list marked **(expired)** with no Restore button, and a restore request for it is refused with 409 ("This backup's snapshot has been removed by retention; pick a newer one.") without using one of the day's restores or taking a safety backup. A restore that fails because its snapshot turned out to be gone doesn't count toward the daily limit either. Volumes can't be restored this way, and a restore into a different app, or from a deleted app's backup, is done by an administrator (ask them).
+### Restoring a backup
+
+On the app's health page, a succeeded **database** or **blob storage** part has a **Restore** button. Any project member (owner or member) can use it, only into the same app the backup came from. A restore **replaces** the current contents: a database loses every table and view and gets the backup's, a bucket is emptied and gets the backup's files. You confirm by typing the app's exact name. Before anything is replaced, PicoPaaS takes a **safety backup** of what is there now (a manual backup of the same kind, which counts toward your manual backups per hour and appears in the list); the restore starts only when that backup succeeded, otherwise nothing is restored. Your app keeps running. The restore shows as its own row in the backup list, and the app gets a `restore` event when it finishes. Limits: one backup or restore at a time per app, and `OWNER_RESTORES_PER_DAY` (3 by default) restores per app in any rolling 24 hours. Only the newest backups stay restorable: retention keeps the 3 newest snapshots plus 1 daily, 1 weekly and 1 monthly one. A backup whose snapshot was removed stays in the list marked **(expired)** with no Restore button, and a restore request for it is refused with 409 ("This backup's snapshot has been removed by retention; pick a newer one.") without using one of the day's restores or taking a safety backup. A restore that fails because its snapshot turned out to be gone doesn't count toward the daily limit either. Volumes can't be restored this way, and a restore into a different app, or from a deleted app's backup, is done by an administrator (ask them).
 
 ```bash
 curl -X POST -H "Authorization: Bearer $PICOPAAS_TOKEN" -H 'Content-Type: application/json' \
   -d '{"confirm": "myapp"}' https://platform.picopaas.xyz/apps/ID/backups/RUN_ID/restore
 ```
 
-`RUN_ID` is a succeeded `db` or `bucket` run from `GET /apps/{id}/backups` (`runs[]`). The answer is 202; poll the same endpoint for the restore and its safety backup. Errors show a message you can act on: 422 when the name doesn't match, the backup did not succeed, or there is nothing to restore into; 403 when the app or project is suspended or backups are disabled for the app; 409 when something else is already running, the app is being deleted, or backup storage is full (delete a backup first); 410 when the backup was purged; 429 once you used your restores for the day (the message says when to try again). From the CLI: `picopaas backup restore <app> <run_id>` (it asks you to type the app's name; scripts pass `--confirm <app>`); see docs/CLI.md.
+`RUN_ID` is a succeeded `db` or `bucket` run from `GET /apps/{id}/backups` (`runs[]`). The answer is 202; poll the same endpoint for the restore and its safety backup. Errors show a message you can act on: 422 when the name doesn't match, the backup didn't succeed, or there's nothing to restore into; 403 when the app or project is suspended or backups are disabled for the app; 409 when something else is already running, the app is being deleted, or backup storage is full (delete a backup first); 410 when the backup was purged; 429 once you used your restores for the day (the message says when to try again). From the CLI: `picopaas backup restore <app> <run_id>` (it asks you to type the app's name; scripts pass `--confirm <app>`); see docs/CLI.md.
 
 ## 8. Health checks
 
 Health checks are off by default. With them off, the platform uses a single TCP readiness probe (initial delay 2 s,
-period 5 s): the app counts as ready once your port accepts a connection, and there is no liveness probe.
+period 5 s): the app counts as ready once your port accepts a connection, and there's no liveness probe.
 
 With `healthCheck.enabled: true`, the platform sends an HTTP GET to `path` on your port. A 2xx or 3xx response is healthy.
 
@@ -534,7 +563,9 @@ With `healthCheck.enabled: true`, the platform sends an HTTP GET to `path` on yo
 | Readiness | 5 s | 10 s | 3 s | 3 (pod removed from traffic) |
 | Liveness | 30 s | 20 s | 5 s | 3 (container restarted) |
 
-**Timeout.** Set `healthCheck.timeoutSeconds` (1 to 90; blank keeps the table above) if your app answers slowly, for
+### Timeout
+
+Set `healthCheck.timeoutSeconds` (1 to 90; blank keeps the table above) if your app answers slowly, for
 example a slow-starting or CPU-throttled app. It applies to both probes; a probe's period is raised to at least the timeout. The other values (delay, period, failure threshold)
 are fixed for now. An app that needs longer than the liveness window (30 s plus three
 failed 20 s probes) to start should leave the health check off.
@@ -575,7 +606,7 @@ Rotation can fail in two ways:
   credentials are kept.
 
 If an app shows "Your saved secrets can't be read", rotating fixes the database and blob storage credentials. Secret env vars
-marked "can't be read" are not fixed by rotation: open **Edit**, type their values again and save.
+marked "can't be read" aren't fixed by rotation: open **Edit**, type their values again and save.
 
 ## 10. Quotas
 
@@ -586,7 +617,7 @@ overshoot before the next check). Both show on the app page (**Usage**), in `pic
 | Resource | Limit | At the limit |
 |---|---|---|
 | Database | 50 MB | Engine-specific (section 5a). MySQL: INSERT, UPDATE, CREATE and ALTER are revoked and open connections closed, so your app reconnects read-only. PostgreSQL: the role goes read-only and sessions close; at 2x the cap `CONNECT` is revoked. Either way SELECT, DELETE, TRUNCATE and DROP work for cleanup, and writes return automatically within about a minute of usage dropping under 50 MB ("Recovering from over-cap" below). |
-| Bucket | 100 MB | The key is swapped for a read-only one and the app restarts with it: reads work, writes fail and **your app cannot delete objects itself**. Free space through the platform ("Recovering from over-cap" below); the read-write key returns once you are under 100 MB. |
+| Bucket | 100 MB | The key is swapped for a read-only one and the app restarts with it: reads work, writes fail and **your app can't delete objects itself**. Free space through the platform ("Recovering from over-cap" below); the read-write key returns once you're under 100 MB. |
 | Image | 512 MB | Deploy is rejected. |
 | Scratch disk | 250 MB | The pod is evicted and restarted within seconds, so the app usually stays **Running** and a "Restarted" notice appears on the app page (see "Recent events"). Files on the container filesystem or in `/tmp` are lost. |
 
@@ -609,14 +640,14 @@ Find out which resource is over with the **Usage** section on the app page, `pic
 - **Scratch disk:** nothing to clean up by hand; the eviction and restart empties it. If it
   keeps happening, your app writes too much to the container filesystem or `/tmp`: write to the database, blob storage or a
   persistent volume instead, or delete temp files as you go.
-- **Persistent volume:** the platform does not block writes to a full volume. It is an ordinary disk, so once it fills,
+- **Persistent volume:** the platform doesn't block writes to a full volume. It's an ordinary disk, so once it fills,
   your app's writes fail with "no space left on device". Delete files from inside your app (the platform
   has no file browser). To grow it, raise `resources.volume.size_gi` (volumes only grow). Owners can go up to the
   platform's per-app volume limit (1 GiB by default), so on a default instance ask an administrator, who
   can grow it to a higher ceiling (10 GiB by default). Growth is untested live, so plan the size up front. Usage shows
   under `quota.volume` once the platform has measured the disk (about every 15 minutes, only where volume backups are on).
 - **Backup storage:** backups are metered separately from the caps above (default 2 GiB per app; the last 1 daily, 1
-  weekly and 1 monthly restore point per repository are kept). When it is full, new backups are refused and the **Back up now**
+  weekly and 1 monthly restore point per repository are kept). When it's full, new backups are refused and the **Back up now**
   button is disabled; a scheduled backup is skipped and shows as a failed backup with the reason. The platform clears this
   on its own: every minute or so it deletes the app's failed and partial backups first, then the oldest successful ones,
   but never the newest successful one. You can press **Delete** on old backups yourself (or
@@ -628,7 +659,7 @@ Find out which resource is over with the **Usage** section on the app page, `pic
 
 ## 11. Networking and egress
 
-- Inbound: only HTTPS through the platform ingress to your `port`. Apps cannot talk to each other.
+- Inbound: only HTTPS through the platform ingress to your `port`. Apps can't talk to each other.
 - DNS: allowed.
 - Internet: allowed on all TCP ports **except SMTP (25, 465, 587)**, plus all UDP. To send mail, call a mail provider's
   HTTPS API instead of using SMTP.
@@ -664,10 +695,10 @@ all resolve to Cloudflare's published proxy addresses, if the ownership TXT reco
 
 - Add the CNAME to `lb.picopaas.xyz` as usual and leave the TXT record **DNS only** (TXT records are never proxied).
 - Once the certificate is issued, set Cloudflare's **SSL/TLS** mode to **Full (strict)**.
-- For the first certificate, add the CNAME as **DNS only** (grey cloud) until the certificate shows active, then switch to proxied, or use SSL mode **Full** until it is issued. "Always Use HTTPS" with Full
+- For the first certificate, add the CNAME as **DNS only** (grey cloud) until the certificate shows active, then switch to proxied, or use SSL mode **Full** until it's issued. "Always Use HTTPS" with Full
   (strict) before a certificate exists fails with a 526 error.
 - Your app sees the visitor's address in the `CF-Connecting-IP` header; the connecting address is Cloudflare's.
-- Cloudflare caches static file types (images, CSS, JavaScript) by default. HTML and API responses are not cached
+- Cloudflare caches static file types (images, CSS, JavaScript) by default. HTML and API responses aren't cached
   unless you add a cache rule.
 
 ## 12. App statuses
@@ -685,17 +716,21 @@ The UI and CLI show friendly names. The API uses the raw value in the second col
 
 Deleting an app (Settings > Danger zone) removes its namespace, database and blob storage bucket; the UI asks you to type the app's name first.
 
-**App page details.** The page lists the app's URLs (generated and any custom domain, primary marked) and its uptime (`uptime_seconds` in the API). A restart or image-update notice can be dismissed with
+### App page details
+
+The page lists the app's URLs (generated and any custom domain, primary marked) and its uptime (`uptime_seconds` in the API). A restart or image-update notice can be dismissed with
 **Dismiss**; it stays hidden until a new restart or a different update error occurs (`POST /apps/{id}/alerts/{kind}/dismiss`,
 see API.md). Database and storage sizes are shown in MB.
 
 ### Wiring diagram
 
-At the top of the **App health** page, a diagram shows your app in the middle and what it is connected to: its database, blob storage and volume (with how full each is), backups, its addresses (generated, the platform address if set, and a verified custom domain), and any other app of yours that it points at. Lines show what uses what: the app uses its database, bucket and volume; backups back them up; addresses route to the app. Next to the app are its status, image, replicas, limits, restarts, last deploy and recent CPU and memory samples.
+At the top of the **App health** page, a diagram shows your app in the middle and what it's connected to: its database, blob storage and volume (with how full each is), backups, its addresses (generated, the platform address if set, and a verified custom domain), and any other app of yours that it points at. Lines show what uses what: the app uses its database, bucket and volume; backups back them up; addresses route to the app. Next to the app are its status, image, replicas, limits, restarts, last deploy and recent CPU and memory samples.
 
 Hover or tab to a box for a summary; click or tap to pin the details, Escape to close. A pinned box links onward: database, storage, volume and domain boxes open the matching part of **Settings**, the backups box jumps to **Backups**, and another app opens its health page. A plain list of the same items under the diagram serves screen readers and keyboard users. On a phone the boxes stack in rows. The diagram reloads with the page; the data is `GET /apps/{id}/wiring`.
 
-**Links between apps.** There is no separate "connect to app" setting; the diagram reads your app's non-secret env vars. When a value contains the address of another app you can see, it draws a line to that app labelled with the variable's name (for example `API_URL`). Secret values are never read, and an app you can't see is never shown. Address lookups are capped per page view.
+#### Links between apps
+
+There's no separate "connect to app" setting; the diagram reads your app's non-secret env vars. When a value contains the address of another app you can see, it draws a line to that app labelled with the variable's name (for example `API_URL`). Secret values are never read, and an app you can't see is never shown. Address lookups are capped per page view.
 
 ### Viewing logs
 
@@ -737,7 +772,7 @@ When the **App health** page has something to say, an **Advice** card appears ab
 | `User ... has exceeded the 'max_user_connections' resource` | MySQL: your pool is bigger than the per-app connection cap (10). Lower the pool's max size. |
 | PostgreSQL: `too many connections for role "app_<id>"` | Your pool is bigger than the per-app role's `CONNECTION LIMIT` (5). Lower the pool's max size. |
 | A URL like `/.env` or `/.git/config` answers 404 even though your app has it | The platform blocks these paths. See "Sensitive paths are blocked". |
-| MySQL: `Table must have a primary key` (`sql_require_primary_key`) | Should not happen on PicoPaaS: the managed MySQL no longer requires primary keys. If you see it, tell an admin; a different MySQL server may still enforce it. |
+| MySQL: `Table must have a primary key` (`sql_require_primary_key`) | Shouldn't happen on PicoPaaS: the managed MySQL no longer requires primary keys. If you see it, tell an admin; a different MySQL server may still enforce it. |
 | SMTP connection times out | SMTP is blocked on purpose. Use a mail provider's HTTPS API. |
 | "Your saved secrets can't be read" | The platform's encryption key changed. Re-enter your secret values and save, or rotate the credentials. |
 
@@ -757,7 +792,7 @@ A project owns apps; its members manage them together. Everyone has a **personal
 otherwise). **Projects** in the left tree (`/projects`) lists every project you belong to with your role, member count and apps used against the limit; **New project** creates a shared one, then invite people.
 
 - **Opening a project.** On the **Projects** page, click its name to open `/projects/<id>` for settings and members (rename, invite, roles, danger zone). **Apps** and **Kaisen** on a row jump to that project's apps or builds and make it the project you work in.
-- **Picking a project.** There is no project selector. Click a project's name in the left tree: its apps show under it, and the Apps and Kaisen pages follow it. The new-app form and the Kaisen new build page show **In project: X** for the project you picked last. To create something elsewhere, pick that project first.
+- **Picking a project.** There's no project selector. Click a project's name in the left tree: its apps show under it, and the Apps and Kaisen pages follow it. The new-app form and the Kaisen new build page show **In project: X** for the project you picked last. To create something elsewhere, pick that project first.
 
 - **Roles.** A *member* can deploy, edit, restart, back up and delete the project's apps. An *owner* can also invite, remove people,
   change roles, rename and delete the project, and move apps. A project always keeps at least one owner.
@@ -767,22 +802,21 @@ otherwise). **Projects** in the left tree (`/projects`) lists every project you 
 - **Limits.** Each project has its own app limit (default `PROJECT_DEFAULT_APP_LIMIT`; an administrator can change it). Your personal project uses your account limit.
 - **Deleting a project** is refused while it still has apps: delete them or move them (owner of both projects) first.
 - **CLI and YAML.** `picopaas apply --project my-team-ab12 -f app.yaml`, `PICOPAAS_PROJECT=my-team-ab12`, or `project: my-team-ab12` in the spec. `picopaas projects` shows the slugs.
-- Databases and buckets stay with their app. Suspending a member's account does not stop the team's apps. Project owners (not the app's creator) are the contacts administrators see for a team app.
-- API keys act as you, but cannot invite, remove or change roles. Do that in the browser.
+- Databases and buckets stay with their app. Suspending a member's account doesn't stop the team's apps. Project owners (not the app's creator) are the contacts administrators see for a team app.
+- API keys act as you, but can't invite, remove or change roles. Do that in the browser.
 - **Suspended projects.** If an administrator suspends a project (for example after an abuse report), all its apps and Kaisen runs stop and the project becomes
   read-only for everyone in it, owners included. You can still open the project, its apps and Kaisen builds and read logs and settings,
-  and a banner says it is suspended (owners also see the reason). Anything that changes something (deploy, edit, delete, invite, Kaisen builds and runs)
+  and a banner says it's suspended (owners also see the reason). Anything that changes something (deploy, edit, delete, invite, Kaisen builds and runs)
   returns `403` (owners get the reason in the message). Existing backups can still be downloaded, and leaving stays possible. If one of your team's
   members is suspended, the project keeps running for everyone else, but runs that member started stop. Contact an administrator to get a
   project restored; only the apps that suspension stopped come back.
 
-
 ### Invite someone to a project
 
 1. Open **Projects** in the left tree (the **Projects** section on **Account** lists the same ones; there, shared projects you own show **Invite** and **Manage**, members only **View**).
-2. Press **Invite**, or open the project and go to **Invite people to this project** (`/projects/<id>#invite`). Your personal project cannot be shared: choose **New project** first.
+2. Press **Invite**, or open the project and go to **Invite people to this project** (`/projects/<id>#invite`). Your personal project can't be shared: choose **New project** first.
 3. Optionally enter the person's email. With an email you can also choose the role (*Member* or *Owner*); without one the link is a member link that any approved account can use.
-4. Press **Create invite** and copy the link now; it is shown once. No email is sent.
+4. Press **Create invite** and copy the link now; it's shown once. No email is sent.
 5. The person logs in with an approved account (register first if needed) and opens the link (one use, 7 days). If you entered an email, they must use that account.
 6. Open invites are listed under **Pending invites**, where you can revoke them. After accepting, the person appears in **Members**.
 
@@ -811,7 +845,7 @@ A built app is a normal app in the build's project: it has a "Built with Kaisen 
 
 Until the project has an Anthropic key, the empty Kaisen page says "Kaisen needs an Anthropic API key added to this project before it can build." (members see a note to ask an owner) and offers **Open Kaisen settings**. The page also shows a short how-it-works table and your recent spend. **Test Anthropic** shows its result inline next to the button.
 
-Kaisen uses your project's own Anthropic API key, so model cost is billed to you (or your team). Open your project's **Kaisen > Settings** in the left tree (`/projects/<project>/kaisen/settings`). The page says which project the settings apply to and whether you are an owner or a member. Settings belong to the project, so a team project has its own key, model and caps. Owners edit settings; members can build and spend the project's key. A project with no Anthropic key shows a setup step instead of a working **New build** button. Saved keys and tokens are encrypted and write-only: the page shows only "set, ends in ...abcd".
+Kaisen uses your project's own Anthropic API key, so model cost is billed to you (or your team). Open your project's **Kaisen > Settings** in the left tree (`/projects/<project>/kaisen/settings`). The page says which project the settings apply to and whether you're an owner or a member. Settings belong to the project, so a team project has its own key, model and caps. Owners edit settings; members can build and spend the project's key. A project with no Anthropic key shows a setup step instead of a working **New build** button. Saved keys and tokens are encrypted and write-only: the page shows only "set, ends in ...abcd".
 
 1. Open console.anthropic.com > API keys and create a key named `picopaas-kaisen`.
 2. Set a spend limit on the Anthropic side too. PicoPaaS caps are a second guard, not a replacement.
@@ -843,7 +877,7 @@ A run with no progress for 10 minutes is interrupted and retried from the last s
 
 The build page is a chat. The thread holds your brief, each change request and answer, and Kaisen's replies, questions and run summaries, with run details (steps, cost, diff) under each run (**Run details**). The pinned box at the bottom sends the next change request, or your answer when Kaisen has asked a question. **Enter** adds a line; **Ctrl+Enter** (Cmd+Enter on a Mac) or **Send to Kaisen** sends. Attached files appear on the message they were sent with.
 
-On a wide screen a panel beside the thread holds **Live app and preview**, **Output**, **Spend**, **Secrets**, **Project files**, **Restore points** and **Delete build**; on a phone it is one **Build details** section above the thread. The thread opens at the newest message. **Last deployment** under **Live app and preview** shows a status and time plus the full output in a scrollable window, which opens on its own when a deployment fails or is not healthy.
+On a wide screen a panel beside the thread holds **Live app and preview**, **Output**, **Spend**, **Secrets**, **Project files**, **Restore points** and **Delete build**; on a phone it's one **Build details** section above the thread. The thread opens at the newest message. **Last deployment** under **Live app and preview** shows a status and time plus the full output in a scrollable window, which opens on its own when a deployment fails or isn't healthy.
 
 ### Ask for changes
 
@@ -859,7 +893,7 @@ Type what to change (up to 4000 characters) in the box under the thread. Kaisen 
 - Say what the screen looks like: panes, where things sit, what is collapsible.
 - Name the storage: MySQL or PostgreSQL for data the app must remember between visits, a bucket for uploaded files, a volume for files on disk (for example SQLite), or "browser only" (localStorage).
 - List the must-have interactions (drag and drop, keyboard alternatives, export).
-- Say what is out of scope, so Kaisen does not build it anyway.
+- Say what is out of scope, so Kaisen doesn't build it anyway.
 - Remember the limits: one web process only (no background workers or cron), no email sending. Outside API keys go in as build secrets (see "Build secrets").
 - Fold changes you already know you want into the brief. One bigger first run is cheaper than three small follow-ups.
 
@@ -867,7 +901,9 @@ Type what to change (up to 4000 characters) in the box under the thread. Kaisen 
 
 For an app you can put on a phone's home screen, say so in the brief ("installable on a phone, works offline") or start from the **Workout log (installable)** starter. Kaisen adds a web app manifest, an SVG icon and a service worker, and builds a phone-width layout. Previews are served over HTTPS, which service workers require.
 
-**Installing.** Open the app's address on the device, once while online:
+#### Installing
+
+Open the app's address on the device, once while online:
 
 | Device | Steps |
 |---|---|
@@ -875,23 +911,26 @@ For an app you can put on a phone's home screen, say so in the brief ("installab
 | iPhone or iPad, Safari | **Share**, then **Add to Home Screen**, then **Add** |
 | Desktop Chrome or Edge | The install icon at the right of the address bar, or menu, then **Install** |
 
-The app then opens from its icon without the browser bar. iOS cannot use SVG icons, so the home-screen icon is a letter tile made from the app's name (for example a blue "W" for Workout log); Android and desktop Chrome use the app's own icon.
+The app then opens from its icon without the browser bar. iOS can't use SVG icons, so the home-screen icon is a letter tile made from the app's name (for example a blue "W" for Workout log); Android and desktop Chrome use the app's own icon.
 
-**Offline and data.**
+#### Offline and data
+
 - After the first visit the app's own files are cached, so it opens without a connection. Apps that keep data on a server work offline only for the page itself, not their data.
 - Data an app keeps in the browser (localStorage) stays on that device. On iOS the installed app has its own storage, separate from Safari: data entered in Safari doesn't appear in the installed app. Use the app's export and import (if it has one) to move or back up data; uninstalling deletes it.
 
-**Updates.** A new deploy reaches an installed copy the next time it is opened online; close and reopen it once more to see the new version. To remove it, delete it like any other app on the device (long press the icon).
+#### Updates
+
+A new deploy reaches an installed copy the next time it's opened online; close and reopen it once more to see the new version. To remove it, delete it like any other app on the device (long press the icon).
 
 ### Confirm the plan first
 
-Tick **Confirm the plan first** on New build (it starts from the project default, which owners set under **Plan first** in Kaisen settings; off by default) and the builder writes PLAN.md, then asks one question holding the whole plan and waits. The build page shows it as **Plan to confirm**: press **Build it** (sends "Go."), or say what to change in the box below (**Send changes**); the build then continues in the same run. Until you answer, the builder cannot write other files, deploy or finish. It adds one model turn and one wait, and Stop while waiting also lifts the hold. A change request on the finished build is never held back. A fork does not copy the setting.
+Tick **Confirm the plan first** on New build (it starts from the project default, which owners set under **Plan first** in Kaisen settings; off by default) and the builder writes PLAN.md, then asks one question holding the whole plan and waits. The build page shows it as **Plan to confirm**: press **Build it** (sends "Go."), or say what to change in the box below (**Send changes**); the build then continues in the same run. Until you answer, the builder can't write other files, deploy or finish. It adds one model turn and one wait, and Stop while waiting also lifts the hold. A change request on the finished build is never held back. A fork doesn't copy the setting.
 
 ### Starter briefs
 
 Paste one into the brief box and edit to taste. Costs vary by model, effort and how many questions Kaisen asks; the figures below are what we saw, not a promise.
 
-**Fancy Docs (Markdown notes with a page tree)**
+#### Fancy Docs (Markdown notes with a page tree)
 
 ```
 I want a Markdown note-taking application that saves to a MySQL database. The editor is on the left and the rendered Markdown is on the right, with a nav tree in the center. Pages can be nested underneath other pages, and the nav tree can be used to move pages around in the tree (drag and drop, plus buttons for keyboard users). The editor pane can be collapsed. Support image uploads that are stored in the MySQL database and can be referenced in the Markdown. Include a dark mode toggle for the entire page, remembered in the browser.
@@ -899,31 +938,31 @@ I want a Markdown note-taking application that saves to a MySQL database. The ed
 
 This rebuilt in one run for about five US cents on Claude Haiku 5.5 (the original took three runs, about 7 cents).
 
-**Team standup board**
+#### Team standup board
 
 ```
 Build a small standup board with Python and MySQL. Anyone can open the page, type their name and post three short fields for a chosen date: yesterday, today and blockers. There is no login. The main screen is a day view: a date picker with previous and next day buttons, and one card per person who posted that day, with blockers highlighted. Posting again for the same person and date replaces the earlier post. A second page shows one person's history, newest first, reachable by clicking a name. Save everything in MySQL. Include a dark mode toggle remembered in the browser. Out of scope: accounts, passwords, email or chat notifications, editing other people's posts.
 ```
 
-**Link shortener with click counts**
+#### Link shortener with click counts
 
 ```
 Build a link shortener with Python and MySQL. The home page has a form to paste a long URL and optionally choose a short code; if no code is given, generate a random 6-character one. Only accept http and https URLs, and show a clear error for anything else or for a code that is already taken. Visiting /<code> redirects to the long URL and adds one to that link's click count. A stats page lists every link with its code, target, created date and click count, sorted by clicks, with a copy button for each short URL. Also expose a JSON API: POST /api/links with JSON {"url": "...", "code": "..."} (code optional) returns 201 with {"code": "...", "url": "..."}, 400 for a URL that is not http or https, and 409 for a code that is already taken; GET /api/links returns a JSON list of links, each with code, url and clicks. Save everything in MySQL. Out of scope: accounts, QR codes, expiry, analytics beyond the count.
 ```
 
-**Habit tracker with streaks**
+#### Habit tracker with streaks
 
 ```
 Build a habit tracker as a static page that saves to the browser's localStorage, with no server. I can add and remove habits. Each habit shows a month grid where I click a day to tick it on or off, with buttons to move to the previous and next month. Next to each habit show the current streak (consecutive ticked days ending today or yesterday) and the best streak ever. Add Export and Import buttons for all data as a JSON file, and validate the file on import. Support a dark mode toggle remembered in the browser. Out of scope: reminders, accounts, syncing between devices.
 ```
 
-**Recipe scaler**
+#### Recipe scaler
 
 ```
 Build a recipe scaler as a static page with no server and nothing saved. I paste a recipe's ingredient list, one ingredient per line (like "1 1/2 cups flour"), and set the original and wanted number of servings. The page shows the scaled list, handling fractions and decimals and showing results as friendly fractions. A toggle converts between metric and US units (cups, tablespoons, teaspoons, ounces, pounds, grams, millilitres) and leaves lines it cannot parse unchanged. Include a print view that shows only the scaled recipe in a clean layout. Light theme only. Out of scope: saving recipes, importing from web pages, nutrition information.
 ```
 
-**Workout log (installable)**
+#### Workout log (installable)
 
 ```
 Build a workout log as a static page with no server that saves to the browser's localStorage. It must be installable on a phone home screen and fully usable offline. I log exercises with sets, reps and weight per date. The main screen is a today view with a quick add form (exercise name, reps, weight) that remembers the last values used for each exercise. A history view per exercise lists past sessions and highlights the best set. Add Export and Import buttons for all data as a JSON file, and validate the file on import. Support a dark mode toggle remembered in the browser. The layout must work at phone width with large tap targets. Out of scope: accounts, syncing between devices, charts.
@@ -936,7 +975,7 @@ Build a workout log as a static page with no server that saves to the browser's 
 ### Download or push to GitHub
 
 - **Download** (`.tar.gz`) is always available on the build page: the files plus `CONVERSATION.md` (your brief, feedback and answers, and Kaisen's replies, questions and summaries for every run; no internal agent detail, saved keys redacted).
-- **Push**: each build has an **Output** section in the side panel (also optional on New build). Choose *Download and push to GitHub*, enter the repository (`https://github.com/owner/repo`) and optionally a branch (blank = `kaisen/<build>`), then the auth: *Use the project's GitHub token* or *Use a token for this build only*. Options: push when a build finishes, and open a pull request. **Test** checks push access with the chosen token; **Push now** pushes immediately. `CONVERSATION.md` is not pushed.
+- **Push**: each build has an **Output** section in the side panel (also optional on New build). Choose *Download and push to GitHub*, enter the repository (`https://github.com/owner/repo`) and optionally a branch (blank = `kaisen/<build>`), then the auth: *Use the project's GitHub token* or *Use a token for this build only*. Options: push when a build finishes, and open a pull request. **Test** checks push access with the chosen token; **Push now** pushes immediately. `CONVERSATION.md` isn't pushed.
 - **Pushing runs in the background.** The button changes to "Pushing to GitHub..." and you can leave the page; the result shows in the Output section and as a message when it finishes. If it fails, the section says why and offers **Try again** and **Test connection**. Reasons: token rejected (expired or revoked); token lacks write permission on the repository (needs Contents: Read and write); GitHub's rate limit reached (wait a few minutes); repository or branch not found; the branch already has commits Kaisen doesn't have (pick another branch or delete it on GitHub); branch protected; empty repository where GitHub refused the first commit; a file too large; GitHub having trouble (try in a minute) or unreachable; repository name not `owner/name`; or the push was interrupted by a platform restart (press Try again).
 - Files that look like secrets (`.env*`, private keys) are never pushed, even in older builds; the result message lists the names left out.
 - The project token is shared: anyone who can run builds in the project can push with it to any repository it can write, so use a fine-grained token limited to the repositories you mean.
@@ -948,7 +987,7 @@ To make a token: GitHub > Settings > Developer settings > Fine-grained tokens > 
 Off by default, and an administrator can turn web search off for a whole project (it then can't be switched on there). In **Kaisen > Settings > Web access** an owner can let the builder search the web and read pages, for example a library's documentation or a link in your brief. It works with all three models.
 
 - **Allowed sites.** An empty list allows any site; otherwise enter up to 20 domains, one per line, without `https://` (a path such as `github.com/owner` is allowed). The settings page says what is in force.
-- **Untrusted content.** A page can contain text that tries to steer the builder. Kaisen treats web content as data, and the builder has no secrets and can only touch its own build's files, but an allow-list is the safest setting. Page text is not shown in the transcript or `CONVERSATION.md`; they say only "searched for ..." or "read ...".
+- **Untrusted content.** A page can contain text that tries to steer the builder. Kaisen treats web content as data, and the builder has no secrets and can only touch its own build's files, but an allow-list is the safest setting. Page text isn't shown in the transcript or `CONVERSATION.md`; they say only "searched for ..." or "read ...".
 - **Builds with secrets.** A build that has [build secrets](#build-secrets) never gets web tools, with or without an allow-list, so a hostile page can't talk the builder into shipping code that sends your secrets elsewhere.
 - **Cost.** A web search costs a flat $0.01 plus its tokens; reading a page costs tokens only. Both count toward every cap.
 
@@ -956,7 +995,7 @@ Off by default, and an administrator can turn web search off for a whole project
 
 Off by default, and it takes two switches. An administrator enables **Browser errors (Kaisen)** for your project (only for projects they trust), then you turn on the build's **Browser errors** toggle (also a checkbox on New build). While the project switch is off the toggle is greyed out and says why; switching it off always works, and a project switch turned off later wins over the build's setting.
 
-With both on, the builder can see JavaScript errors that visitors' browsers hit on the preview page. It works for **static** builds only (a plain HTML/CSS/JS site); Python and Node builds are not covered. A small script is added to your preview pages and reports errors back to the preview itself; when the builder next previews the build, the latest errors (up to 20, shortened) come back with the result. A change to the setting takes effect on the **next preview deploy**, which it triggers. The runtime image must be the current one. Errors are page content that anyone who can open the preview could send, so Kaisen treats them as untrusted data, never instructions: escaped, capped and labelled as such for the builder. The secret that protects the report list is never shown in the API, events, exports or a GitHub push. API: `GET`/`PUT /kaisen/builds/{id}/browser-errors` (see API.md).
+With both on, the builder can see JavaScript errors that visitors' browsers hit on the preview page. It works for **static** builds only (a plain HTML/CSS/JS site); Python and Node builds aren't covered. A small script is added to your preview pages and reports errors back to the preview itself; when the builder next previews the build, the latest errors (up to 20, shortened) come back with the result. A change to the setting takes effect on the **next preview deploy**, which it triggers. The runtime image must be the current one. Errors are page content that anyone who can open the preview could send, so Kaisen treats them as untrusted data, never instructions: escaped, capped and labelled as such for the builder. The secret that protects the report list is never shown in the API, events, exports or a GitHub push. API: `GET`/`PUT /kaisen/builds/{id}/browser-errors` (see API.md).
 
 ### Build secrets
 
@@ -979,35 +1018,35 @@ You can attach files (shown as **Uploads**) to the brief on **New build** and to
 What each file is for:
 
 - **Use in the site** (PNG, JPEG, WebP or SVG): a logo, photo, hero image or favicon. It ships with the app as `/uploads/<name>`. Kaisen sees its name, type, size and your one-line description, not the picture, so describe it ("company logo, transparent background").
-- **Reference only** (CSS, HTML, TXT or MD): an existing stylesheet or page for Kaisen to read for style or content. It is never deployed. Its contents are sent to the AI provider when Kaisen reads it. It is scanned for secrets and refused if one is found.
+- **Reference only** (CSS, HTML, TXT or MD): an existing stylesheet or page for Kaisen to read for style or content. It's never deployed. Its contents are sent to the AI provider when Kaisen reads it. It's scanned for secrets and refused if one is found.
 
 What happens to your files:
 
 - Images are re-encoded on the platform: metadata (such as camera and location data) is removed, animation isn't kept and large images are scaled down to 2560 px on the long side. SVGs are sanitized (scripts, embedded HTML, animation, external links and CSS that fetches anything are removed), so an SVG can look slightly different. A file that can't be processed is refused with a reason.
 - **Files used in the site are public** once deployed, and appear in the download and in a GitHub push (references don't). Don't upload anything private as a site image.
 - Kaisen gives each file a generated name under `uploads/` (or `references/`); your original name is only shown in the list. You can edit the description, replace a file (same type) and delete it; replace and delete wait until no run is active.
-- **API keys are refused in the conversation.** A build name, brief, change request or answer that contains a provider key (Anthropic `sk-ant-...`, OpenAI-style `sk-...`, a PicoPaaS `pp_sk_...` key, GitHub, AWS, Slack, Stripe, Google, DigitalOcean), a private key or a JWT (or a base64-encoded copy) is not sent: "This text looks like it contains a credential (line N: kind), so it was not sent." Nothing is stored and the model never sees it. Put the value under **Build secrets** and tell Kaisen the secret's name. Revoke at its provider any key you pasted by mistake.
+- **API keys are refused in the conversation.** A build name, brief, change request or answer that contains a provider key (Anthropic `sk-ant-...`, OpenAI-style `sk-...`, a PicoPaaS `pp_sk_...` key, GitHub, AWS, Slack, Stripe, Google, DigitalOcean), a private key or a JWT (or a base64-encoded copy) isn't sent: "This text looks like it contains a credential (line N: kind), so it was not sent." Nothing is stored and the model never sees it. Put the value under **Build secrets** and tell Kaisen the secret's name. Revoke at its provider any key you pasted by mistake.
 - **Files that look like secrets are never accepted, served or pushed.** Uploads (text references, SVGs and descriptions) are scanned, and a file with a private key, an API token (Anthropic, OpenAI-style, GitHub, AWS, Slack, Stripe, Google, DigitalOcean), a JWT, a database URL with a password or a `password = "..."` line is refused with "That file looks like it contains a credential (line N: kind). Remove it and upload again; put secrets in Build secrets instead." Kaisen itself won't write `.env*` or key files or such content, and the preview answers "not found" for dotfiles, `.env*`, keys, databases, dumps, backups, logs, server source files (`.php`, `.py`, `.sh` and similar), `kaisen.json` and directory listings. If a file you meant to offer for download is blocked, rename it. The scan is a heuristic and can have false alarms. Python and Node apps serve their own files, so for them this relies on Kaisen serving one static folder. The preview guards apply once the platform's runtime image has been updated.
 - Limits: 4 MiB per file; images up to 8 megapixels; SVG up to 512 KiB; a text reference up to 100 KiB; 20 files per build, 6 MiB of site images and 1 MiB of references per build, 40 MiB per project and 100 MiB per person; 30 uploads per hour (refused tries count). The drawer's quota bars show your usage.
 
 ### Generated tests
 
-Kaisen writes a small test suite and puts its command in `kaisen.json` as `test`. The runtime runs it after installing dependencies and before the app starts (a static site's test runs just before the site is served; use `"test": "node --test"`, which runs every `*.test.js` file; Node is in the runtime image, and `node --test tests/` fails on Node 22 and later), with a time limit and no platform credentials in the environment. The app starts whatever the result. The build page shows a **Tests** row (pass, fail, timed out, running) with the output tail; Kaisen reads the result when it checks the preview and fixes failures before finishing. Until the runtime has run them the row says there is no result yet (static-site tests need the updated runtime image, which an administrator rolls out). The preview check requests the `health` path from `kaisen.json` (default `/`); any 2xx or 3xx answer counts, so a login-gated app that redirects to `/login` is fine, 4xx and 5xx are not. If the runtime log shows the new version hasn't started, the check says the answer may come from the previous version instead of reporting OK.
+Kaisen writes a small test suite and puts its command in `kaisen.json` as `test`. The runtime runs it after installing dependencies and before the app starts (a static site's test runs just before the site is served; use `"test": "node --test"`, which runs every `*.test.js` file; Node is in the runtime image, and `node --test tests/` fails on Node 22 and later), with a time limit and no platform credentials in the environment. The app starts whatever the result. The build page shows a **Tests** row (pass, fail, timed out, running) with the output tail; Kaisen reads the result when it checks the preview and fixes failures before finishing. Until the runtime has run them the row says there's no result yet (static-site tests need the updated runtime image, which an administrator rolls out). The preview check requests the `health` path from `kaisen.json` (default `/`); any 2xx or 3xx answer counts, so a login-gated app that redirects to `/login` is fine, 4xx and 5xx aren't. If the runtime log shows the new version hasn't started, the check says the answer may come from the previous version instead of reporting OK.
 
 ### What the builder can check
 
-Kaisen edits files in place (one exact piece of text at a time) and can search across them, so changes to a bigger app cost fewer tokens. Each file write reports Python syntax errors, invalid JSON and `kaisen.json` mistakes immediately, without running anything. Once a preview is up it can send requests (GET, POST and so on) to the app's own endpoints and check the answers; it reaches only that build's preview, never another site, and answers are shown to it as untrusted data. Within one step it keeps the app's cookies between requests (to sign up, log in and test logged-in pages; it sees cookie names, never values, and can clear them to test as a logged-out or second user); a new step starts with none. Before finishing it is asked once to tick or explain open items in `PLAN.md`. The reviewer can also search files and fetch (GET only) from the preview.
+Kaisen edits files in place (one exact piece of text at a time) and can search across them, so changes to a bigger app cost fewer tokens. Each file write reports Python syntax errors, invalid JSON and `kaisen.json` mistakes immediately, without running anything. Once a preview is up it can send requests (GET, POST and so on) to the app's own endpoints and check the answers; it reaches only that build's preview, never another site, and answers are shown to it as untrusted data. Within one step it keeps the app's cookies between requests (to sign up, log in and test logged-in pages; it sees cookie names, never values, and can clear them to test as a logged-out or second user); a new step starts with none. Before finishing it's asked once to tick or explain open items in `PLAN.md`. The reviewer can also search files and fetch (GET only) from the preview.
 
 ### Reviewer step
 
-Off by default. With **Reviewer** on, a second, cheaper model (default `claude-haiku-5-5`, any listed model allowed) reads the finished files and approves, or reports up to five findings. Findings trigger exactly one fix round by the builder, never a second review. In that round the builder must answer each finding ("fixed: ..." or "disagree: ..."); if it finishes without changing a file and without an answer it is sent back once. The run shows the verdict, findings, the builder's answer ("no files changed after review" when nothing but PLAN.md changed) and a "Reviewer" label in its transcript. The review adds at least one model call per run, billed to your key and counted in the caps; if a cap stops it, the verdict is "skipped".
+Off by default. With **Reviewer** on, a second, cheaper model (default `claude-haiku-5-5`, any listed model allowed) reads the finished files and approves, or reports up to five findings. Findings trigger exactly one fix round by the builder, never a second review. In that round the builder must answer each finding ("fixed: ..." or "disagree: ..."); if it finishes without changing a file and without an answer it's sent back once. The run shows the verdict, findings, the builder's answer ("no files changed after review" when nothing but PLAN.md changed) and a "Reviewer" label in its transcript. The review adds at least one model call per run, billed to your key and counted in the caps; if a cap stops it, the verdict is "skipped".
 
 ### Package steward
 
-On by default. After each run, a small model checks that your app's packages are on the newest stable versions that run on the preview runtime. It reads `package.json`, `requirements*.txt` and `pyproject.toml` (lockfiles show what is really installed) and versioned CDN `<script>` and `<link>` tags, and compares them with the npm and PyPI registries. If anything is behind, unpinned (a range, `latest` or `*`) or unknown to the registry, the builder gets exactly one automatic fix round and must answer each finding with "upgraded: ..." or "kept: <reason>". The pass runs before the reviewer, so the reviewer sees the upgraded files and won't ask to undo an upgrade. A version your request names wins: if your brief (or that run's change request) names a package and an exact version close together, for example "use express 4.18.2", that package is left alone and listed under **Kept as your request names** with the latest stable version. If nothing else is behind, there is no fix round. Only the text you wrote counts, not project files; a range such as `^4.18.2` is read as 4.18.2, and a version you are leaving ("from express 4.18.2", "4.18.2 to 5.0") doesn't count. The check only reads wording, so "I'm on express 4.18.2" does count, and a pin in your brief still counts on later runs while the file matches it; to get a newer version, ask for it. The run page shows a **Package steward** block with the verdict (current, outdated or skipped), findings and the builder's answers. Turn it off with **Package steward** in **Kaisen > Settings** ("Check packages after each run").
+On by default. After each run, a small model checks that your app's packages are on the newest stable versions that run on the preview runtime. It reads `package.json`, `requirements*.txt` and `pyproject.toml` (lockfiles show what is really installed) and versioned CDN `<script>` and `<link>` tags, and compares them with the npm and PyPI registries. If anything is behind, unpinned (a range, `latest` or `*`) or unknown to the registry, the builder gets exactly one automatic fix round and must answer each finding with "upgraded: ..." or "kept: <reason>". The pass runs before the reviewer, so the reviewer sees the upgraded files and won't ask to undo an upgrade. A version your request names wins: if your brief (or that run's change request) names a package and an exact version close together, for example "use express 4.18.2", that package is left alone and listed under **Kept as your request names** with the latest stable version. If nothing else is behind, there's no fix round. Only the text you wrote counts, not project files; a range such as `^4.18.2` is read as 4.18.2, and a version you're leaving ("from express 4.18.2", "4.18.2 to 5.0") doesn't count. The check only reads wording, so "I'm on express 4.18.2" does count, and a pin in your brief still counts on later runs while the file matches it; to get a newer version, ask for it. The run page shows a **Package steward** block with the verdict (current, outdated or skipped), findings and the builder's answers. Turn it off with **Package steward** in **Kaisen > Settings** ("Check packages after each run").
 
-- **Cost.** A model call or a few per run, billed to your key, counted in every cap, using the reviewer's model setting. Registry lookups are free. If a cap is reached mid-pass, the pass is skipped and the run does not fail.
-- **Skipped.** An app with no dependency file and no versioned CDN tag has nothing to check: no model call, no cost. It is also skipped when the model is unavailable, the registries can't be reached, or it never got to look anything up. It only reports packages that exist in those registries.
+- **Cost.** A model call or a few per run, billed to your key, counted in every cap, using the reviewer's model setting. Registry lookups are free. If a cap is reached mid-pass, the pass is skipped and the run doesn't fail.
+- **Skipped.** An app with no dependency file and no versioned CDN tag has nothing to check: no model call, no cost. It's also skipped when the model is unavailable, the registries can't be reached, or it never got to look anything up. It only reports packages that exist in those registries.
 - **Limits.** Up to 8 findings per run, 6 model calls and 40 distinct package names looked up per pass, and one fix round, never a second check.
 
 ### Fork a build
@@ -1020,7 +1059,7 @@ On by default. After each run, a small model checks that your app's packages are
 
 Kaisen saves a restore point of the files each time a run starts (first build, change request or resume) if they differ from the last one. The newest 5 per build are kept. **Restore points** lists them with their run, and **View changes** shows a diff (secrets hidden).
 
-**Restore** puts a restore point's files back. Any project member can do it, only while no run is queued, running or waiting (stop the run first). It never deploys: the live app keeps the old version until you press **Deploy**, and the build page shows the preview as out of date. It is undoable: just before replacing the files, Kaisen saves the current ones as a "before restore" point. The next change request starts from the restored files.
+**Restore** puts a restore point's files back. Any project member can do it, only while no run is queued, running or waiting (stop the run first). It never deploys: the live app keeps the old version until you press **Deploy**, and the build page shows the preview as out of date. It's undoable: just before replacing the files, Kaisen saves the current ones as a "before restore" point. The next change request starts from the restored files.
 
 ### Offline, redeploy, delete
 
@@ -1030,31 +1069,31 @@ Kaisen saves a restore point of the files each time a run starts (first build, c
 
 Everything that caps what Kaisen can do. Defaults come from the platform and show on the settings page; the fixed numbers below can't be raised by administrators without a platform change.
 
-**Spend (US dollars)**
+#### Spend (US dollars)
 
 - Model cost is billed to your Anthropic account; the project's caps stop a build early. Defaults: $2 per run, $8 per day, $30 per build; each can be set from 0 to $1000 (see "Before you start").
 - **Member limits.** In **Kaisen > Settings > Member limits** an owner sets, for each person, a daily and a per-build limit; blank means no limit. These apply on top of the project caps. Spend is counted against the person who started the run. The daily amount counts all builds in the project and resets at 00:00 UTC. Members see only their own row and can't edit it. A run that would exceed a limit isn't started, or stops mid-run, with a message naming the limit.
 - **Costs that are extra.** Web search is $0.01 per search. The reviewer adds at least one model call per run, and the package steward a few more when the app has dependencies. Every call counts toward all caps.
 
-**Builds and files**
+#### Builds and files
 
 - A project holds at most 20 builds. A name is up to 60 characters, a brief up to 8000, a change request or an answer up to 4000.
 - A run works in steps of up to 15 minutes and 40 model calls, and chains up to 4 steps by itself, each in a fresh context seeded from `PLAN.md` (spend caps, the wall-clock limit and the repeat detector still stop it). Resume of a history over 30 messages also starts fresh from `PLAN.md`. A build holds files up to 200 KB each, 300 files and 5 MB in total.
 - Upload limits are under "Attach files"; deleting a build deletes its uploads. Transcripts are trimmed 14 days after a run ends.
 
-**Built apps**
+#### Built apps
 
 - A built app uses one of the project's app slots and has the same limits as any app (memory, CPU, image, quotas).
 - A database has the same 50 MB limit as any app; MySQL and PostgreSQL are equal choices. Variables: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_CA_CERT` (certificate text) and `DATABASE_URL` (PostgreSQL also sets `DB_TLS`). TLS is required, and the first deploy takes a minute or two longer.
 - A bucket has the platform's bucket size limit; a volume has the platform's default size and needs volumes enabled on this instance.
 - The platform owns the variable names starting with `KAISEN_` or `DB_` and these too: `DATABASE_URL`, `PORT`, `PATH`, `HOME`, `HOSTNAME`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `PYTHONPATH`, `NODE_OPTIONS`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`.
 
-**Build secrets**
+#### Build secret limits
 
 - Up to 20 per build. A name is UPPER_SNAKE_CASE (capital letters, digits and underscores, not starting with a digit), up to 64 characters, and not one of the reserved names above.
 - A value is 6 to 4000 characters (shorter ones can't be hidden reliably in logs) and can't contain `${{`.
 
-**Web, tests and reviewer**
+#### Web, tests and reviewer
 
 - Web access: 20 allowed domains; up to 5 searches and 5 page reads per model request; a page read is capped at about 20,000 tokens.
 - Tests: the command is up to 300 characters, runs for up to 120 seconds, and only the last part of its output (about 4 KB) is kept. The test can't see database, bucket or platform variables.
@@ -1064,6 +1103,6 @@ Everything that caps what Kaisen can do. Defaults come from the platform and sho
 
 ### Not supported yet
 
-- Test results need the updated runtime image on this instance; until then the Tests row says there is no result yet.
+- Test results need the updated runtime image on this instance; until then the Tests row says there's no result yet.
 - Background workers, cron jobs and email sending in built apps.
 - Removing a database, bucket or volume from a built app, or changing a database's engine, after it has been added.

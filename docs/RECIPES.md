@@ -2,7 +2,9 @@
 
 Each recipe follows the same layout: a facts table, the full app spec as YAML, an env var table, gotchas and the steps after the first boot. Lessons for bringing your own image come after the recipes.
 
-**PostgreSQL recipes need a PostgreSQL server.** An admin attaches one; the hosted platform currently has none, so the PostgreSQL-backed recipes below (n8n, Miniflux, Memos, Wiki.js, Vikunja, Umami, ntfy, Planka, Grafana-pg) are verified but unavailable there. Where a recipe also works on MySQL or SQLite, use that.
+## PostgreSQL recipes need a PostgreSQL server
+
+An admin attaches one; the hosted platform currently has none, so the PostgreSQL-backed recipes below (n8n, Miniflux, Memos, Wiki.js, Vikunja, Umami, ntfy, Planka, Grafana-pg) are verified but unavailable there. Where a recipe also works on MySQL or SQLite, use that.
 
 Recipes with a one-click template: Ghost, WordPress, Directus, Grafana, n8n, Shlink, Miniflux, Forgejo, Memos, Vaultwarden,
 Wiki.js, Vikunja, Umami, ntfy, IT-Tools, Excalidraw, Gatus and a static site. Planka is a recipe only (a spec in
@@ -58,14 +60,14 @@ Both return the created app with its generated `https://<name>.picopaas.xyz` hos
 
 Rules that apply to every spec:
 
-- Quote the `${{ ... }}` values. The braces are not valid unquoted YAML.
+- Quote the `${{ ... }}` values. The braces aren't valid unquoted YAML.
 - `${{ db.* }}` and `${{ storage.* }}` are filled in from the database and bucket you request under `resources`.
   `${{ app.url }}` is this app's own public URL (a custom domain or reserved subdomain if set, otherwise the generated
-  host), so there is no second step to set it.
-- A value that is not a platform ref (a password you choose, a signing key) is a **secret**. List its name under
+  host), so there's no second step to set it.
+- A value that isn't a platform ref (a password you choose, a signing key) is a **secret**. List its name under
   `secrets:` and set the value in the dashboard's secret editor or through the API. Never put it in the YAML file.
 - The volume and `db_engine` blocks need the matching feature on your instance. The engine is fixed once the app has a database.
-- Pin image versions. Do not use `:latest` for a public upstream image.
+- Pin image versions. Don't use `:latest` for a public upstream image.
 
 ## Ghost (blog/CMS)
 
@@ -132,10 +134,10 @@ No secrets are needed: every value is a platform ref.
 - **Asset host.** The shim sets `assetHost` to the public Spaces URL (`https://<bucket>.<region>.digitaloceanspaces.com`).
   The adapter's default is an AWS-style URL, which is wrong for Spaces.
 - **Sign-in email is off.** The shim sets `security__staffDeviceVerification=false`. PicoPaaS blocks SMTP, so the
-  verification email could not send and would lock you out.
+  verification email couldn't send and would lock you out.
 - **CPU-bound.** The first start is slow. Ask an admin for more CPU (up to 1000m) for sustained traffic.
 - **Set a Publication icon** in Ghost Admin > Settings > Design so pages don't wait on a self-fetch.
-- **Log noise.** Ghost 6.72 and 6.75 both log `IMAGE_SIZE_URL` "non-permitted private IP block" for an icon stored on Spaces. Pages still render and stay fast; the cause has not been investigated. It is not the 5 s self-fetch above. See `examples/ghost/README.md`.
+- **Log noise.** Ghost 6.72 and 6.75 both log `IMAGE_SIZE_URL` "non-permitted private IP block" for an icon stored on Spaces. Pages still render and stay fast; the cause hasn't been investigated. It isn't the 5 s self-fetch above. See `examples/ghost/README.md`.
 
 The image is `FROM ghost:6-alpine` plus:
 
@@ -231,7 +233,7 @@ secrets:   # names only; set the values in the dashboard or API
 ### Gotchas
 
 - **Eight secrets, no fallback.** Generate each one locally (`openssl rand -base64 48`) and keep it. A random fallback would log everybody out on every restart.
-- **TLS is encrypted, not verified.** Core WordPress has no hook for a CA file, so `db.ca_cert` is not used.
+- **TLS is encrypted, not verified.** Core WordPress has no hook for a CA file, so `db.ca_cert` isn't used.
 - **CPU.** Ask an admin for 500m. The 200m default makes the installer and dashboard slow.
 - **No volume.** It still runs, but uploads and plugins live on the scratch disk and are lost on restart. Content stays in MySQL.
 - **Locked-down paths.** `/wp-admin/install.php` and `setup-config.php` always return 403. `/wp-login.php` is rate limited per client IP.
@@ -239,7 +241,7 @@ secrets:   # names only; set the values in the dashboard or API
 
 ### After the first boot
 
-1. Read the admin password from the app's logs. It is printed once, on a line starting `WORDPRESS ADMIN PASSWORD`.
+1. Read the admin password from the app's logs. It's printed once, on a line starting `WORDPRESS ADMIN PASSWORD`.
 2. Log in as `WP_ADMIN_USER` and change the password.
 3. To move an existing site, follow `examples/wordpress/MIGRATION.md`. Details: `examples/wordpress/README.md`.
 
@@ -323,12 +325,12 @@ The health check is off on purpose. See Gotchas.
   non-root UID. Without a writable path it fails with `EACCES` before it binds the port.
 - **Leave the health check off.** Directus loads its module graph twice at boot, about 90-110 s on the 0.2-core limit. The
   platform's liveness timing (30 s initial delay, then 3 x 20 s) restart-loops it first.
-- **The trade-off.** With no probe there is no liveness protection (a wedged process is not restarted), and every deploy or
+- **The trade-off.** With no probe there's no liveness protection (a wedged process isn't restarted), and every deploy or
   restart has about 90 s of downtime. If probe timing is ever relaxed, `/server/ping` is the public path to use.
   `/server/health` returns `403` to anonymous callers.
-- **Boot warning.** `Couldn't bundle App extensions (EACCES ...)` is cosmetic. The filesystem is read-only and you are not using custom extensions.
-- **One replica.** Scaled-out Directus was not tested. See "Single replica only" under Grafana.
-- **Do not rotate `KEY` and `SECRET`.** That invalidates sessions and breaks data encrypted at rest.
+- **Boot warning.** `Couldn't bundle App extensions (EACCES ...)` is cosmetic. The filesystem is read-only and you aren't using custom extensions.
+- **One replica.** Scaled-out Directus wasn't tested. See "Single replica only" under Grafana.
+- **Don't rotate `KEY` and `SECRET`.** That invalidates sessions and breaks data encrypted at rest.
 
 ### After the first boot
 
@@ -413,8 +415,8 @@ secrets:   # names only; set the values in the dashboard or API
 - **Pool cap.** Each database user may hold at most 10 connections, so keep the pool at 8 open and 2 idle.
 - **Pin the version** (`:13.2.4`), not `:latest`.
 - **Health check.** `/api/health` returns `200` once Grafana has connected to its database, so the app goes ready only when it can serve.
-- **Single replica only.** HA and clustering are not supported. PicoPaaS gives each app one ClusterIP Service and no way for
-  pods to find each other, so setups that need named peers (Grafana's unified-alerting memberlist) cannot work. One replica is plenty for a throwaway instance.
+- **Single replica only.** HA and clustering aren't supported. PicoPaaS gives each app one ClusterIP Service and no way for
+  pods to find each other, so setups that need named peers (Grafana's unified-alerting memberlist) can't work. One replica is plenty for a throwaway instance.
 
 ### After the first boot
 
@@ -504,7 +506,7 @@ secrets:   # names only; set the values in the dashboard or API
 | `NODES_INCLUDE` | JSON list of nine common nodes | Loads only those nodes, which cuts memory. Drop it to load all (and raise the memory override). |
 | `N8N_ENCRYPTION_KEY` | secret | Decrypts saved credentials. Generate once, never change. |
 
-`N8N_HOST` is not in the template. Add it (a bare host) if you want it set. If you change the app's address, update
+`N8N_HOST` isn't in the template. Add it (a bare host) if you want it set. If you change the app's address, update
 `N8N_HOST`, `WEBHOOK_URL` and `N8N_EDITOR_BASE_URL`, or the URLs n8n shows you are dead links.
 
 ### Gotchas
@@ -516,8 +518,8 @@ secrets:   # names only; set the values in the dashboard or API
 - **First boot is slow, and `/healthz` answers early.** A fresh database runs hundreds of migrations (1 to 2 minutes at 200m
   CPU). The app can show Running while `/rest/*` still returns 404. Wait for `/rest/settings` to return 200.
 - **One replica, short outage on every deploy.** The volume attaches to one pod, so the old pod stops first (about 56 s measured).
-- **The Code node runs JavaScript only.** There is no Python, so n8n logs that the Python task runner failed. The
-  "task runner mode is deprecated" warning needs a second container for the fix, which PicoPaaS does not support. Ignore it.
+- **The Code node runs JavaScript only.** There's no Python, so n8n logs that the Python task runner failed. The
+  "task runner mode is deprecated" warning needs a second container for the fix, which PicoPaaS doesn't support. Ignore it.
 - **Schema size.** n8n's schema alone uses about 16 MB of the 50 MB database. The default history (14 days or 10,000 runs) fills
   the rest within days on a frequent schedule, and the database goes read-only. Watch the database bar and lower the two numbers if it climbs.
 - **Pin `N8N_ENCRYPTION_KEY` anyway** if you restore the database into a new app or may lose the volume. It also decrypts the credentials stored in Postgres.
@@ -533,7 +535,7 @@ Verified live on a throwaway app (pod restarted through `POST /apps/{id}/restart
 | Binary data, `N8N_DEFAULT_BINARY_DATA_MODE=filesystem` | A 200 KB file from a Code node was written under `.n8n/storage/` and survived the restart. It counts against the volume, not the scratch disk. |
 | SQLite on the volume (no `db: true`) | Owner, credential, workflow and executions survived. The cheapest setup, for one person and light use. |
 | Postgres plus volume | Same results. The volume holds only key, binary data and nodes. Prefer it for separate quotas or database backups. |
-| Backups | A manual backup of the Postgres variant succeeded for `db` (0.5 MB) and `volume` (29 MB, mostly the UI cache). The volume part is a file-level copy; stop writes for a consistent SQLite copy. Restoring a volume is not self-service yet. |
+| Backups | A manual backup of the Postgres variant succeeded for `db` (0.5 MB) and `volume` (29 MB, mostly the UI cache). The volume part is a file-level copy; stop writes for a consistent SQLite copy. Restoring a volume isn't self-service yet. |
 
 What the volume changes in `/home/node/.n8n`:
 
@@ -624,17 +626,17 @@ Replace `short.example.com` with your app's bare hostname.
 
 ### Gotchas
 
-- **`DEFAULT_DOMAIN` must be a bare host** (no scheme, no path). This is the one place you cannot use `${{ app.url }}`: it
+- **`DEFAULT_DOMAIN` must be a bare host** (no scheme, no path). This is the one place you can't use `${{ app.url }}`: it
   resolves to a full `https://...` URL, which would produce malformed short links. Create the app first, then edit the value
   to match its hostname (or a reserved subdomain; ask an admin).
-- **GeoLite2 warning is harmless.** Shlink logs that it could not download the GeoLite2 database. Only IP geolocation of
+- **GeoLite2 warning is harmless.** Shlink logs that it couldn't download the GeoLite2 database. Only IP geolocation of
   visits is off. For geolocation, add a `GEOLITE_LICENSE_KEY` secret.
 - **Raising the worker counts** on a throwaway instance mostly buys you a tripped connection cap.
 - **Health check.** `/rest/health` returns `200` once Shlink has connected to its database.
 
 ### After the first boot
 
-1. Open the app's URL to confirm it is up.
+1. Open the app's URL to confirm it's up.
 2. Call the REST API with your key in the `X-Api-Key` header:
 
 ```bash
@@ -790,7 +792,9 @@ MySQL is the default. Checked live 2026-11-03: a wrong CA (`SSL_CERT_FILE=/etc/s
 `x509: certificate signed by unknown authority`, so the connection really is verified. Forgejo converts the database to
 `utf8mb4` on the first boot (a warning in the log is normal).
 
-**SQLite instead:** leave the database off, set `DB_TYPE=sqlite3` and drop the `DB_*`, `SSL_CERT_FILE` and
+#### SQLite instead
+
+leave the database off, set `DB_TYPE=sqlite3` and drop the `DB_*`, `SSL_CERT_FILE` and
 `FORGEJO__DATABASE__*` vars. The database file then lives on the volume.
 
 **PostgreSQL instead** (verified live 2026-11-01): turn the database on with PostgreSQL and set:
@@ -910,7 +914,7 @@ env:
 | Name | Value | Why |
 |---|---|---|
 | `DOMAIN` | `${{ app.url }}` | Public URL. |
-| `ROCKET_PORT` | `8080` | The image default is not 8080. |
+| `ROCKET_PORT` | `8080` | The image default isn't 8080. |
 | `SIGNUPS_ALLOWED` | `true` at first | Set to `false` after you register. |
 | `INVITATIONS_ALLOWED` | `false` | Invitations need email. |
 | `SHOW_PASSWORD_HINT` | `false` | Hints need email. |
@@ -966,7 +970,7 @@ env:
   HOME: "/tmp"
 ```
 
-There is no health check in the template.
+There's no health check in the template.
 
 ### Env vars
 
@@ -982,7 +986,7 @@ There is no health check in the template.
 ### Gotchas
 
 - **Use `db.ca_cert_body`.** A full PEM fails with `SELF_SIGNED_CERT_IN_CHAIN`, and `DATABASE_URL` loses TLS.
-- **The volume is required.** `/wiki/data` is not writable as 10001 in the image. Pages and uploads still live in the database.
+- **The volume is required.** `/wiki/data` isn't writable as 10001 in the image. Pages and uploads still live in the database.
 - **An admin must raise DB connections to 10.** Wiki.js's knex pool (10) plus the render child process exceed the Postgres limit of 5, and saving pages fails with `too many connections for role`. The pool size is config-file only.
 - **Uploaded images are stored in the database**, so watch the 50 MB quota.
 
@@ -1121,7 +1125,7 @@ secrets:   # names only; set the values in the dashboard or API
 - **Change the default login at once.** It is `admin` / `umami` and the app is public from the first request.
 - **Memory is the tight part.** Avoid heavy reports on a small instance.
 - **Use it on low-traffic sites.** Umami stores one row per event, so a busy site fills the 50 MB database.
-- **Pin by digest.** There is no `postgresql-3.4.1` tag, so `postgresql-latest` moves. Pin the digest to freeze it.
+- **Pin by digest.** There's no `postgresql-3.4.1` tag, so `postgresql-latest` moves. Pin the digest to freeze it.
 - **Health check** is `/api/heartbeat`.
 
 ### After the first boot
@@ -1131,7 +1135,7 @@ secrets:   # names only; set the values in the dashboard or API
 
 ## Planka (kanban boards)
 
-[Planka](https://planka.app/) is a kanban board app on PostgreSQL, with attachments in the bucket. It is a recipe only: there is no template (licence decision).
+[Planka](https://planka.app/) is a kanban board app on PostgreSQL, with attachments in the bucket. It's a recipe only: there's no template (licence decision).
 
 | | |
 |---|---|
@@ -1145,7 +1149,7 @@ secrets:   # names only; set the values in the dashboard or API
 | Verified | live, 2026-11-03 |
 
 > **License.** Planka 2.x uses the PLANKA Community License (Fair Use v1.1), which bars running it as a commercial hosted
-> service for third parties. Users may run it themselves on PicoPaaS. PicoPaaS does not offer or market it as a managed
+> service for third parties. Users may run it themselves on PicoPaaS. PicoPaaS doesn't offer or market it as a managed
 > service. Read the license first.
 
 ### Deploy on PicoPaaS
@@ -1189,9 +1193,9 @@ secrets:   # names only; set the values in the dashboard or API
 | Name | Value | Why |
 |---|---|---|
 | `HOME` | `/tmp` | A writable home for UID 10001. |
-| `LOG_FILE` | `/tmp/planka.log` | The default `/app/logs` is not writable, and the app exits at start. |
+| `LOG_FILE` | `/tmp/planka.log` | The default `/app/logs` isn't writable, and the app exits at start. |
 | `BASE_URL` | `${{ app.url }}` | Public URL. |
-| `DATABASE_URL` | built from `${{ db.* }}` refs, no TLS options | Planka's own settings cannot take a CA file. |
+| `DATABASE_URL` | built from `${{ db.* }}` refs, no TLS options | Planka's own settings can't take a CA file. |
 | `PGSSLMODE`, `NODE_EXTRA_CA_CERTS` | `verify-full`, `${{ db.ca_file }}` | TLS for the runtime connection. |
 | `KNEX_REJECT_UNAUTHORIZED_SSL_CERTIFICATE` | `false` | The only way to get TLS for the migration step. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET` | `${{ storage.* }}` refs | Bucket access. |
@@ -1265,7 +1269,7 @@ secrets:   # names only; set the values in the dashboard or API
 ### Gotchas
 
 - **Bake in `CMD ["serve"]`.** Upstream has `ENTRYPOINT ["ntfy"]` and no `CMD`, and PicoPaaS has no command override. The first published image lacked it and exited printing help.
-- **Do not set cache-file, auth-file or web-push-file.** With a database URL, ntfy writes no files.
+- **Don't set cache-file, auth-file or web-push-file.** With a database URL, ntfy writes no files.
 - **Nothing works until `NTFY_AUTH_USERS` has a user.** Access is deny-all.
 - **Hashes contain `$`.** Single-quote the value in a shell or the CLI.
 - **Users removed from `NTFY_AUTH_USERS`** are deleted at the next start.
@@ -1315,7 +1319,7 @@ None. Nothing to configure.
 ### Gotchas
 
 - The upstream image may be stale. The wrapper inherits that: pin or build from a newer source tag to refresh.
-- The `resources` block lowers CPU, memory and scratch disk to a fraction of the platform maximum (a static file server needs little). It is optional; drop it to get the full defaults, or see USER_GUIDE "Lowering resources".
+- The `resources` block lowers CPU, memory and scratch disk to a fraction of the platform maximum (a static file server needs little). It's optional; drop it to get the full defaults, or see USER_GUIDE "Lowering resources".
 
 ### After the first boot
 
@@ -1398,7 +1402,7 @@ None needed. Keep secrets out of `config.yaml`: reference them as `${ENV_VAR}` a
 - **Why a custom image.** The upstream `twinproduction/gatus` image is `FROM scratch` and runs as root. The wrapper sets a numeric `USER 10001:10001` (works on scratch, no `/etc/passwd` needed).
 - **History is in memory** and resets on restart.
 - **Alerts.** SMTP egress is blocked, so alert via a webhook (Discord, Slack, ntfy, Telegram), not email.
-- **Watch services outside PicoPaaS.** Your app reaches the public internet, so checks on third-party APIs, other hosts and public DNS work. It cannot reliably watch services hosted on PicoPaaS itself, on a `*.picopaas.xyz` URL or a custom domain, because requests from inside the platform back to its own address don't loop around. Use an external monitor for those.
+- **Watch services outside PicoPaaS.** Your app reaches the public internet, so checks on third-party APIs, other hosts and public DNS work. It can't reliably watch services hosted on PicoPaaS itself, on a `*.picopaas.xyz` URL or a custom domain, because requests from inside the platform back to its own address don't loop around. Use an external monitor for those.
 
 ```dockerfile
 FROM twinproduction/gatus:v5.37.0
@@ -1447,7 +1451,7 @@ None.
 
 ### Gotchas
 
-- It is a placeholder page. Replace the image with your own static site build.
+- It's a placeholder page. Replace the image with your own static site build.
 
 ### After the first boot
 

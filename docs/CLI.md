@@ -1,6 +1,6 @@
 # PicoPaaS CLI
 
-`cli/picopaas.py` deploys and manages apps from your terminal. It is a thin HTTP client for the platform API: it
+`cli/picopaas.py` deploys and manages apps from your terminal. It's a thin HTTP client for the platform API: it
 talks only to PicoPaaS (`PICOPAAS_URL`) and never connects to your database server or blob storage bucket.
 It needs Python 3 and `httpx` (`pip install httpx`).
 
@@ -96,7 +96,7 @@ unless you set it. The full format is in [USER_GUIDE.md](USER_GUIDE.md), section
 `apps` prints a `NAME  URL  STATUS` table, or `No apps yet. Create one with: picopaas apply -f app.yaml`.
 
 `status NAME` shows `name`, `url`, `status`, then, when present, `detail` (why it failed and what to do),
-`retry` (when it will be retried) and `event` (a recent restart), then `image` and `health`. It also shows
+`retry` (when it'll be retried) and `event` (a recent restart), then `image` and `health`. It also shows
 `replicas` when more than one, the database `engine` (MySQL or PostgreSQL) and database and blob storage usage against caps. Statuses read `queued` (API `pending`) and `failed` (API `error`).
 
 ## logs
@@ -106,7 +106,7 @@ unless you set it. The full format is in [USER_GUIDE.md](USER_GUIDE.md), section
 ## restart and check-image
 
 `restart NAME` pulls the latest image for the tag and restarts; if the new image fails the checks
-it is skipped and the old one restarts. `check-image NAME` re-resolves the tag now and rolls out a changed image
+it's skipped and the old one restarts. `check-image NAME` re-resolves the tag now and rolls out a changed image
 if it passes the checks (apps also check every 10 minutes unless `auto_update` is off). It reports whether
 a rollout started, the new image was skipped (with the reason), or the app is current. A suspended app
 can't be restarted (409).
@@ -147,7 +147,7 @@ credentials). The file must fit the remaining quota and the bucket must not be o
 
 `storage-delete NAME --prefix P` deletes objects in the app's bucket whose key starts with `P`; `--all` deletes every
 object. Use it to free an over-cap bucket (read-only until under its cap), so writes work again. It deletes up to 5000 objects
-per run and prints how many were deleted and how much is left; if more remain, run it again. Once under the cap, writes return and the app restarts. It touches only the bucket; there is no CLI
+per run and prints how many were deleted and how much is left; if more remain, run it again. Once under the cap, writes return and the app restarts. It touches only the bucket; there's no CLI
 command for database contents (see below).
 
 ## domain
@@ -249,7 +249,7 @@ Settings, the Anthropic and GitHub keys, restore and fork stay in the web UI.
 
 ## Database access
 
-The CLI does not connect to your database server, which is reachable only from your running app: put
+The CLI doesn't connect to your database server, which is reachable only from your running app: put
 `DATABASE_URL: ${{ db.url }}` (or `db.host`, `db.port`, `db.name`, `db.user`, `db.password`, `db.ca_cert`, `db.ca_cert_body`, `db.ca_file`; a value may mix text and up to 16 refs, and is at most 8 KiB) under `env:`
 in the spec and read it in your code. Change data or schema from the app (for example a migration at
 startup). Check size with `usage`; if the database is over its cap, delete rows or drop tables from the app and

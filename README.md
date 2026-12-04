@@ -40,7 +40,7 @@ Docs: [User guide](docs/USER_GUIDE.md) | [API](docs/API.md) | [CLI](docs/CLI.md)
 - Rollback: the last few image versions are kept and one click redeploys an older one; a new image that fails to start is reverted to the last working version automatically.
 - Per-app CPU and memory gauges and a trend (about 3 hours) on the app page.
 - Digest pinning: every deploy runs a `sha256` digest. Floating tags (`:latest`) are re-checked every 10 minutes and auto-redeployed when they move.
-- Backups: opt-in per app, daily or weekly, for database, bucket and volume. Back up now, download a backup as one package, delete backups; 2 GiB storage cap per app by default. The latest daily, weekly and monthly copies are kept, and an app's backups stay 14 days after it is deleted.
+- Backups: opt-in per app, daily or weekly, for database, bucket and volume. Back up now, download a backup as one package, delete backups; 2 GiB storage cap per app by default. The latest daily, weekly and monthly copies are kept, and an app's backups stay 14 days after it's deleted.
 - Quotas on CPU, memory, scratch disk, image size, database size and bucket size.
 - Administrator approval for new accounts, user and app suspend or delete, and an audit log.
 - API keys, a CLI, and a YAML app spec.
@@ -162,25 +162,35 @@ sequenceDiagram
 
 ## How it works
 
-**Desired state lives in the platform DB.** The API validates a request, reads the image manifest (size cap, non-root
+### Desired state lives in the platform DB
+
+The API validates a request, reads the image manifest (size cap, non-root
 check, digest), stores the app and returns. A reconciler loop in the API process runs every 15 seconds and
 converges Kubernetes, MySQL, PostgreSQL and Spaces toward the DB. It renders and hashes the manifests and applies
 only on change; a drift sweep re-checks running apps against the hash, repairing a deleted namespace or rebuilt cluster. Two replicas run, but only the one holding a MySQL named lock does the work.
 
-**Isolation.** Every app gets its own namespace with a ResourceQuota and LimitRange. Pods run non-root with Pod
+### Isolation
+
+Every app gets its own namespace with a ResourceQuota and LimitRange. Pods run non-root with Pod
 Security Admission `restricted`, no service account token and no privilege escalation. NetworkPolicies deny
 everything by default: ingress only from Traefik, egress to the internet and the database servers, nothing to other apps, SMTP
 blocked. Each app gets its own DB user and bucket key, never the platform's.
 
-**Quota enforcement.** MySQL, PostgreSQL and Spaces have no per-tenant quotas, so the platform polls sizes itself. Over 50 MB, an
+### Quota enforcement
+
+MySQL, PostgreSQL and Spaces have no per-tenant quotas, so the platform polls sizes itself. Over 50 MB, an
 app's DB user loses INSERT, UPDATE and CREATE, its open sessions are killed, and the pod is rolled if that can't be
 confirmed. Over 100 MB, the bucket key swaps to read-only. Freeing space restores write access.
 
-**Image watcher.** Apps deploy a pinned digest. For floating tags, a job re-resolves the tag every 10 minutes, checks
+### Image watcher
+
+Apps deploy a pinned digest. For floating tags, a job re-resolves the tag every 10 minutes, checks
 the new image against the caps and redeploys when the digest moved. A bad new image (too big, root user) is rejected
 and the old one keeps running.
 
-**Secrets.** Env var values, DB passwords and bucket keys are Fernet-encrypted in the platform DB and decrypted
+### Secrets
+
+Env var values, DB passwords and bucket keys are Fernet-encrypted in the platform DB and decrypted
 only when the reconciler writes the app's Kubernetes Secret. `FERNET_KEY` lives in a GitHub secret and a k8s Secret; rotation is supported.
 
 ## Cost
