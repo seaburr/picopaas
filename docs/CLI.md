@@ -213,6 +213,40 @@ when names clash across owners), **replacing** its database tables or bucket con
 `delete NAME --yes` permanently deletes the app and its database and blob storage data. Without `--yes` it
 refuses and changes nothing.
 
+## kaisen (Preview)
+
+Drive Kaisen builds from scripts and CI. BUILD is a numeric id or a build name or slug (a name shared by several builds is
+refused; use the id or `--project`). Everything returns 404 when Kaisen is off. A read-only API key is enough for `ls`
+and `status`; the other commands start runs that spend the project's Anthropic budget, within its caps.
+
+| Command | What it does |
+|---|---|
+| `kaisen ls [--project P]` | List builds: id, name, status, app URL, cost, open questions. |
+| `kaisen new NAME --brief-file PATH\|- [--project P] [--plan-first\|--no-plan-first] [--no-start]` | Create a build from a brief file (`-` reads stdin) and start it. `--no-start` creates it idle; start it with `resume`. Without a plan flag the project default applies. Exits 1 if the build was created but couldn't start (for example no Anthropic key in the project's Kaisen settings). |
+| `kaisen status BUILD [--watch]` | Name, id, status, app URL and state, cost, last error, and open questions with their inbox ids. |
+| `kaisen answer BUILD TEXT [--item ID]` | Answer the build's open question. With several open, `--item ID` is required; with none, exits 1. |
+| `kaisen change BUILD TEXT` | Ask for a change to a finished build. |
+| `kaisen deploy BUILD` | Deploy the build's files to its app. |
+| `kaisen stop BUILD` | Stop a run that is waiting on a question (a running run can't be stopped, in the CLI or the UI). |
+| `kaisen resume BUILD` | Start, or resume a stopped or failed build. |
+
+`status --watch` polls every few seconds, prints only when something changes, and exits when the build finishes or needs
+you, so a CI job can branch on the code:
+
+| Exit | Meaning |
+|---|---|
+| 0 | done (the run finished; `status` shows whether the app is live) |
+| 1 | failed, stopped, or never started |
+| 2 | waiting on an open question (answer it with `kaisen answer`) |
+| 130 | interrupted with Ctrl-C; the build keeps running |
+
+```bash
+picopaas kaisen new todo-check --brief-file brief.md --project demo
+picopaas kaisen status todo-check --project demo --watch; echo "exit $?"
+```
+
+Settings, the Anthropic and GitHub keys, restore and fork stay in the web UI.
+
 ## Database access
 
 The CLI does not connect to your database server, which is reachable only from your running app: put

@@ -730,6 +730,182 @@ def _download_runs(c, a: dict, b: dict, args) -> None:
         print(f"Downloaded {r['kind']} backup {r['id']} ({_mb(total)} MB) to {out}.")
 
 
+# --- kaisen -----------------------------------------------------------------------------------------------------
+_KAISEN_POLL_S = 5  # seconds between checks while `kaisen status --watch` waits
+_KAISEN_TERMINAL = {"done", "stopped", "error", "idle"}  # build statuses that end a --watch (besides open questions)
+
+
+def _kaisen_builds(c: httpx.Client) -> list:
+    path = "/kaisen/builds"
+    if _PROJECT:
+        path += f"?project_id={_resolve_project(c, _PROJECT)['id']}"
+    return _request(c, "GET", path).json()
+
+
+def _find_build(c: httpx.Client, ref: str) -> dict:
+    """The build's detail, by numeric id or by name/slug (listed with GET /kaisen/builds)."""
+    if ref.isdigit():
+        return _request(c, "GET", f"/kaisen/builds/{int(ref)}").json()
+    hits = [b for b in _kaisen_builds(c) if ref in (b["name"], b["slug"])]
+    if not hits:
+        hits = [b for b in _kaisen_builds(c) if b["name"].lower() == ref.lower()]
+    if len(hits) > 1:
+        ids = ", ".join(f"{b['id']} ({b['name']})" for b in hits)
+        raise CliError(f"More than one build matches {ref}: {ids}. Use the numeric id, or pick a project with --project <slug>.")
+    if not hits:
+        raise CliError(f"No build named {ref}. Run `picopaas kaisen ls` to see your builds.")
+    return _request(c, "GET", f"/kaisen/builds/{hits[0]['id']}").json()
+
+
+def _open_questions(b: dict) -> list:
+    return sorted((i for i in b.get("inbox", []) if i.get("kind") == "question" and i.get("status") == "open"),
+                  key=lambda i: i["id"])
+
+
+def _active_run(b: dict) -> Optional[dict]:
+    live = [r for r in b.get("runs", []) if r.get("status") in ("queued", "running", "waiting")]
+    return max(live, key=lambda r: r["id"]) if live else None
+
+
+def _print_build(b: dict) -> None:
+    app = b.get("app")
+    lines = [
+        f"build:  {b['name']} (id {b['id']})",
+        f"status: {_word(b['status'])}",
+        f"app:    https://{app['hostname']} ({_word(app['status'])})" if app else "app:    not deployed",
+        f"cost:   ${b.get('cost_usd', 0):.2f}",
+    ]
+    if b.get("last_error"):
+        lines.append(f"error:  {b['last_error']}")
+    qs = _open_questions(b)
+    if qs:
+        lines.append("open questions (answer with `picopaas kaisen answer <build> <text>`" +
+                     (", --item ID to pick one):" if len(qs) > 1 else "):"))
+        for q in qs:
+            lines.append(f"  [{q['id']}] {q['text']}")
+    print("\n".join(lines))
+
+
+def cmd_kaisen_ls(c, args) -> None:
+    builds = _kaisen_builds(c)
+    if not builds:
+        print("No builds yet. Create one with: picopaas kaisen new NAME --brief-file brief.md")
+        return
+    rows = [("ID", "NAME", "STATUS", "APP", "COST", "QUESTIONS")] + [
+        (str(b["id"]), b["name"], _word(b["status"]), f"https://{b['app_hostname']}" if b.get("app_hostname") else "-",
+         f"${b.get('cost_usd', 0):.2f}", str(b.get("open_questions", 0))) for b in builds]
+    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    for r in rows:
+        print("  ".join(v.ljust(w) for v, w in zip(r, widths)).rstrip())
+
+
+def cmd_kaisen_new(c, args) -> None:
+    try:
+        brief = sys.stdin.read() if args.brief_file == "-" else open(args.brief_file, encoding="utf-8").read()
+    except OSError as exc:
+        raise CliError(f"Can't read the brief file {args.brief_file}: {exc.strerror or exc}.")
+    body: dict = {"name": args.name, "brief": brief, "start": not args.no_start}
+    if _PROJECT:
+        body["project_id"] = _resolve_project(c, _PROJECT)["id"]
+    if args.plan_first is not None:
+        body["plan_first"] = args.plan_first
+    b = _request(c, "POST", "/kaisen/builds", json=body).json()
+    print(f"Created build {b['name']} (id {b['id']}), status {_word(b['status'])}.")
+    if b.get("start_error"):
+        raise CliError(b["start_error"])
+    if args.no_start:
+        print(f"Not started. Start it with: picopaas kaisen resume {b['id']}")
+
+
+def _signature(b: dict) -> tuple:
+    run = _active_run(b) or {}
+    app = b.get("app") or {}
+    return (b["status"], run.get("step"), run.get("last_tool"), tuple(q["id"] for q in _open_questions(b)), app.get("status"))
+
+
+def _watch_code(b: dict) -> Optional[int]:
+    if _open_questions(b) or b["status"] == "waiting":
+        return 2
+    if b["status"] == "done":
+        return 0
+    if b["status"] in _KAISEN_TERMINAL:
+        return 1
+    return None
+
+
+def cmd_kaisen_status(c, args) -> Optional[int]:
+    b = _find_build(c, args.build)
+    if not args.watch:
+        _print_build(b)
+        return None
+    _print_build(b)
+    last, changed = _signature(b), False
+    try:
+        while (code := _watch_code(b)) is None:
+            time.sleep(_KAISEN_POLL_S)
+            b = _request(c, "GET", f"/kaisen/builds/{b['id']}").json()
+            sig = _signature(b)
+            if sig != last:
+                last, changed = sig, True
+                run = _active_run(b) or {}
+                extra = f" (step {run['step']}" + (f", {run['last_tool']}" if run.get("last_tool") else "") + ")" if run.get("step") else ""
+                print(f"status: {_word(b['status'])}{extra}")
+    except KeyboardInterrupt:
+        print("Stopped watching. The build keeps going; check it with `picopaas kaisen status`.", file=sys.stderr)
+        return 130
+    if changed or b["status"] != "done":
+        _print_build(b)
+    return code
+
+
+def cmd_kaisen_answer(c, args) -> None:
+    b = _find_build(c, args.build)
+    qs = _open_questions(b)
+    if not qs:
+        raise CliError(f"Build {b['name']} has no open question to answer.")
+    if args.item is not None:
+        q = next((q for q in qs if q["id"] == args.item), None)
+        if q is None:
+            raise CliError(f"Question {args.item} is not open on build {b['name']}. Open: {', '.join(str(q['id']) for q in qs)}.")
+    elif len(qs) > 1:
+        listing = "; ".join(f"[{q['id']}] {q['text'][:60]}" for q in qs)
+        raise CliError(f"Build {b['name']} has {len(qs)} open questions ({listing}). Pick one with --item ID.")
+    else:
+        q = qs[0]
+    _request(c, "POST", f"/kaisen/builds/{b['id']}/inbox/{q['id']}/answer", json={"text": args.text})
+    print(f"Answered question {q['id']} on build {b['name']}.")
+
+
+def cmd_kaisen_change(c, args) -> None:
+    b = _find_build(c, args.build)
+    r = _request(c, "POST", f"/kaisen/builds/{b['id']}/feedback", json={"text": args.text}).json()
+    print(f"Change requested on build {r['name']}; status {_word(r['status'])}.")
+
+
+def cmd_kaisen_deploy(c, args) -> None:
+    b = _find_build(c, args.build)
+    _request(c, "POST", f"/kaisen/builds/{b['id']}/deploy")
+    print(f"Deploying build {b['name']}. Follow it with: picopaas kaisen status {b['id']}")
+
+
+def cmd_kaisen_stop(c, args) -> None:
+    b = _find_build(c, args.build)
+    run = _active_run(b)
+    if run is None:
+        raise CliError(f"Build {b['name']} has no active run to stop (status {_word(b['status'])}).")
+    if run["status"] != "waiting":
+        raise CliError(f"Run {run['id']} is {run['status']}, and the API only stops a run that is waiting on a question "
+                       "(there is no route to stop a queued or running one). Let it finish, or answer/stop it once it asks.")
+    _request(c, "POST", f"/kaisen/builds/{b['id']}/runs/{run['id']}/stop")
+    print(f"Stopped run {run['id']} on build {b['name']}. Continue later with: picopaas kaisen resume {b['id']}")
+
+
+def cmd_kaisen_resume(c, args) -> None:
+    b = _find_build(c, args.build)
+    r = _request(c, "POST", f"/kaisen/builds/{b['id']}/run").json()
+    print(f"Started a run on build {r['name']}; status {_word(r['status'])}.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="picopaas",
@@ -840,6 +1016,44 @@ def build_parser() -> argparse.ArgumentParser:
     wi.add_argument("name", help="the app's name")
     wi.add_argument("--json", action="store_true", help="print the raw API response")
     wi.set_defaults(fn=cmd_wiring)
+    ka = sub.add_parser("kaisen", help="drive Kaisen builds (Preview): list, create, watch, answer, change, deploy, stop, resume")
+    ksub = ka.add_subparsers(dest="kaisen_command", required=True)
+    kp = argparse.ArgumentParser(add_help=False)
+    kp.add_argument("--project", default=argparse.SUPPRESS, metavar="SLUG", help="work inside this project (slug, name or id)")
+    ksub.add_parser("ls", parents=[kp], help="list your builds").set_defaults(fn=cmd_kaisen_ls)
+    kn = ksub.add_parser("new", parents=[kp], help="create a build from a brief and start it")
+    kn.add_argument("name", help="the build's name")
+    kn.add_argument("--brief-file", required=True, metavar="PATH", help="file holding the brief, or - for stdin")
+    kn.add_argument("--plan-first", action=argparse.BooleanOptionalAction, default=None,
+                    help="ask Kaisen to confirm its plan before building (default: the project setting)")
+    kn.add_argument("--no-start", action="store_true", help="create the build without starting it (start later with `kaisen resume`)")
+    kn.set_defaults(fn=cmd_kaisen_new)
+    ks = ksub.add_parser("status", parents=[kp], formatter_class=argparse.RawDescriptionHelpFormatter,
+                         help="show a build's status, app, cost, last error and open questions",
+                         description="Show a build's status, app URL and state, cost, last error and open questions.",
+                         epilog=("with --watch, poll until the build finishes or needs you. Exit codes:\n"
+                                 "  0  done (build finished; the app is deployed if it was set to deploy)\n"
+                                 "  1  failed, stopped, or never started (idle)\n"
+                                 "  2  waiting on an open question (see `kaisen answer`)\n"
+                                 "  130  interrupted with Ctrl-C (the build keeps running)\n"
+                                 "Without --watch the exit code is 0 whatever the status."))
+    ks.add_argument("build", help="build id, name or slug")
+    ks.add_argument("--watch", action="store_true", help="poll every few seconds, print changes, exit 0/1/2 as below")
+    ks.set_defaults(fn=cmd_kaisen_status)
+    for word, fn, h in (("answer", cmd_kaisen_answer, "answer the build's open question"),
+                        ("change", cmd_kaisen_change, "ask for a change to a finished build")):
+        kx = ksub.add_parser(word, parents=[kp], help=h)
+        kx.add_argument("build", help="build id, name or slug")
+        kx.add_argument("text", help="your answer" if word == "answer" else "what to change")
+        if word == "answer":
+            kx.add_argument("--item", type=int, metavar="ID", help="the question's inbox id (needed when several are open)")
+        kx.set_defaults(fn=fn)
+    for word, fn, h in (("deploy", cmd_kaisen_deploy, "deploy the build's files to its app"),
+                        ("stop", cmd_kaisen_stop, "stop a run that is waiting on a question"),
+                        ("resume", cmd_kaisen_resume, "start, or resume a stopped or failed build")):
+        kx = ksub.add_parser(word, parents=[kp], help=h)
+        kx.add_argument("build", help="build id, name or slug")
+        kx.set_defaults(fn=fn)
     ad = sub.add_parser("admin", help="platform administrator commands")
     asub = ad.add_subparsers(dest="admin_command", required=True)
     ab = asub.add_parser("backup", help="backup helpers").add_subparsers(dest="backup_command", required=True)
@@ -861,11 +1075,11 @@ def main(argv: Optional[List[str]] = None, transport: Optional[httpx.BaseTranspo
     _PROJECT = args.project or os.environ.get("PICOPAAS_PROJECT") or None
     try:
         with _client(transport) as c:
-            args.fn(c, args)
+            code = args.fn(c, args)
     except CliError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    return 0
+    return code or 0
 
 
 if __name__ == "__main__":
