@@ -81,7 +81,7 @@ everywhere a user is accepted except where marked "session only".
 
 | Method | How |
 |---|---|
-| Session cookie | `POST /auth/login` or `/auth/register` sets an HttpOnly `session` cookie (JWT, 7 days, `SameSite=Lax`, `Secure` outside dev). The UI uses this. |
+| Session cookie | `POST /auth/login` or `/auth/register` sets an HttpOnly `__Host-session` cookie (plain `session` in dev) (JWT, 7 days, `SameSite=Lax`, `Secure` outside dev). The UI uses this. |
 | API key | `Authorization: Bearer pp_sk_...` (created under **Account → API keys** — browser only). A `full` key works on every endpoint that accepts a user; a `read` key is limited to safe methods (see API keys below). The cookie is checked first. |
 
 Auth levels used below:

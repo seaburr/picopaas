@@ -316,9 +316,14 @@ ENV_VALUE_MAX_BYTES = 8192
 ENV_MAX_REFS_PER_VALUE = 16  # at most this many `${{ ref }}` occurrences in one env value
 VOLUME_FS_GROUP = 10001  # pod fsGroup so the non-root UID can write a fresh volume
 
-SESSION_COOKIE_NAME = "session"
 # Cookies are only marked Secure outside dev so local HTTP development still works.
 SESSION_COOKIE_SECURE = not IS_DEV
+# Tenant apps run on sibling subdomains of the platform host and can set a cookie for the whole parent domain (cookie
+# tossing). A cookie named `session` set that way is sent to the platform alongside the real one, and the last one
+# wins, so a tenant page could log a visitor into the tenant's own account (K181). The `__Host-` prefix makes browsers
+# refuse any such cookie (Secure, Path=/, no Domain required), and the platform only reads that name. Dev stays on plain
+# HTTP, where the prefix is not allowed.
+SESSION_COOKIE_NAME = "session" if IS_DEV else "__Host-session"
 
 # --- Reconciler / scheduler (app/scheduler.py) ---
 RECONCILER_ENABLED = os.environ.get("RECONCILER_ENABLED") == "1"

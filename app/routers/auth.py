@@ -138,7 +138,7 @@ def login(payload: schemas.UserLogin, request: Request, response: Response, db: 
 
 @router.post("/logout", status_code=204)
 def logout(response: Response):
-    response.delete_cookie(SESSION_COOKIE_NAME)
+    response.delete_cookie(SESSION_COOKIE_NAME, path="/", secure=SESSION_COOKIE_SECURE, httponly=True, samesite="lax")
     return None
 
 
