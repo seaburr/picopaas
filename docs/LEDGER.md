@@ -5,6 +5,7 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-03 [scm-security] DONE: pushed 6542def (fix(kaisen): iOS icon wording, builder prompt) and dcad384 (docs: installable apps guide, PWA live test, roadmap, ledger). gitleaks clean per commit. CI 47252996745 green, image 47252996551 green, deploy 47253109808 green. Prompt/docs only, pushed without security review. Not committed (other agents' work): untracked docs/blog/ and ui-ux-designer ledger lines.
 - 2026-12-03 [scm-security] START: push landing page installable-apps item (98eb46b) and ledger; docs/blog/ left uncommitted (ui-ux task).
 - 2026-12-03 [marketing-writer] DONE: landing.html Kaisen list gets one item "Installable on a phone" (PWA, Workout log starter, data stays on device, not store apps). Approved by Chas, committed 98eb46b.
 - 2026-12-03 [marketing-writer] START: landing copy for installable web apps (PWA) in Kaisen.
