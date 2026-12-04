@@ -103,6 +103,7 @@ Chas: "we've done it before for Tribal, so the whole thing is understood." A pro
 Research: `docs/research/kaisen-mobile-apps.md`.
 - **Soon: installable web apps (PWA).** Builder prompt guidance plus a starter: responsive layout, web app manifest,
   service worker, icons; optional reviewer check. No new infra, $0.
+- Shipped 2026-12-03 (d142063), live-tested on build 58: installs and works offline on iPhone; Chrome reports no installability errors. iOS shows a letter tile (no SVG support). Next if wanted: PNG icons rendered by the platform from `icon.svg` (apple-touch-icon 180, 192, 512).
 - Later: Expo starter (web-export preview on PicoPaaS, generated EAS GitHub workflow using the user's own token), then
   on-device preview through Expo Go.
 

@@ -877,7 +877,23 @@ Type what to change (up to 4000 characters) in the box under the thread. Kaisen 
 
 ### Installable apps
 
-To get an app you can put on a phone's home screen, say so in the brief ("installable on a phone, works offline"). Kaisen then adds a web app manifest, an SVG icon and a service worker, and builds a layout that works at phone width. Open the preview on the phone to install it: on Android in Chrome use the menu, then **Install app** or **Add to Home screen**; on iOS in Safari tap Share, then **Add to Home Screen**. iOS shows a screenshot of the page instead of the SVG icon. Previews are served over HTTPS, which service workers require. Apps that keep data on a server only work offline for the page itself, not for their data.
+To get an app you can put on a phone's home screen, say so in the brief ("installable on a phone, works offline"), or start from the **Workout log (installable)** starter. Kaisen then adds a web app manifest, an SVG icon and a service worker, and builds a layout that works at phone width. Previews are served over HTTPS, which service workers require.
+
+**Installing.** Open the app's address on the device, once while online:
+
+| Device | Steps |
+|---|---|
+| Android, Chrome | Menu (⋮), then **Install app** (older versions: **Add to Home screen**) |
+| iPhone or iPad, Safari | **Share**, then **Add to Home Screen**, then **Add** |
+| Desktop Chrome or Edge | The install icon at the right of the address bar, or menu, then **Install** |
+
+The app then opens from its icon without the browser bar. iOS cannot use SVG icons, so the home-screen icon is a letter tile made from the app's name (for example a blue "W" for Workout log); Android and desktop Chrome use the app's own icon.
+
+**Offline and data.**
+- After the first visit the app's own files are cached, so it opens without a connection. Apps that keep data on a server work offline only for the page itself, not for their data.
+- Data an app keeps in the browser (localStorage) stays on that one device. On iOS the installed app has its own storage, separate from Safari: data entered in Safari does not show up in the installed app. Use the app's export and import (if it has one) to move or back up data; uninstalling the app deletes it.
+
+**Updates.** A new deploy reaches an installed copy the next time it is opened while online; close and reopen it once more to see the new version. To remove the app, delete it like any other app on the device (long press the icon).
 
 ### Confirm the plan first
 
