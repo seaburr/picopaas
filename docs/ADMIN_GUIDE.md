@@ -1,11 +1,10 @@
 # Administering PicoPaaS
 
-This guide is for anyone running their own PicoPaaS: it covers what the platform needs, how to configure and scale it,
-and how to look after it. It is generic. Instance-specific facts (domain, cloud account, node sizes, workflow names)
-belong in your own deployment notes; the reference deployment keeps its notes in the repo under
-`docs/deployment/`. App-owner docs are in the [User Guide](USER_GUIDE.md), HTTP routes in [API.md](API.md), and the
-design record in [ARCHITECTURE.md](ARCHITECTURE.md). This guide contains no secret values; keep tokens, keys and
-kubeconfig contents in your secret store.
+This generic guide covers what the platform needs, how to configure and scale it, and how to look after it.
+Instance-specific facts (domain, cloud account, node sizes, workflow names) belong in your own deployment notes; the
+reference deployment keeps its notes in `docs/deployment/`. App-owner docs: [User Guide](USER_GUIDE.md). HTTP routes:
+[API.md](API.md). Design record: [ARCHITECTURE.md](ARCHITECTURE.md). The guide contains no secret values; keep tokens,
+keys and kubeconfig contents in your secret store.
 
 ## How it works
 
@@ -19,13 +18,13 @@ Container registry                  images are pulled by the cluster; the platfo
 ```
 
 - The platform is one Python/Vue service. Users and apps are rows in the platform database; a **reconciler** turns
-  those rows into Kubernetes objects (one namespace per app) and keeps them converged.
+  them into Kubernetes objects (one namespace per app) and keeps them converged.
 - With `RECONCILER_ENABLED=1` the process runs scheduled jobs: reconcile every 15 s, database quota poll (60 s), blob storage
   quota poll (5 min), image watcher (10 min) and a metrics sampler. A database lock (`GET_LOCK` on MySQL) lets several
   platform replicas run while only the leader acts.
 - The reconciler re-applies any app whose rendered manifest changed, and recreates the namespace of any running app
   that has gone missing (for example after a cluster rebuild).
-- All platform state lives in the platform database, not in the cluster. Rebuild the cluster and the apps come back.
+- All platform state lives in the platform database, not the cluster: rebuild the cluster and the apps come back.
 - The first registered user becomes the platform administrator. Later signups stay `pending` until an admin approves.
 - Tenants never get cluster access. Each app is one container image, optional database and optional bucket.
 
@@ -43,14 +42,13 @@ Container registry                  images are pulled by the cluster; the platfo
 | DNS and a domain | A wildcard record to the load balancer and a name for the platform itself. |
 | Network | Pod egress to the database port(s), the blob storage endpoint and the registry. |
 
-Any cloud works if it provides the above. The reference deployment runs on DigitalOcean (managed Kubernetes, managed
-databases, Spaces); the Terraform and manifests in the repo show one way to wire it.
+Any cloud that provides the above works. The reference deployment runs on DigitalOcean (managed Kubernetes, managed
+databases, Spaces); the repo's Terraform and manifests show one way to wire it.
 
 ## Configuration
 
-The platform reads environment variables once at start. `app/config.py` is the single source of truth for every
-default and ceiling; the tables below describe the knobs, not values. Outside `ENVIRONMENT=dev`, `FERNET_KEY` is
-required.
+The platform reads environment variables once at start. `app/config.py` is the single source of truth for defaults and
+ceilings; the tables describe the knobs, not values. Outside `ENVIRONMENT=dev`, `FERNET_KEY` is required.
 
 **Core and secrets**
 
@@ -58,12 +56,12 @@ required.
 |---|---|
 | `ENVIRONMENT` | `dev` (default) allows insecure fixed keys and SQLite. Use anything else in production. |
 | `DATABASE_URL` | The platform's own metadata database (MySQL in production). |
-| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | Connections the platform keeps open to its metadata database per process (default 5) and extra connections allowed under burst (default 5). Ignored for SQLite. Size so that (pool size + overflow) x API replicas (+1 replica for rollouts, +1 pinned connection each) stays well under the database server's `max_connections`, leaving room for tenant databases if they share the server. |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | Connections kept open to the metadata database per process (default 5) and extra connections allowed under burst (default 5). Ignored for SQLite. Size so (pool size + overflow) x API replicas (+1 replica for rollouts, +1 pinned connection each) stays well under the database server's `max_connections`, leaving room for tenant databases on a shared server. |
 | `DB_POOL_TIMEOUT`, `DB_POOL_RECYCLE` | Seconds a request waits for a free connection before failing (default 10), and the age after which a connection is replaced (default 1800, keep below the server's `wait_timeout`). |
 | `FERNET_KEY` | Encrypts every stored secret. The JWT signing key is derived from it. |
 | `FERNET_KEYS_PREVIOUS` | Comma-separated older keys, for rotation. |
 | `SECRET_KEY` | Optional explicit JWT key; normally derived from `FERNET_KEY`. |
-| `ROOT_MANAGEMENT_KEY` | Optional break-glass key, at least 32 characters (a shorter one stops startup). Set: `POST /root/admin-reset` resets a platform administrator's password. Unset (default): that route is 404. See "Root management key" under Admins and recovery. |
+| `ROOT_MANAGEMENT_KEY` | Optional break-glass key, at least 32 characters (a shorter one stops startup). Set: `POST /root/admin-reset` resets a platform administrator's password. Unset (default): 404. See "Root management key". |
 | `RECONCILER_ENABLED` | `1` starts the scheduled jobs. Off in tests. |
 | `RATE_LIMIT_ENABLED` | Login, signup and API-key rate limiting; on by default. |
 | `API_KEY_RATE_PER_MINUTE` | Requests one API key may make per minute (any scope; browser sessions are not counted). Default 120. Over it: 429 with `Retry-After`, audit `api_key.rate_limited` once per window. |
@@ -75,7 +73,7 @@ required.
 | `ROOT_KEY_MAX_FAILS` | Wrong `ROOT_MANAGEMENT_KEY` attempts per client IP per 15 minutes. Default 5 (was 20); the right key is never blocked. |
 | `OWNER_RESTORES_PER_DAY` | Self-serve restores one app may start in a rolling 24 hours (default 3). Over it: 429 with `Retry-After`. See "App backups". |
 | `WIRING_SERIES_POINTS` | CPU and memory samples returned with the app in `GET /apps/{id}/wiring` (default 30), the small trend in the App health diagram. |
-| `KAISEN_BROWSER_ERRORS_SHOWN_MAX`, `_MESSAGE_CHARS`, `_RESULT_BYTES`, `_FETCH_BYTES` | Caps on browser errors fed back to the Kaisen builder (code constants in `app/config.py`, not env): events shown per preview (20), characters per message or URL (300), bytes for the whole section (1500) and bytes read from the preview's error list (32 KiB). See "Kaisen browser errors". The runtime's own caps (50 events kept, 4 KB reports, 30 reports a minute per client) are in `images/kaisen-runtime/boot.py`. |
+| `KAISEN_BROWSER_ERRORS_SHOWN_MAX`, `_MESSAGE_CHARS`, `_RESULT_BYTES`, `_FETCH_BYTES` | Caps on browser errors fed back to the Kaisen builder (code constants in `app/config.py`, not env): events shown per preview (20), characters per message or URL (300), bytes for the whole section (1500), bytes read from the preview's error list (32 KiB). See "Kaisen browser errors". The runtime's own caps (50 events kept, 4 KB reports, 30 reports a minute per client) are in `images/kaisen-runtime/boot.py`. |
 | `MAX_ACTIVE_API_KEYS_PER_USER` | Most active (not revoked) API keys one user may hold; creating another answers 409 until one is revoked. Default 25. |
 | `LOG_LEVEL` | Log level for the JSON logs (default `INFO`). |
 | `METRICS_TOKEN` | Bearer token for `GET /metrics` (Prometheus). Unset: only a platform-admin browser session can read it. |
@@ -85,7 +83,7 @@ required.
 
 | Variable | Purpose |
 |---|---|
-| `VOLUMES_ENABLED` | `1` lets apps request a persistent volume (one `ReadWriteOnce` PVC each). Off: the API answers 422 "Persistent volumes aren't enabled on this platform." and the reconciler never renders a PVC. Turning it off later stops mounting volumes into existing apps; it does not delete a claim or its data. |
+| `VOLUMES_ENABLED` | `1` lets apps request a persistent volume (one `ReadWriteOnce` PVC each). Off: the API answers 422 "Persistent volumes aren't enabled on this platform." and no PVC is rendered. Turning it off later stops mounting volumes into existing apps but deletes no claim or data. |
 | `VOLUME_STORAGE_CLASS` | StorageClass for the claims (default `do-block-storage`). It must have `reclaimPolicy: Delete` and allow volume expansion. |
 | `VOLUME_MAX_GI` | Largest volume a user can ask for (default 1, the provider minimum). Clamped to `OVERRIDE_VOLUME_MAX_GI` at startup, with a log warning. |
 | `OVERRIDE_VOLUME_MAX_GI` | Largest volume a platform admin can grant (default 10 GiB). Enforced on create, spec, PATCH and the admin resources endpoint, and shown to the admin dialog via `/auth/me` `limits.volume_override_max_gi`. |
@@ -122,11 +120,10 @@ required.
 **Blob storage provisioning**
 
 `SPACES_ACCESS_KEY_ID`, `SPACES_SECRET_ACCESS_KEY` and `SPACES_REGION` identify the S3 account that creates buckets;
-`DIGITALOCEAN_TOKEN` is needed on that provider to mint per-bucket keys. Other providers need a matching provider
-module.
+`DIGITALOCEAN_TOKEN` mints per-bucket keys on that provider. Other providers need a matching provider module.
 
-With `CLOUD_PROVIDER=generic` the platform manages buckets in a Garage object store instead (one bucket and one key
-per app, the platform key can reach each bucket for usage, delete and presign):
+With `CLOUD_PROVIDER=generic` the platform manages buckets in a Garage object store instead (one bucket and key per
+app; the platform key reaches each bucket for usage, delete and presign):
 
 | Variable | Purpose |
 |---|---|
@@ -150,8 +147,8 @@ per app, the platform key can reach each bucket for usage, delete and presign):
 | `MAX_NODES` | Display only: the node ceiling shown on the Health page. Set it to your autoscaler maximum. |
 
 After changing caps, running apps pick up new container limits, LimitRange and ResourceQuota on the next reconcile
-(pods restart once). Existing databases and buckets over a lowered quota are limited at the next poll; images over a
-lowered cap keep running but cannot be redeployed until they shrink.
+(pods restart once). Databases and buckets over a lowered quota are limited at the next poll; images over a lowered
+cap keep running but cannot be redeployed until they shrink.
 
 ## Secrets and keys
 
@@ -161,8 +158,8 @@ lowered cap keep running but cannot be redeployed until they shrink.
 | Blob storage and cloud credentials | Used by the platform to provision buckets and keys. |
 | Database admin credentials | One per registered server, stored encrypted. |
 
-Keep an off-cluster copy of `FERNET_KEY`. Lose it and all stored ciphertext is unreadable. A wrong key does not stop
-the reconciler: affected apps go to **Failed** ("Your saved secrets can't be read") and owners re-enter secrets or
+Keep an off-cluster copy of `FERNET_KEY`: lose it and all stored ciphertext is unreadable. A wrong key does not stop
+the reconciler; affected apps go to **Failed** ("Your saved secrets can't be read") and owners re-enter secrets or
 rotate credentials. Deleting apps never needs the old ciphertext.
 
 **Rotate `FERNET_KEY`:**
@@ -174,8 +171,8 @@ rotate credentials. Deleting apps never needs the old ciphertext.
    the new key. The log line `fernet rotation: rotated=... unchanged=... skipped_undecryptable=...` shows counts only.
 4. When a later start reports `rotated=0` and nothing skipped, drop the previous keys.
 
-Rotating also signs everyone out, because the JWT key is derived from it. Rotate a single app's database password and
-bucket keys from the app's Settings (**Rotate credentials**); the owner can do it.
+Rotating also signs everyone out (the JWT key is derived from it). Owners rotate a single app's database password and
+bucket keys from its Settings (**Rotate credentials**).
 
 ## Database servers
 
@@ -188,20 +185,19 @@ Each app picks one engine at creation (`db_engine`), fixed afterwards. Both are 
 | TLS | required, CA verified | required, CA verified |
 
 Register a server in **Admin > Servers > Add server** (or `POST /admin/db-servers`): name, host, port, admin user, admin
-password, `max_databases` and the CA PEM. The engine is set when the server is created. A server is also registered
-automatically at start from the `BOOTSTRAP_*` variables.
+password, `max_databases` and the CA PEM. The engine is set at creation. `BOOTSTRAP_*` variables also register one at start.
 
-- **Connection check:** on create (and when the admin password or CA changes) the platform connects with the given
-  credentials and runs `SELECT 1` (5 s timeout) before saving. A failure returns a short reason (authentication failed,
-  timed out, refused, TLS handshake failed, host not found) and nothing is saved.
+- **Connection check:** on create (and when the admin password or CA changes) the platform connects and runs `SELECT 1`
+  (5 s timeout) before saving. A failure returns a short reason (authentication failed, timed out, refused, TLS
+  handshake failed, host not found) and nothing is saved.
 - **Rotate the admin password:** change it on the database server first, then use the **Password** button on the server row
   (Admin > Database servers) or `PATCH /admin/db-servers/{id}` with `{"admin_password": "..."}`. The platform verifies
-  the new password and only then stores it (encrypted); if the check fails the old password stays. Running apps are
-  unaffected (they use their own per-app credentials); the reconciler reads the stored password on every use.
+  the new password before storing it (encrypted); if the check fails the old one stays. Running apps are unaffected
+  (they use per-app credentials); the reconciler reads the stored password on every use.
 - **Placement:** a new app database goes to the active server of its engine with the most free slots. With none free
-  the app goes to **Failed** ("No database space is free"), and retries by itself once you add or free space.
-- **Drain:** set a server to **Draining** to stop new placements. Existing databases stay; moving a database between
-  servers is not built.
+  the app goes to **Failed** ("No database space is free") and retries itself once you add or free space.
+- **Drain:** set a server to **Draining** to stop new placements. Existing databases stay; moving one between servers
+  is not built.
 - **Capacity:** size `max_databases` to the server's connection budget (per-app caps times databases must fit the
   server's `max_connections`). The Health page flags a server at 80% of `max_databases` and shows live connections and
   data size.
@@ -214,9 +210,9 @@ automatically at start from the `BOOTSTRAP_*` variables.
 
 ## Blob storage
 
-One bucket and one access key per blob-storage app. Check your provider's bucket-per-account limit; it is the
-ceiling for blob-storage apps. The blob storage poll lists each bucket: over its quota, the app's key is swapped for a read-only
-one and the app restarts, and owners free space with **Free up space**. Raising the quota restores the app.
+One bucket and one access key per blob-storage app; your provider's bucket-per-account limit is the ceiling for
+blob-storage apps. The poll lists each bucket: over quota, the app's key is swapped for a read-only one and the app
+restarts; owners free space with **Free up space**. Raising the quota restores the app.
 
 ## The admin UI
 
@@ -239,23 +235,20 @@ Open **Admin** (tabs: Users, Apps, Projects, Suspensions, Database servers, Sett
   `app.create`, `app.update`, `app.delete`, `app.rotate`, `app.restart`, `app.image_updated`, `app.resources`,
   `app.replicas`, `app.storage.delete`, `app.suspend`, `app.unsuspend`, `dbserver.create`, `dbserver.update`, `platform_logs.download`, `platform_backup.download`, `platform_backup.download_link`, `platform_backup.download_refused`, `platform_backup.export_succeeded`, `platform_backup.export_failed`, `platform_backup.pruned`, `platform_backup.prune_failed`.
 - **Health > Lifetime statistics** (the last section of the page): three lifetime counters that never go down. **Apps ever deployed** is every app ever created: deleted apps and Kaisen previews are included (a preview is a real deployed app), and so is an app that never became healthy. **Kaisen runs** is every run started, whatever its outcome, so it is normally higher than the builds count. **Kaisen apps ever built** is the number of Kaisen builds, deleted ones included, that have at least one run finished `done`; a build whose runs all failed or stopped doesn't count, and a build counts once however many runs it had. Nothing hard-deletes these rows, so deleting an app or build does not lower either number. Both are in `GET /admin/health` under `statistics`.
-- **Health:** a single problems box comes first (every issue with a short explanation), then a summary grid of figures; there is no link back to the Admin page, use the left tree. It covers nodes, per-app readiness, restarts, CPU and memory against capacity (needs metrics-server), platform
-  pods, and database server capacity. Managed databases usually do not expose host CPU or disk externally; use your
-  provider's console for those.
-- **Backup health and platform logs:** the Health page shows backup storage used against the platform cap with the
-  largest apps, failed backups from the last days with the reason, owner and kind (and runs stuck far past the job
-  deadline), and a log viewer for platform components (any namespace except `app-*`, `kube-*` and `default`, so new
-  platform workloads appear on their own). Logs can be viewed (last 200 lines by default) or downloaded (up to 10,000
-  lines); each download is recorded in the audit log as `platform_logs.download`. Tenant app logs are never served from
-  here. Storage figures are the repository sizes from each app's last backup, so they can undercount short-lived
-  download exports and bucket overhead.
+- **Health:** a problems box first (every issue with a short explanation), then a summary grid; there is no link back to the Admin page, use the left tree. It covers nodes, per-app readiness, restarts, CPU and memory against capacity (needs metrics-server), platform
+  pods, and database server capacity. Managed databases usually hide host CPU and disk; use your provider's console.
+- **Backup health and platform logs:** Health shows backup storage used against the platform cap with the largest
+  apps, failed backups from the last days with reason, owner and kind (and runs stuck far past the job deadline), and a
+  log viewer for platform components (any namespace except `app-*`, `kube-*` and `default`, so new platform workloads
+  appear on their own). View the last 200 lines by default or download up to 10,000; each download is audited as
+  `platform_logs.download`. Tenant app logs are never served here. Storage figures are repository sizes from each app's
+  last backup, so they can undercount short-lived download exports and bucket overhead.
 
 Every admin action is also an HTTP route under `/admin`; see [API.md](API.md).
 
 ## Projects
 
-Apps belong to a project (personal per user, or shared). Project owners are the contacts shown for an app in Health and Backups reports, not
-the app's creator. Raise or lower a shared project's app limit with `PATCH /admin/projects/{id}` (`{"app_limit": n}`, null resets;
+Apps belong to a project (personal per user, or shared). Project owners, not the app's creator, are the contacts shown for an app in Health and Backups reports. Raise or lower a shared project's app limit with `PATCH /admin/projects/{id}` (`{"app_limit": n}`, null resets;
 capped at `max_apps_per_user`); `GET /admin/projects` lists shared projects. Personal projects follow the user's own `app_limit`.
 
 **Admin > Projects** has a search box (project name or an owner's email, debounced), pages of `ADMIN_PROJECTS_PAGE_DEFAULT` (25) rows with Previous/Next (the API allows up to `ADMIN_PROJECTS_PAGE_MAX`, 100), and includes personal projects (`GET /admin/projects?q=&limit=&offset=&include_personal=true` returns `{items,total,limit,offset}`; with no parameters it still returns the plain shared list). Each row shows its app count against the limit, an **App limit** field (blank = default) and a **Features** dropdown with three switches: **Web search** (default on), **File uploads** (default off) and **Browser errors (Kaisen)** (default off). They call `GET/PUT /admin/projects/{id}/features` with `{kaisen_web_search, kaisen_uploads, kaisen_browser_errors}`; audit `kaisen.web_search_flag`, `kaisen.uploads_flag` and `kaisen.browser_errors_flag`. Project owners can't change either. With web search off, the project's Kaisen settings gray out Web access with "Web search isn't enabled for this project.", saving it on returns 403 and builds run without web tools. File uploads are described under "Kaisen file uploads", browser errors under "Kaisen browser errors".
@@ -265,10 +258,9 @@ promote another member or move the apps first. Audit actions: `project.create`, 
 
 ## Suspensions
 
-Suspend what is misbehaving at the right level. Every suspension records who, when and why; the reason is shown to the
-project's owners (other members see only that it is suspended). Design: `docs/design/suspensions.md`.
+Suspend at the level of what is misbehaving. Every suspension records who, when and why; only the project's owners see the reason (other members see that it is suspended). Design: `docs/design/suspensions.md`.
 
-In the UI, **Admin > Suspensions** (`/admin?tab=suspensions`) lists everything that is suspended and unsuspends it; apps stopped by a project or user nest under it. Suspend a project from the **Projects** tab; every suspend dialog requires a reason.
+**Admin > Suspensions** (`/admin?tab=suspensions`) lists everything suspended and unsuspends it; apps stopped by a project or user nest under it. Suspend a project from the **Projects** tab. Every suspend dialog requires a reason.
 
 | Action | Effect |
 |---|---|
@@ -279,10 +271,10 @@ In the UI, **Admin > Suspensions** (`/admin?tab=suspensions`) lists everything t
 | **Suspend an app** (`POST /admin/apps/{id}/suspend`, optional `{"reason"}`) | One app on its own (`suspended_via: admin`). Meant for a single runaway app; prefer suspending the project. |
 
 Each app records why it is suspended (`suspended_via`: `user`, `project` or `admin`), so an unsuspend never brings back
-something a different suspension stopped. An app that is already suspended keeps its own reason when its project is
-suspended. Suspending a project that is suspended only because its owner is takes it over: unsuspending the user then
-leaves it suspended. A project suspended because of its owner's account (personal projects) is unsuspended by
-unsuspending the user (409 on the project route).
+something a different suspension stopped. An already-suspended app keeps its own reason when its project is suspended.
+Suspending a project that is suspended only because its owner is takes it over: unsuspending the user then leaves it
+suspended. A personal project suspended through its owner's account is unsuspended by unsuspending the user (409 on
+the project route).
 
 `GET /admin/suspensions` lists every suspended user, project (a personal project suspended only because its owner is
 appears as the user) and app: `type, id, name, owner_email, project_id, project_name, reason, suspended_at,
@@ -297,8 +289,7 @@ project is suspended ("This project was suspended by an administrator."), when t
 
 ## Admins and recovery
 
-The first account to register becomes an administrator. Keep at least two: one person locked out of their account
-shouldn't lock you out of the platform.
+The first account to register becomes an administrator. Keep at least two, so one locked-out person doesn't lock you out.
 
 - **Promote**: **Admin → Users → Make admin** on any active user. Pending or suspended users must be approved or
   unsuspended first. Administrators have no app limit.
@@ -309,18 +300,17 @@ shouldn't lock you out of the platform.
 - **Web login for account and policy changes**: approving, suspending, promoting, demoting, rejecting or deleting a user,
   resetting a password, changing project limits or feature flags, saving **Settings** or the **Banner**, changing
   database servers and assigning platform hostnames need a browser login. An admin API key gets 403 on these, so a leaked key cannot create a second admin or take over an account. An admin
-  key can still do the operational calls: list apps, suspend and unsuspend or delete an app, resource and replica overrides,
+  key can still do operational calls: list apps, suspend, unsuspend or delete an app, resource and replica overrides,
   the per-app backup lock, restore a backup, take down a Kaisen upload, set a user's app limit, and read health. The exact
-  list is `ADMIN_KEY_WRITE_ALLOWLIST` in `tests/test_sec_artex.py`, which CI enforces.
-- **Audit**: promotions and demotions are logged (`user.promote`, `user.demote`). **Admin → Audit** downloads the full
-  log (up to 50,000 newest rows) as CSV or JSON, streamed, and each download is logged too (`audit.export`).
-  Rows older than `AUDIT_RETENTION_DAYS` (default 90) are deleted daily (`audit.purge`); download the export
-  regularly if you need history beyond that window.
+  list is `ADMIN_KEY_WRITE_ALLOWLIST` in `tests/test_sec_artex.py`, enforced by CI.
+- **Audit**: promotions and demotions are logged (`user.promote`, `user.demote`). **Admin → Audit** downloads the log
+  (up to 50,000 newest rows) as CSV or JSON, streamed; each download is logged (`audit.export`). Rows older than
+  `AUDIT_RETENTION_DAYS` (default 90) are deleted daily (`audit.purge`); export regularly if you need longer history.
 
 ### Break-glass recovery
 
 If no administrator can log in (lost password, departed admin), use the recovery CLI inside an API pod. It talks to
-the platform database directly, so it needs cluster access, not a login:
+the platform database directly: it needs cluster access, not a login.
 
 ```bash
 manage() {
@@ -337,7 +327,7 @@ manage reset-password you@example.com
 
 ### Root management key
 
-The CLI above needs cluster access. If you want a way back in that needs only HTTPS, set the optional env var
+The CLI above needs cluster access. For a way back in over HTTPS only, set the optional env var
 `ROOT_MANAGEMENT_KEY` before the platform starts (for example `openssl rand -base64 48`; at least 32 characters). Then:
 
 ```bash
@@ -350,18 +340,18 @@ curl -sS -X POST https://<platform-host>/root/admin-reset \
 - It resets the password of one **active platform administrator**, returns the temporary password once, forces a
   password change at the next login and clears the failed-login lockout for that email. Leave `email` out when there
   is only one administrator.
-- It does nothing else: it cannot create, promote or unsuspend accounts (use `manage grant-admin` for that), and it
-  does not end existing sessions or revoke API keys.
-- Unset, the route answers 404, so the platform has no such door unless you add one.
+- It does nothing else: it cannot create, promote or unsuspend accounts (use `manage grant-admin`), end existing
+  sessions or revoke API keys.
+- Unset, the route answers 404: no such door exists unless you add it.
 - **Treat the key like `FERNET_KEY`.** Whoever holds it can take over an administrator account. Keep it out of the
-  database, tickets and chat; store it where the other platform secrets live and rotate it by changing the env var and
-  restarting. Give it only to the API pods, not to the Kaisen worker or image pod.
+  database, tickets and chat; store it with the other platform secrets and rotate it by changing the env var and
+  restarting. Give it only to the API pods, not the Kaisen worker or image pod.
 - Every use is in the audit log: `user.reset_password` with actor `root-management-key`, and `root.auth_failed` for a
   wrong key. Wrong keys are limited to 20 per client address per 15 minutes; the right key is never blocked by that.
 
-Each CLI command records an audit entry with actor `manage-cli`. Whoever holds cluster credentials can make themselves
-an administrator this way (and can read the signing and encryption keys from the pod environment), so treat
-kubeconfig access as full platform control.
+Each CLI command records an audit entry with actor `manage-cli`. Cluster credentials let anyone become an administrator
+this way (and read the signing and encryption keys from the pod environment): treat kubeconfig access as full platform
+control.
 
 ## Quotas and enforcement
 
@@ -397,7 +387,7 @@ Connection caps apply immediately and on each reconcile sweep (not in MySQL proc
 
 ### Admin ceilings and owner choices
 
-Owners can lower CPU, memory, scratch disk and bucket size on their own apps with sliders (USER_GUIDE "Lowering resources"). The values above, and the defaults in Admin > Settings, are the **ceilings** for those sliders. The app runs with the smaller of the owner's choice and the ceiling, so an owner can never exceed what you granted.
+Owners can lower CPU, memory, scratch disk and bucket size on their own apps with sliders (USER_GUIDE "Lowering resources"). The values above and the defaults in Admin > Settings are the **ceilings** for those sliders. The app runs with the smaller of the owner's choice and the ceiling.
 
 - **Raising a ceiling** (a per-app override) moves the slider maximum. An owner who left a slider at its maximum follows the new value; one who chose a lower value keeps it.
 - **Lowering a ceiling** under an owner's choice applies at once (min wins) and rolls the pod; the owner's stored choice is kept, so raising the ceiling again brings it back.
@@ -407,54 +397,53 @@ Owners can lower CPU, memory, scratch disk and bucket size on their own apps wit
 - **Exceeds caps.** The "exceeds platform caps" flag looks at ceilings only, so an owner choosing less never hides a raise you made.
 
 **Replicas** are an admin setting. The ResourceQuota is sized for the replicas plus one rolling-update surge pod; each
-replica gets the full per-pod limits and all replicas share the app's one database and bucket, not local disk. An
-extra NetworkPolicy lets an app's own pods talk to each other. Replicas must be stateless: an app has one ClusterIP
-Service and no per-pod addressing, so clustered or gossip apps that need named peers are not supported.
+replica gets the full per-pod limits, and all share the app's one database and bucket, not local disk. An extra
+NetworkPolicy lets an app's own pods talk to each other. Replicas must be stateless: an app has one ClusterIP Service
+and no per-pod addressing, so clustered or gossip apps that need named peers are not supported.
 
 ## Metrics
 
 `GET /metrics` serves Prometheus text: HTTP request count/latency per route template, plus gauges for users, apps, database
 servers (`type="mysql"|"psql"`), volumes, buckets, databases, cluster nodes and the autoscale maximum. Set `METRICS_TOKEN` and scrape
 with `Authorization: Bearer <token>` (store the token in a Secret; without it only a platform-admin browser session can read the endpoint,
-everyone else gets 404). Counters are per API replica: scrape each pod or sum across them. Ingress-wise it is reachable on the
-platform host like any API path; restrict it at the edge if you don't want it public-routable.
+everyone else gets 404). Counters are per API replica: scrape each pod or sum across them. The endpoint is reachable on the platform host like any API path; restrict it at the edge if you don't want it publicly routable.
 
 ## Advice
 
-`GET /admin/advice` lists every open finding across all apps (critical first), with app, project and owner, the evidence, and a link to the app's health page. It adds one admin-only rule, `app.stuck_error` (an app in `error` for at least 7 days). It is read-only: there are no override or raise actions here. Owners see the same findings for their own app in the Advice card on the health page. Rules and thresholds are in `app/advisor.py` and the `ADVISOR_*` values in `app/config.py`; the design is `docs/research/health-advisor-2026-11-11.md`.
+`GET /admin/advice` lists every open finding across all apps (critical first), with app, project and owner, the evidence, and a link to the app's health page. It adds one admin-only rule, `app.stuck_error` (an app in `error` for at least 7 days). It is read-only (no override or raise actions). Owners see the same findings for their own app in the Advice card on the health page. Rules and thresholds are in `app/advisor.py` and the `ADVISOR_*` values in `app/config.py`; the design is `docs/research/health-advisor-2026-11-11.md`.
 
 ## Platform database backup
 
-The platform's own database is backed up too (not just tenant databases): `app/platform_backup.py`, run by the same leader tick, backup
+The platform's own database is backed up too: `app/platform_backup.py`, run by the same leader tick, backup
 Job image and bucket as app backups, in its own restic repository `<BACKUP_PREFIX>platform/db`. It needs `BACKUPS_ENABLED=1`, the backup bucket
 configured and a MySQL `DATABASE_URL` (`PLATFORM_BACKUP_ENABLED=1` is the default). Daily (`PLATFORM_BACKUP_INTERVAL_HOURS`), a failed run retries after an hour, retention
 `PLATFORM_BACKUP_KEEP_DAILY` / `_WEEKLY` / `_MONTHLY` (7 / 4 / 3). The repository password is random and stored Fernet-encrypted in `platform_settings`
 (`platform_backup_repo_password`): keep `FERNET_KEY` safe elsewhere, or the repo can't be opened. Admin > Health > Backups shows the runs, last success,
 repository size and a stale warning; "Back up now" is `POST /admin/health/backups/platform-db/run`. Restore: docs/OPERATIONS.md.
 
-**Retention clean-up and locks.** After a backup, the image runs `restic unlock` (stale locks only, never `--remove-all`) and then `forget --prune`. If that cleanup fails, the backup itself is safe (the snapshot is stored) and the run fails with `retention cleanup failed: <reason>`, where the reason is one of a fixed set (`repository locked`, `access denied`, `connection failed`, `repository not found`, `out of space`, `other`), chosen by matching restic's error; no restic text is ever shown. When the cause is a locked or busy repository, the run's error ends with "repository busy or locked; a clean-up run was queued" and the platform queues a clean-up ("prune") run by itself. That run removes stale locks first, then applies the retention policy. It is not a backup: it shows in the run list with trigger `prune`, and ends with audit action `platform_backup.pruned` or `platform_backup.prune_failed` (actor `system`). A lock held by a live Job on another host is not stale for 30 minutes, so the clean-up may need one more hourly retry. The unlock step needs the backup image republished and `BACKUP_IMAGE` re-pinned (see docs/OPERATIONS.md).
+**Retention clean-up and locks.** After a backup, the image runs `restic unlock` (stale locks only, never `--remove-all`) and then `forget --prune`. If that cleanup fails, the backup itself is safe (the snapshot is stored) and the run fails with `retention cleanup failed: <reason>`, where the reason is one of a fixed set (`repository locked`, `access denied`, `connection failed`, `repository not found`, `out of space`, `other`), chosen by matching restic's error; no restic text is shown. When the repository is locked or busy, the run's error ends with "repository busy or locked; a clean-up run was queued" and the platform queues a clean-up ("prune") run itself. It removes stale locks first, then applies the retention policy. It is not a backup: it shows in the run list with trigger `prune` and ends with audit action `platform_backup.pruned` or `platform_backup.prune_failed` (actor `system`). A lock held by a live Job on another host is not stale for 30 minutes, so the clean-up may need one more hourly retry. The unlock step needs the backup image republished and `BACKUP_IMAGE` re-pinned (docs/OPERATIONS.md).
 
 ### Download a platform backup
 
-On **Admin > Health > Backups**, each succeeded platform run has a **Download** button. It exists so you can keep a copy off the platform or restore without needing the backup bucket key (see OPERATIONS "Restoring the platform database", alternative source).
+On **Admin > Health > Backups**, each succeeded platform run has a **Download** button. Use it to keep a copy off the platform or restore without the backup bucket key (see OPERATIONS "Restoring the platform database", alternative source).
 
 1. Press **Download** on a run. A dialog asks for **your own current admin password** (every time; a wrong one is refused, audited as `platform_backup.download_refused` and counts toward the login throttle). Downloads need a browser session as a platform admin; an API key, whatever its scope, gets 403.
-2. The platform prepares the file in the background (how long depends on the database size) and the dialog turns into a **Download** button. You can close the dialog; the run keeps showing its state and you can come back to it.
+2. The platform prepares the file in the background (time depends on database size) and the dialog turns into a **Download** button. You can close the dialog and come back; the run keeps showing its state.
 3. The file is available for **15 minutes** after it is prepared (`PLATFORM_EXPORT_READY_SECONDS`), **only to the admin who started it**: another admin gets "not found" (audited as `platform_backup.download_refused`, reason `other_admin`) and can start their own download instead. Each link lasts up to **10 minutes** (`BACKUP_EXPORT_URL_SECONDS`) and never past the 15 minutes; opening the dialog again issues a fresh one, each audited as `platform_backup.download_link` (never the URL). After the 15 minutes the run offers a new download. The prepared object itself is removed by the hourly cleanup of the export prefix, so it can sit in storage for up to **about an hour** (`BACKUP_EXPORT_TTL_SECONDS`) even though it can no longer be fetched.
-4. **Limit.** `backup_export_max_per_hour` (Admin > Settings > Backups; default `BACKUP_EXPORT_MAX_PER_HOUR`, 3) new downloads per hour for the whole platform, counted separately from the same limit on app downloads. Failed downloads don't count; one is prepared at a time (a second request gets a 409 to wait). Asking again for a snapshot for which you already have a live file just reuses it.
+4. **Limit.** `backup_export_max_per_hour` (Admin > Settings > Backups; default `BACKUP_EXPORT_MAX_PER_HOUR`, 3) new downloads per hour for the whole platform, counted separately from the same limit on app downloads. Failed downloads don't count; one is prepared at a time (a second request gets a 409 to wait). Asking again for a snapshot you already have a live file for reuses it.
 
-**What is inside.** `picopaas-platform-db-<date>.sql.gz`: a gzipped SQL dump of the entire platform database. That includes every account's email and **password hash**, API key hashes, every app's environment values (secrets are Fernet-encrypted, but the dump is useless to an attacker only while `FERNET_KEY` stays private), invites and the full audit log. Treat it like the database itself: save it only on an encrypted disk or in a password manager's file store, don't email or commit it, don't leave it in Downloads, and delete it when done. The file as a whole is not encrypted by PicoPaaS. The link is bearer access while it lasts (up to 10 minutes), so don't paste it anywhere.
+**What is inside.** `picopaas-platform-db-<date>.sql.gz`: a gzipped SQL dump of the entire platform database: every account's email and **password hash**, API key hashes, every app's environment values (Fernet-encrypted, so useless to an attacker only while `FERNET_KEY` stays private), invites and the full audit log. Treat it like the database itself: save it only on an encrypted disk or in a password manager's file store, don't email or commit it, don't leave it in Downloads, and delete it when done. PicoPaaS does not encrypt the file as a whole. The link is bearer access while it lasts (up to 10 minutes), so don't paste it anywhere.
 
-**Restoring from it.** `gunzip` the file to get the same plain SQL a `restic dump` produces, then follow OPERATIONS "Restoring the platform database" from the load step. Restoring from a downloaded file has not been drilled end to end yet; the steps are the same SQL load as from the repository.
+**Restoring from it.** `gunzip` the file to get the same plain SQL a `restic dump` produces, then follow OPERATIONS "Restoring the platform database" from the load step. This has not been drilled end to end yet; it is the same SQL load as from the repository.
 
 ## Kaisen (Preview)
 
 Kaisen builds apps from a brief and deploys them into the user's project; see the User Guide section 16.
 
 - **On/off.** Two switches must both be on: env `KAISEN_ENABLED` (default `1`) and **Admin > Settings > Accounts > Kaisen (Preview)** (`kaisen_enabled`). Off hides Kaisen in the left tree and makes `/kaisen*` return 404. Running builds are not killed by the switch; scale the worker to 0 for that.
-- **Worker.** Builds run in the `kaisen-worker` Deployment (1 replica, same image as the API, `python -m app.kaisen.worker`), not in the API pods, so a long build cannot starve the API. It needs no cluster access. See `OPERATIONS.md` for logs, heartbeat and restart.
+- **Worker.** Builds run in the `kaisen-worker` Deployment (1 replica, same image as the API, `python -m app.kaisen.worker`), not the API pods, so a long build can't starve the API. It needs no cluster access. Logs, heartbeat and restart: `OPERATIONS.md`.
 - **Runtime image.** Previews run the generic image in `KAISEN_RUNTIME_IMAGE`, pinned by digest like `BACKUP_IMAGE`. When empty, deploys are refused with a plain message. To re-pin after a new image is published, run the `bootstrap` workflow (optional `kaisen_runtime_image_digest`); existing previews keep the old image until redeployed. `PLATFORM_PUBLIC_URL` (default `https://PLATFORM_HOST`) is where preview pods download their code.
-- **Spend is the project's own.** Each project saves its own Anthropic key (encrypted, write-only), and its caps (default $2 per run, $8 per day, $30 per build) apply per project. PicoPaaS pays nothing. Any project member can spend a team project's key.
+- **Spend is the project's own.** Each project saves its own Anthropic key (encrypted, write-only); its caps (default $2 per run, $8 per day, $30 per build) apply per project. PicoPaaS pays nothing. Any member can spend a team project's key.
 - **Limits.** Per project: `KAISEN_MAX_BUILDS_PER_PROJECT` (20), 300 files, 200 KB per file, 5 MB per build, 20 secrets per build, tests 120 s. Owners can also set per-member daily and per-build spend limits and turn on web access (each search costs `KAISEN_WEB_SEARCH_USD`) and the reviewer step in Kaisen settings; the user guide's "Kaisen limits" lists them all. Previews can ask for MySQL, PostgreSQL, a bucket and a volume (volumes only when enabled). Generated tests report back only once the runtime image is re-pinned. Previews count against the project's app limit and app caps like any app.
 - **Hang watchdog.** A run with no progress is interrupted and retried automatically. Env (whole seconds, 5 to 86400; invalid values stop the app starting): `KAISEN_MODEL_CALL_SECONDS` (300, idle timeout of a model stream), `KAISEN_MODEL_CALL_MAX_SECONDS` (540, hard limit per model call), `KAISEN_TOOL_SECONDS` (420, one tool call), `KAISEN_HANG_SECONDS` (600, no-progress threshold; must exceed the two limits above), `KAISEN_HANG_RETRIES` (2, automatic retries, 0 to 10; after that the run stops with reason `hung`). Details in `KAISEN_OPS.md` section 2.
 - **Other env.** `KAISEN_BUNDLE_FETCH_MAX` (120): fetches of the public code bundle per client IP per hour (a preview pod downloads once per boot). `KAISEN_HEARTBEAT_FILE` (`/tmp/kaisen-worker-heartbeat`): file the worker touches and the pod's liveness probe reads. `KAISEN_PUSH_STALE_S` (900): GitHub pushes run in the background; one still "running" after this long (the pod restarted) is shown as failed with code `interrupted`. Pushes skip `.env*` and key files from older builds.
@@ -462,22 +451,22 @@ Kaisen builds apps from a brief and deploys them into the user's project; see th
 
 ### Kaisen file uploads
 
-Builders can attach images to use in the site ("assets") and CSS/HTML/TXT/MD files for Kaisen to read ("references"); the user view is User Guide section 16. It ships **switched off**: nobody can upload until you enable a project, and the feature needs the image pod (`kaisen-imgproc`, see `OPERATIONS.md`). Design and security review: `design/kaisen.md` section 16 and `PENTEST.md` (K76 to K84).
+Builders can attach images to use in the site ("assets") and CSS/HTML/TXT/MD files for Kaisen to read ("references"); the user view is User Guide section 16. It ships **switched off**: nobody can upload until you enable a project, and it needs the image pod (`kaisen-imgproc`, see `OPERATIONS.md`). Design and security review: `design/kaisen.md` section 16 and `PENTEST.md` (K76 to K84).
 
 - **Per-project switch.** **Admin > Projects > Kaisen file uploads**: the **File uploads** switch in the row's **Features** dropdown (personal projects are found with the search box). API: `GET/PUT /admin/projects/{id}/features` (`kaisen_uploads`); the older `GET/PUT /admin/projects/{id}/kaisen-uploads` with `{"enabled": bool}` still works; audit `kaisen.uploads_flag`. Project owners can't change it. While it is off, the build page shows attaching grayed out with "Not enabled for this project yet"; existing files can still be deleted.
-- **Global kill switch.** Platform setting `kaisen_uploads_enabled` (Admin > Settings > Accounts and volumes, "Kaisen file uploads (kill switch)"; default from env `KAISEN_UPLOADS_ENABLED`, `1`). Off blocks adding and replacing everywhere at once; listing, reading and deleting keep working. A project needs both the switch and its own flag.
+- **Global kill switch.** Platform setting `kaisen_uploads_enabled` (Admin > Settings > Accounts and volumes, "Kaisen file uploads (kill switch)"; default from env `KAISEN_UPLOADS_ENABLED`, `1`). Off blocks adding and replacing everywhere; listing, reading and deleting keep working. A project needs both the switch and its own flag.
 - **Image pod.** `KAISEN_IMGPROC_URL` (default `http://kaisen-imgproc:8080`, the same-namespace Service) is where the API sends images to be decoded and re-encoded. `KAISEN_IMGPROC_ROLE=1` is set only on that pod (it lets the process start without `FERNET_KEY`; never set it on the API). If the pod is down, uploads answer 503 and nothing else is affected.
 - **Limits** (all `app/config.py`; change by env or code, not in the UI): `KAISEN_UPLOAD_MAX_BYTES_IN` (4 MiB request body), `_MAX_BYTES_OUT` (8 MiB back from the pod), `_MAX_PIXELS` (8 MP), `_MAX_EDGE_IN` (8000 px), `_MAX_EDGE` (stored images are downscaled to 2560 px), `_JPEG_QUALITY`, `_WEBP_QUALITY`, `_MIN_LIBWEBP`, `_SVG_BYTES` (512 KiB), `_SVG_MAX_ELEMENTS` (5000), `_SVG_MAX_DEPTH` (40), `_SVG_MAX_IMAGES` (16 embedded bitmaps per SVG, each re-encoded like an upload), `_SVG_MAX_IMAGE_PIXELS` (16 MP decoded in total per SVG), `_MAX_FILES` (20 per build), `_BUILD_BYTES` (6 MiB of assets per build), `_REF_BYTES` (1 MiB of references per build), `_PROJECT_BYTES` (40 MiB), `_USER_BYTES` (100 MiB), `_PLATFORM_BYTES` (2 GiB) with `_PLATFORM_WARN_PERCENT` (80), `_TEXT_BYTES` (100 KiB per reference), `_READ_BYTES` (20 KiB the model reads per call), `_DESC_MAX` (200), `_NAME_MAX` (40), `_ORIG_MAX` (100), `_KINDS`, `_ASSET_TYPES` (png, jpeg, webp, svg), `_REF_EXTS` (css, html, txt, md), `_RATE_MAX` and `_RATE_WINDOW_SECONDS` (30 uploads per hour per user, project and client IP; rejected tries count), `_IMG_TIMEOUT` (15 s), `_IMG_QUEUE` (2 conversions in flight per API pod, then 503), `_IMG_MEM_MB` (the image process's address-space limit) and `_ORPHAN_DAYS` (1: assets of a deleted build are swept after a day). Every name above is prefixed `KAISEN_UPLOAD_`.
 - **Storage summary.** `GET /admin/kaisen/uploads/summary` and the "Kaisen upload storage" line at the top of Admin > Projects show bytes used against the platform cap, file count and blocklist size, and flag the total from 80%. Files live in the database (`kaisen_assets`) and so in platform database backups.
 - **Takedown and hash search.** Both are API calls (no UI yet). Search: `GET /admin/kaisen/uploads?sha256=&build_id=` finds uploads across builds by stored or as-received hash; it lists uploader emails, so it works from a **web session only** (an admin API key gets 403). Takedown: `DELETE /admin/kaisen/builds/{id}/uploads/{uid}?reason=...&suspend_app=false`. It deletes the bytes and every bundle of the build (the old public bundle URL answers 404), blocklists the stored and original hashes (exact match only, no perceptual matching; a blocked file is refused later with a neutral 422), and with `suspend_app=true` also suspends the live preview. The preview needs a redeploy afterwards. Audit `kaisen.upload_takedown`. Users' own adds, replaces and deletes are audited as `kaisen.upload_add`, `kaisen.upload_replace`, `kaisen.upload_describe`, `kaisen.upload_delete`, and refused adds as `kaisen.upload_rejected`.
-- **What is sanitized.** Raster images are decoded and re-encoded in the pod (metadata dropped, animation refused). SVGs are rebuilt from an allow-list (no script, `foreignObject`, event handlers, animation, external links; CSS only with safe functions, K76). Files used in the site are public once the app is deployed. Matching for takedown is by exact hash only; keep that in mind for the Terms.
+- **What is sanitized.** Raster images are decoded and re-encoded in the pod (metadata dropped, animation refused). SVGs are rebuilt from an allow-list (no script, `foreignObject`, event handlers, animation, external links; CSS only with safe functions, K76). Files used in the site are public once deployed. Takedown matching is exact-hash only; keep that in mind for the Terms.
 - **Before enabling a project.** (1) The `kaisen-imgproc` pod is running (`OPERATIONS.md`). (2) The managed MySQL `max_allowed_packet` is at least 16 MiB (a build with full-size assets stores an up to 11 MiB bundle row); if it is lower, lower `KAISEN_UPLOAD_BUILD_BYTES`. (3) Peak memory of the pod was measured with a roughly 8 MP image. (4) The runtime headers (`nosniff`, CSP on `/uploads/*`) and the sensitive-path guards need the current runtime image to be published and re-pinned; until then an SVG opened directly in its own tab isn't sandboxed on the preview and sanitizing is the only protection. The re-pin for the 2026-11-04 guards is pending (see `KAISEN_OPS.md`). Enable for trusted projects first.
 
 ### Kaisen browser errors
 
 Lets the builder see JavaScript errors that browsers hit on a **static** Kaisen preview, so it can fix them. It ships **off** and needs two switches: you enable the project (**Admin > Projects > Features > Browser errors (Kaisen)**, `PUT /admin/projects/{id}/features` with `kaisen_browser_errors`, audit `kaisen.browser_errors_flag`), then a member turns on the build's own toggle (audit `kaisen.browser_errors_update`). Project owners can't change the project switch. Switching the project off wins over any build's setting; builds that already opted in simply stop reporting on their next deploy.
 
-**Enable it only for projects you trust (K169).** A preview page is tenant code, and anyone who can open the preview can send error text to it. That text reaches the builder model, so it is a prompt-injection channel; Kaisen escapes, caps and labels it as untrusted data, but that reduces the risk and does not remove it. The decision is recorded in `QUESTIONS.md`. The preview serves an unauthenticated, rate-limited report endpoint and an error list protected by a per-deploy token (a secret env var of the preview app, never shown in the API); those paths shadow same-named files in the tenant's site while the feature is on. Python and Node builds are not covered. Caps are in the config table above. Runtime changes need a re-pin of `KAISEN_RUNTIME_IMAGE` (see "Kaisen (Preview)"); until then opted-in builds get "could not be read" from the preview check. Design: `design/kaisen.md` section 18; ops: `KAISEN_OPS.md`.
+**Enable it only for projects you trust (K169).** A preview page is tenant code, and anyone who can open the preview can send error text to it. That text reaches the builder model, a prompt-injection channel; Kaisen escapes, caps and labels it as untrusted data, which reduces the risk without removing it. The decision is recorded in `QUESTIONS.md`. The preview serves an unauthenticated, rate-limited report endpoint and an error list protected by a per-deploy token (a secret env var of the preview app, never shown in the API); while the feature is on, those paths shadow same-named files in the tenant's site. Python and Node builds are not covered. Caps are in the config table above. Runtime changes need a re-pin of `KAISEN_RUNTIME_IMAGE` (see "Kaisen (Preview)"); until then opted-in builds get "could not be read" from the preview check. Design: `design/kaisen.md` section 18; ops: `KAISEN_OPS.md`.
 
 ## Settings
 
@@ -511,19 +500,19 @@ The CPU and memory ceilings can't exceed what one node can schedule (`NODE_CPU_C
 `/admin/users`, `/admin/audit`, `/admin/audit/export`) need a browser session; an admin API key, any scope, gets 403.
 
 The environment variables in the Configuration section (for example `MAX_REPLICAS`, `OVERRIDE_*`, `MAX_APPS_PER_USER`,
-`VOLUME_MAX_GI`, `BACKUP_MAX_BYTES_*`, `BACKUP_OVERRIDE_MAX_BYTES_PER_APP`) now only set the **default** for each setting. A value saved here overrides the
-default; resetting a setting returns it to the env value. Changes take effect within about 5 seconds on every replica and
-are audit-logged (`settings.update`). Lowering a ceiling doesn't touch values already set on apps, it only limits future
+`VOLUME_MAX_GI`, `BACKUP_MAX_BYTES_*`, `BACKUP_OVERRIDE_MAX_BYTES_PER_APP`) only set each setting's **default**. A saved
+value overrides it; resetting returns to the env value. Changes take effect within about 5 seconds on every replica and
+are audit-logged (`settings.update`). Lowering a ceiling leaves values already set on apps alone and limits only future
 changes. The floors (minimums) are fixed in code.
 
 ## Security alerts
 
 A background job (every `SECURITY_ALERT_POLL_SECONDS`, 300) reads the audit log, the login throttle and Kaisen spend and
-raises alerts for machine-speed identity activity (the ARTEX pattern). No AI is involved and nothing is emailed: open the
-alerts in Admin > Security alerts (`GET /admin/security-alerts`, web login only; Health links to it when any are open); the Admin Health payload carries
-`security_alerts_open`. Acknowledge an alert once handled (audited as `security_alert.acknowledge`); the same condition
-merges into one open alert while it stays open (`count`, `last_seen`) and a fresh alert opens only on new evidence after an
-acknowledge. Acknowledged alerts are purged after 30 days and the table is capped at 500 rows.
+raises alerts for machine-speed identity activity (the ARTEX pattern). No AI is involved and nothing is emailed: open
+Admin > Security alerts (`GET /admin/security-alerts`, web login only; Health links to it when any are open; the Admin Health payload carries
+`security_alerts_open`). Acknowledge an alert once handled (audited as `security_alert.acknowledge`). The same condition
+merges into one open alert (`count`, `last_seen`); a fresh one opens only on new evidence after an
+acknowledge. Acknowledged alerts are purged after 30 days; the table is capped at 500 rows.
 
 | Rule (kind) | Fires when | Severity | What to do |
 |---|---|---|---|
@@ -544,12 +533,12 @@ retention); `LOGIN_EMAIL_MAX_FAILS` sets the per-email lockout count rule 4 uses
 
 ## Persistent volumes
 
-Enable with `VOLUMES_ENABLED=1` after the cost is approved. Persistent volumes are block storage, billed per GiB per month for as long as
-the volume exists, including while the app is stopped, so cost is (sum of volume sizes) x the provider's per-GiB price;
-the count and size caps above bound it. What the platform does for an app with a volume:
+Enable with `VOLUMES_ENABLED=1` after the cost is approved. Volumes are block storage billed per GiB per month while
+they exist, including while the app is stopped: cost is (sum of volume sizes) x the provider's per-GiB price, bounded by
+the count and size caps above. For an app with a volume the platform:
 - Renders a PVC `app-<id>-data` (RWO, `VOLUME_STORAGE_CLASS`), mounts it at the app's mount path, and sets the pod
   `fsGroup` 10001 so the non-root user can write.
-- Uses the `Recreate` strategy and exactly one replica (setting replicas above 1 is refused with 409). Every deploy,
+- Uses the `Recreate` strategy and exactly one replica (more is refused with 409). Every deploy,
   restart and node drain is a short outage while the volume detaches and reattaches.
 - Adds `persistentvolumeclaims: 1` and `requests.storage: <size>` to the namespace ResourceQuota.
 - Never deletes the claim on restart or redeploy. It goes with the app: deleting the namespace deletes the claim and, with
@@ -557,7 +546,7 @@ the count and size caps above bound it. What the platform does for an app with a
   `kubectl get storageclass <class> -o jsonpath='{.reclaimPolicy}'` (DigitalOcean's `do-block-storage` is `Delete`; its
   `-retain` variant is not suitable). If a claim ever leaves an orphaned PV, delete the PV by hand; the platform has no
   PersistentVolume permission on purpose.
-- Grow with `PATCH /admin/apps/{id}/resources {"volume_size_gi": N}` (1 to `OVERRIDE_VOLUME_MAX_GI`, default 10, only up). The claim is expanded online: the API supports growing a volume after creation (DigitalOcean's CSI driver expands the filesystem online), but this is not yet tested live on this platform, so plan the size up front.
+- Grow with `PATCH /admin/apps/{id}/resources {"volume_size_gi": N}` (1 to `OVERRIDE_VOLUME_MAX_GI`, default 10, only up). The claim expands online (DigitalOcean's CSI driver expands the filesystem online), but this is not yet tested live on this platform, so plan the size up front.
   The storage class cannot be changed on an existing claim.
 - Users can't detach a volume; deleting the app is the only way to drop it.
 - Backed up by restic file copies once volume backups are on (`BACKUP_KEY_SCOPED=1`, see "Volume backups" under App backups below); until then a volume is one copy of the data.
@@ -566,21 +555,21 @@ Apply `deploy/platform/rbac.yaml` before enabling (it adds namespaced `persisten
 
 ## App backups
 
-Off by default (`BACKUPS_ENABLED=0`): with the flag off nothing runs, no namespace exists and every backup endpoint says so.
-Backs up **databases** (MySQL and PostgreSQL) and **blob storage buckets** of apps that have them, and gives admins a restore
-helper (below), owner downloads and **volume backups** (below, behind `BACKUP_KEY_SCOPED`). **One backup is one set**: a manual click, a scheduled slot or a final backup creates a `backup_sets` row and one run per kind (database, blob storage, volume); the owner sees, downloads (one `.tar.gz` package) and deletes the set as one. **Scheduled backups are opt-in per app** (`BACKUP_DEFAULT_ENABLED`, default `0`; set `1` to make new apps default to on): owners enable them with `PATCH /apps/{id}/backups` / `picopaas backup enable`, and an owner can always run a manual backup. Existing config rows keep their value. Design: `docs/design/backups.md`.
+Off by default (`BACKUPS_ENABLED=0`): nothing runs, no namespace exists and every backup endpoint says so.
+Backs up **databases** (MySQL and PostgreSQL) and **blob storage buckets**, with an admin restore
+helper, owner downloads and **volume backups** (both below; volumes sit behind `BACKUP_KEY_SCOPED`). **One backup is one set**: a manual click, scheduled slot or final backup creates a `backup_sets` row and one run per kind (database, blob storage, volume); the owner sees, downloads (one `.tar.gz` package) and deletes the set as one. **Scheduled backups are opt-in per app** (`BACKUP_DEFAULT_ENABLED`, default `0`; set `1` to make new apps default to on): owners enable them with `PATCH /apps/{id}/backups` / `picopaas backup enable`; a manual backup is always allowed. Existing config rows keep their value. Design: `docs/design/backups.md`.
 
 How it works: a leader-only scheduler job (`BACKUP_TICK_SECONDS`, default 60) queues a run per app at its daily slot
 (`BACKUP_SCHEDULE_HOUR` UTC plus a per-app minute offset) and starts a Kubernetes Job in namespace `picopaas-backup`
 (at most `BACKUP_MAX_CONCURRENT`, one dump per DB server at a time). The Job gets an ephemeral Secret (the app's own DB
-user, repo URL and password, the bucket key), runs `mariadb-dump` or `pg_dump` into `restic backup --stdin`, then
+user, repo URL and password, bucket key), runs `mariadb-dump` or `pg_dump` into `restic backup --stdin`, then
 `restic forget --prune` with the retention below, and the platform deletes the Job and Secret once it records the result.
 A package download's `MANIFEST.json` records `image: {url, tag, digest}` of the app as it was when the backup was taken (null for backups made before this was recorded).
 Each app has its own restic repository per kind (`<BACKUP_PREFIX>apps/<app id>/db` and `.../bucket`) and a random password stored encrypted in the
-platform database (rotated with `FERNET_KEY`; if you lose the key and the database the backups are unreadable).
+platform database (rotated with `FERNET_KEY`; lose the key and the database and the backups are unreadable).
 
 Controls (Admin > Settings, `backup_*` keys; env vars are only the defaults): `backup_max_bytes_total` (platform ceiling), `backup_max_bytes_per_app` (default per-app ceiling), `backup_max_held_per_app` (default 14), `backup_manual_per_hour` (default 1), `backup_export_max_per_hour` (default 3; failed downloads don't count), `backups_enabled_default` (scheduled backups on for new apps).
-- **Rolloff.** Each tick, an app holding more than the max, or at its ceiling, has one backup deleted through the owner-delete machinery (`restic forget --prune` Job, so space is really freed): failed and partial backups first, then the oldest successful; the newest successful backup is never rolled off. Audit `backup.rolled_off`. A scheduled backup that finds the app or the platform at its ceiling is skipped and recorded as a failed backup with the reason ("Backup storage for this app is full (X of Y)" / "...for the platform is full..."); Health > Backups shows it under failures and the storage block warns (`over_cap`) when the platform total is reached.
+- **Rolloff.** Each tick, an app holding more than the max or at its ceiling loses one backup through the owner-delete machinery (a `restic forget --prune` Job, so space is really freed): failed and partial first, then the oldest successful; the newest successful is never rolled off. Audit `backup.rolled_off`. A scheduled backup that finds the app or the platform at its ceiling is skipped and recorded as a failed backup with the reason ("Backup storage for this app is full (X of Y)" / "...for the platform is full..."); Health > Backups shows it under failures and the storage block warns (`over_cap`) when the platform total is reached.
 - **Disable backups for one app.** `PUT /admin/apps/{id}/backups {"admin_disabled": true, "reason": "..."}` (lift with `false`). No scheduled or manual backup runs, the owner cannot re-enable (403), existing backups are kept (the final backup on app delete still runs). The owner sees the reason. Audited (`backup.admin_disabled` / `backup.admin_enabled`). The same call sets a per-app ceiling with `"max_bytes"` (null clears it; audit `backup.ceiling_set`).
 - **Deploy order.** The app image and `BACKUP_IMAGE` must move together: an export Job on an older backup image fails with "the repository is not configured" and the owner is told the platform tooling is out of date. Re-pin `BACKUP_IMAGE` (run the backup-image workflow) before or with the app rollout.
 
@@ -601,7 +590,7 @@ Enable:
 `bucket_last_*` status (an app is `failing` if either kind's last run failed). The Job copies every object of the app's bucket
 into an emptyDir at `/work` with `s5cmd` (pinned, checksum-verified in `images/backup/Dockerfile`), checks that the number of
 files copied equals the number of objects listed, runs `restic backup /work/bucket`, deletes the scratch copy, then forget/prune.
-The app's own bucket key (the platform holds it; there is no separate read-only key per backup) travels in the per-run Secret as
+The app's own bucket key (held by the platform; there is no separate read-only key per backup) travels in the per-run Secret as
 `SRC_*` and reaches only the `s5cmd` process environment, never an argument; the backup bucket's key is a different pair. The
 emptyDir size is `BACKUP_BUCKET_MAX_BYTES` (default 512 MiB, plus headroom; the namespace quota in `deploy/platform/backup.yaml` allows two such Jobs at once, so raise both together): a bucket whose last measured size is larger fails the
 run with a clear error rather than being half-copied. Bucket repo bytes count toward the per-app and platform caps, and a deleted
@@ -612,23 +601,21 @@ backup on the same day (for example a manual one) replaces the earlier one when 
 
 **Restore helper (admin only).** `POST /admin/backups/{run_id}/restore` with `{"target_app_id": N}` (CLI:
 `picopaas admin backup restore <run_id> --to <app>`) restores a succeeded database or bucket run into the target app. It
-**replaces** what is there: for a database the Job runs as the target app's own DB role, drops every table and view, then loads the
-dump (DEFINER clauses are stripped so views and routines are created as the target role); for a bucket it empties the target
-bucket and uploads the snapshot's files, then checks the object count. The run row belongs to the target app (trigger `restore`,
-`source_run_id` points at the backup), so a target can have only one backup or restore active, and the Job/Secret lifecycle is the
-same as a backup's. Restoring over the app the backup came from is refused unless the body has `"overwrite_source": true`
+**replaces** what is there: a database restore runs as the target app's own DB role, drops every table and view, then loads the
+dump (DEFINER clauses are stripped so views and routines are created as the target role); a bucket restore empties the target
+bucket, uploads the snapshot's files, then checks the object count. The run row belongs to the target app (trigger `restore`,
+`source_run_id` points at the backup), so a target has only one backup or restore active; the Job/Secret lifecycle matches a backup's. Restoring over the app the backup came from is refused unless the body has `"overwrite_source": true`
 **and** the app is suspended (`POST /admin/apps/{id}/suspend` first; checked again when the Job starts). The source may be a
 deleted app whose repository is still within its 14 days. Audit: `backup.restore` (the admin, with run ids), then
-`backup.restore_succeeded` / `backup.restore_failed` (actor system). Restores do not touch the target's own backup summary or
-send the owner an event.
+`backup.restore_succeeded` / `backup.restore_failed` (actor system). Restores neither touch the target's backup summary nor send the owner an event.
 
-**Owner restore (self-serve).** App owners and members restore their own app's succeeded database or bucket backup from App health (`POST /apps/{id}/backups/{run_id}/restore`, body `{"confirm": "<app name>"}`; User Guide section 7b). Same app only, so an admin is still needed to restore into another app, from a deleted app's retained backup, or a volume. A one-part safety backup of the current data is queued first and the restore starts only if it succeeds (it counts toward the manual-backups-per-hour limit). One backup or restore per app at a time, and `OWNER_RESTORES_PER_DAY` per app per rolling 24 hours (429). It is refused on a suspended app, including one suspended after the restore was queued. Audit: `backup.restore_requested` (the requester), then `backup.restore_succeeded` / `backup.restore_failed`; the app gets an event of kind `restore`. Watch progress in `GET /apps/{target}/backups`. Restoring a database snapshot taken on one engine into an app
+**Owner restore (self-serve).** App owners and members restore their own app's succeeded database or bucket backup from App health (`POST /apps/{id}/backups/{run_id}/restore`, body `{"confirm": "<app name>"}`; User Guide section 7b). Same app only: restoring into another app, from a deleted app's retained backup, or a volume still needs an admin. A one-part safety backup of the current data is queued first and the restore starts only if it succeeds (it counts toward the manual-backups-per-hour limit). One backup or restore per app at a time, and `OWNER_RESTORES_PER_DAY` per app per rolling 24 hours (429). It is refused on a suspended app, including one suspended after the restore was queued. Audit: `backup.restore_requested` (the requester), then `backup.restore_succeeded` / `backup.restore_failed`; the app gets an event of kind `restore`. Watch progress in `GET /apps/{target}/backups`. Restoring a database snapshot taken on one engine into an app
 on the other fails with "wrong engine". Run ids come from `GET /apps/{id}/backups` (`runs[]`, status `succeeded`). A snapshot
 that retention already pruned fails with "restoring the snapshot from the repository failed".
 
 **A backup Job that shows Running and prints nothing.** Inside the DO VPC the Spaces endpoint resolves to a private IP, which the
-namespace's "public addresses only" rule excludes; restic then retries the connection silently for ~15 minutes per command. The
-platform now keeps a NetworkPolicy `allow-egress-spaces` (the endpoint's private /32s on 443) current from the scheduler tick
+namespace's "public addresses only" rule excludes; restic then retries silently for ~15 minutes per command. The
+platform keeps a NetworkPolicy `allow-egress-spaces` (the endpoint's private /32s on 443) current from the scheduler tick
 (the Role in `backup.yaml` grants that), the script prints `PICOPAAS_STEP ...` progress lines (read them with
 `kubectl -n picopaas-backup logs job/bk-<run id>` or the diag workflow), every network step runs under `timeout`
 (`QUICK_TIMEOUT` 120 s, `LONG_TIMEOUT` 1500 s), `mariadb-dump --connect-timeout=20` / `PGCONNECT_TIMEOUT=20`, Jobs have
@@ -637,25 +624,12 @@ after that deadline even if Kubernetes never reports it, freeing its DB-server s
 
 Knobs (defaults in `app/config.py`): retention `BACKUP_KEEP_LAST` = 3 (newest snapshots per repo group, always restorable), `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY` and `BACKUP_KEEP_MONTHLY` = 1 / 1 / 1 (Chas, 2026-10-23: owners archive anything older themselves); per-app cap
 `BACKUP_MAX_BYTES_PER_APP` = 2 GiB; platform cap `BACKUP_MAX_BYTES_TOTAL` = 100 GiB (warning at 80%); `BACKUP_UPLOAD_LIMIT_KIB`
-(2048 per Job); `BACKUP_JOB_DEADLINE_SECONDS` (1800); `BACKUP_DELETED_RETENTION_DAYS` (14); `BACKUP_DEFAULT_ENABLED` (0); `BACKUP_EXPORT_TTL_SECONDS` (3600); `BACKUP_KEY_SCOPED` (0; the gate for volume backups, see above); `BACKUP_VOLUME_UPLOAD_LIMIT_KIB` (2048); `BACKUP_VOLUME_EXPORT_MAX_BYTES` (1 GiB); `BACKUP_EXPORT_MAX_PER_HOUR` (3 downloads per app per hour); `PICOPAAS_VERSION` (`dev`, stamped in a package's manifest). A release that adds sets or volume backups needs the backup image republished and `BACKUP_IMAGE` re-pinned (new `MODE=prune|package`, `KIND=volume`), plus the deploy (migration `a7d3e9b1c5f2` creates `backup_sets` and groups existing runs into sets). Backup bytes do not count against
-the 50 MB database or 100 MB storage caps. Over a cap, the backup is skipped with a failed run and an app event, never silently.
+(2048 per Job); `BACKUP_JOB_DEADLINE_SECONDS` (1800); `BACKUP_DELETED_RETENTION_DAYS` (14); `BACKUP_DEFAULT_ENABLED` (0); `BACKUP_EXPORT_TTL_SECONDS` (3600); `BACKUP_KEY_SCOPED` (0; the gate for volume backups, see above); `BACKUP_VOLUME_UPLOAD_LIMIT_KIB` (2048); `VOLUME_FS_GROUP` (pod `fsGroup` of the volume backup Job); `BACKUP_VOLUME_EXPORT_MAX_BYTES` (1 GiB); `BACKUP_EXPORT_MAX_PER_HOUR` (3 downloads per app per hour); `PICOPAAS_VERSION` (`dev`, stamped in a package's manifest). A release that adds sets or volume backups needs the backup image republished and `BACKUP_IMAGE` re-pinned (new `MODE=prune|package`, `KIND=volume`), plus the deploy (migration `a7d3e9b1c5f2` creates `backup_sets` and groups existing runs into sets). Backup bytes do not count against
+the 50 MB database or 100 MB storage caps. Over a cap, the backup is skipped with a failed run and an app event.
 
-**Volume backups (kind `volume`).** The one backup Job that runs in a TENANT namespace, so it is gated: nothing volume-related runs, and the API/UI say "Volume backups need a bucket-scoped backup key; ask the admin.", until `BACKUP_KEY_SCOPED=1` in `picopaas-env`. Set it only after replacing the shared full-access Spaces key with a key limited to the backup bucket (decisions log 2026-10-23): the volume Job's per-run Secret holds `BACKUP_ACCESS_KEY_ID` / `BACKUP_SECRET_ACCESS_KEY` inside `app-<id>`. What the gate switches on, per app with a volume:
-- A Job `bk-<run id>` plus an ephemeral Secret in `app-<id>`: the PVC mounted `readOnly` at `/volume`, `requiredDuringScheduling` podAffinity to the app pod (`app=app-<id>`, topology hostname; none when the app is suspended, because the RWO volume is detached then), pod `fsGroup` `VOLUME_FS_GROUP` and `runAsUser` the app's `run_as_uid` (default `VOLUME_FS_GROUP`), non-root, read-only root filesystem, all capabilities dropped, seccomp RuntimeDefault, `automountServiceAccountToken: false` (no ServiceAccount), `backoffLimit: 0`, `activeDeadlineSeconds` `BACKUP_JOB_DEADLINE_SECONDS`, `restic --limit-upload` `BACKUP_VOLUME_UPLOAD_LIMIT_KIB` (2048). Requests 50m / 128Mi, limits 200m / 320Mi / 200Mi scratch, clamped to the app's own limits because the namespace LimitRange rejects a container above them. restic backs up `/volume` with `--host app`, so retention groups one series. It needs `App.volume_phase == Bound` (else the run fails "the volume isn't ready yet" instead of waiting for a claim).
-- The reconciler widens `app-quota` by exactly one backup pod (pods +1, CPU, memory, scratch) and renders the `allow-egress-backup` NetworkPolicy: the backup pod (label `picopaas.io/backup=1`) gets DNS plus HTTPS (443) to public addresses and the Spaces endpoint's private VPC /32s, nothing else. The app's own allow-* policies then skip that label (`podSelector` `DoesNotExist`), otherwise the Job would inherit the app's internet and database rules. Apps without a volume, or with the gate off, render exactly what they did before (their policies still select every pod).
-- `deploy/platform/rbac.yaml` (`picopaas-app-ns`) now grants `batch/jobs` get/list/create/delete inside app namespaces (secrets and pod reads were already there). Apply it before turning the gate on; it is a ClusterRole update, so existing RoleBindings pick it up.
-- Retention is NOT in the tenant Job (restic prune is the memory-hungry part): when a volume backup succeeds the platform queues a `trigger=prune` run, a `MODE=prune` Job in `picopaas-backup` (`forget --keep-* --group-by host,paths --prune`), which also records the repo size. Hidden from the owner; audit `backup.pruned` / `backup.prune_failed`. Delete (forget) and purge of a volume repo run in `picopaas-backup` like the other kinds.
-- A leftover per-run Secret in an app namespace is swept by the tick (apps with a volume run in the last 2 days).
-- Files the app's UID cannot read make the volume part fail ("some files on the volume could not be read"; the incomplete snapshot is forgotten), and the set shows `partial`. Restore of a volume is phase 2 (the data is in the repo and downloadable; there is no restore endpoint yet).
+**Volume backups (kind `volume`).** Gated: until `BACKUP_KEY_SCOPED=1` in `picopaas-env`, nothing volume-related runs and the API/UI say "Volume backups need a bucket-scoped backup key; ask the admin." Set it only after replacing the shared full-access Spaces key with a key limited to the backup bucket (decisions log 2026-10-23), because this one Job runs in the TENANT namespace and holds `BACKUP_ACCESS_KEY_ID` / `BACKUP_SECRET_ACCESS_KEY` in a per-run Secret there. Apply `deploy/platform/rbac.yaml` (`picopaas-app-ns`, grants `batch/jobs` get/list/create/delete in app namespaces) before turning the gate on. Volume backups need the volume `Bound` (else the run fails "the volume isn't ready yet"). Retention runs as a separate hidden `trigger=prune` run in `picopaas-backup` (audit `backup.pruned` / `backup.prune_failed`). Files the app's UID cannot read fail the volume part ("some files on the volume could not be read"), and the set shows `partial`. Restore of a volume is phase 2: the data is in the repo and downloadable; there is no restore endpoint yet. Job spec, quota widening and NetworkPolicy details: `design/backups.md` "Moved from ADMIN_GUIDE (2026-12-04)".
 
-**Owner downloads (export).** `POST /apps/{id}/backups/{run_id}/download` queues a `trigger=export` run (it does not block backups
-or the final backup, and does not touch the app's backup summary). The tick starts a Job in `picopaas-backup` with `MODE=export`:
-`restic dump` of the snapshot into one file (`.sql.gz` / `.pgdump` / `.tar.gz`) uploaded with `s5cmd` to the backup bucket under
-`exports/<app id>/<export id>.<ext>` using the backup key. A whole-backup download (`POST /apps/{id}/backups/sets/{set_id}/download`) is ONE `MODE=package` Job (not one per part plus a combine step: an app's repos share a password, so one Secret covers them, and there is no intermediate object to track or sweep): it dumps each succeeded part to scratch, writes `MANIFEST.json` (app, set id, created_at, engine, `PICOPAAS_VERSION`, parts with bytes and sha256) and streams `tar | gzip -1 | s5cmd pipe` straight to `exports/<app>/<export id>.tar.gz`, so the package is never stored a second time. Scratch is the sum of the parts (database 256 MiB, bucket 2 x `BACKUP_BUCKET_MAX_BYTES` + 64, volume `BACKUP_VOLUME_EXPORT_MAX_BYTES` (1 GiB) + 64); a volume snapshot larger than that is refused with a fixed error. Only one package Job runs at a time platform-wide. Set `PICOPAAS_VERSION` in `picopaas-env` to stamp the manifest (default `dev`); the API presigns a GET (10 minutes) when the owner polls
-`GET /apps/{id}/backups/exports/{export_id}`. The scheduler tick deletes export objects older than `BACKUP_EXPORT_TTL_SECONDS` (3600; swept at most every
-5 minutes). Limits: 3 downloads per app per hour, one active export per app. Same NetworkPolicy, timeouts, step lines,
-`backoffLimit: 0` and deadline as backups; the Job's scratch emptyDir is 256 MiB (database) or 2 x `BACKUP_BUCKET_MAX_BYTES` + 64 MiB (bucket), so the
-namespace ephemeral-storage quota in `backup.yaml` is 4Gi. Audit `backup.download` / `backup.export_succeeded` / `backup.export_failed`.
+**Owner downloads (export).** `POST /apps/{id}/backups/{run_id}/download` queues a `trigger=export` run; a whole-backup download (`POST /apps/{id}/backups/sets/{set_id}/download`) produces one `.tar.gz` package with a `MANIFEST.json` (stamped with `PICOPAAS_VERSION` from `picopaas-env`, default `dev`). The owner polls `GET /apps/{id}/backups/exports/{export_id}` and gets a 10-minute presigned link. Exports are deleted after `BACKUP_EXPORT_TTL_SECONDS` (3600). Limits: 3 downloads per app per hour, one active export per app, one package Job at a time platform-wide, a volume snapshot over `BACKUP_VOLUME_EXPORT_MAX_BYTES` (1 GiB) refused. The namespace ephemeral-storage quota in `backup.yaml` is 4Gi to fit the scratch space. Audit `backup.download` / `backup.export_succeeded` / `backup.export_failed`. Job internals: `design/backups.md` "Moved from ADMIN_GUIDE (2026-12-04)".
 
 Backup audit actions (creating, deleting and downloading backups are all logged; details never hold a URL, object key or credential):
 
@@ -675,15 +649,14 @@ Backup audit actions (creating, deleting and downloading backups are all logged;
 | `backup.restore_requested` | owner or member | owner self-serve restore (`backup.restore_succeeded` / `_failed` follow) | |
 | `backup.config_changed`, `backup.retained` | owner / system | settings change; repos kept after app delete | |
 
-The audit UI and `GET /admin/audit/export` show actions as plain strings, so the new names need no change there.
 **Going live needs: republish the backup image (backup-image workflow), re-pin `BACKUP_IMAGE` in `picopaas-env`, and deploy (migration `e5b1c7d9a2f4`, quota change).**
 
 Monitoring: `GET /admin/backups` and the `backups` block of `GET /admin/health` give ok / pending / stale (no success in
 36 hours, 8 days for weekly) / failing counts, repo bytes against the cap and per-app detail. A failed run also adds a
 `backup_failed` event to the app and an audit row (`backup.failed`, actor system).
 
-Deleting an app: when scheduled backups are on for it, the platform takes one final backup (the delete waits for it, at most two hours, and a failure does not block
-it); when they are off (the opt-in default) no final backup is taken and the delete does not wait, but repositories left by earlier manual backups are still kept 14 days and purged (a deliberate choice: a disabled app is one whose owner declined automatic protection, and a final backup of a never-backed-up app would store data nobody asked us to keep). Either way the platform keeps the repositories for 14 days, then purges them (`backup.retained` is audited). Purge forgets all snapshots and prunes the
+Deleting an app: when scheduled backups are on for it, the platform takes one final backup (the delete waits for it, at most two hours; a failure does not block
+it). When they are off (the opt-in default) no final backup is taken and the delete does not wait, but repositories left by earlier manual backups are still kept 14 days and purged (deliberate: a disabled app's owner declined automatic protection, and a final backup of a never-backed-up app would store data nobody asked us to keep). Either way the platform keeps the repositories for 14 days, then purges them (`backup.retained` is audited). Purge forgets all snapshots and prunes the
 data; restic's small config and key files stay in the bucket. DigitalOcean's own managed-database backups remain the
 disaster layer underneath.
 
@@ -694,8 +667,7 @@ tool for this ships with phase 1b).
 
 - **More compute:** add nodes (or raise the autoscaler maximum and set `MAX_NODES` to match). Apps request a small
   CPU/memory slice and are capped higher, so density is set by requests: node allocatable divided by the default
-  request, minus the platform and add-ons. Plan for a handful of apps per small node; check the Health page, since
-  capacity is reported against the limits.
+  request, minus the platform and add-ons. Plan a handful of apps per small node; Health reports capacity against limits.
 - **More databases:** register another server of the same engine and raise capacity by `max_databases`. Keep
   per-app connection caps times databases within each server's connection limit; the connection budget, not disk, is
   usually the first wall (especially on small PostgreSQL servers).
@@ -703,12 +675,12 @@ tool for this ships with phase 1b).
 - **Platform replicas:** run two or more for availability. Only the lock holder runs the reconciler and quota jobs, so
   extra replicas add API capacity and failover, not reconcile speed. Run a PodDisruptionBudget once you have two nodes.
 - **Single node:** recycling a node (provider upgrades, autoscaling) causes a brief blip, and all platform replicas
-  share that node. Spread across nodes for real availability.
-- **Costs and caps:** every new paid resource should be budgeted before you add it.
+  share it. Spread across nodes for real availability.
+- **Costs and caps:** budget every new paid resource before adding it.
 
 ### Failed backups and the sweeper
 
-Every `BACKUP_SWEEP_MINUTES` (10) the leader runs `app/backup_sweeper.py`. It fails runs stuck in `running`/`queued` whose Job is gone or past its deadline ("interrupted (platform restart or job lost)", with an app event; a Job that actually finished while the API was down is recorded normally), puts a stuck `deleting` backup back to `succeeded`, deletes unmatched backup Jobs, pods and per-run Secrets (platform and `app-*` namespaces, older than 15 min), aborts incomplete multipart uploads older than 24 h, and removes empty sets, dangling set links and exports of vanished runs. Tunables (defaults in `app/config.py`): `BACKUP_SWEEP_LIMIT` (50 objects or rows per phase per sweep), `BACKUP_QUEUED_MAX_SECONDS` (12 h, a queued run older than this never got a slot), `BACKUP_ORPHAN_MIN_AGE_SECONDS` (900), `BACKUP_STALE_UPLOAD_SECONDS` (24 h). Volume sizes shown to owners are measured by small stat Jobs at most every `VOLUME_STAT_INTERVAL_SECONDS` (900), each stopped after `VOLUME_STAT_DEADLINE_SECONDS` (120). Restic snapshots with no DB row and repo prefixes with no config row are never deleted, only listed as `orphan_repos`. Deletions are audited as `backup.orphan_cleaned` (counts only). The last result is `sweeper` in `GET /admin/health/backups` (`last_run_at`, `cleaned`, `errors`, `orphan_repos`). Details: `docs/design/backups.md` section 11.
+Every `BACKUP_SWEEP_MINUTES` (10) the leader runs `app/backup_sweeper.py`. It fails runs stuck in `running`/`queued` whose Job is gone or past its deadline ("interrupted (platform restart or job lost)", with an app event; a Job that finished while the API was down is recorded normally), puts a stuck `deleting` backup back to `succeeded`, deletes unmatched backup Jobs, pods and per-run Secrets (platform and `app-*` namespaces, older than 15 min), aborts incomplete multipart uploads older than 24 h, and removes empty sets, dangling set links and exports of vanished runs. Tunables (defaults in `app/config.py`): `BACKUP_SWEEP_LIMIT` (50 objects or rows per phase per sweep), `BACKUP_QUEUED_MAX_SECONDS` (12 h, a queued run older than this never got a slot), `BACKUP_ORPHAN_MIN_AGE_SECONDS` (900), `BACKUP_STALE_UPLOAD_SECONDS` (24 h). Volume sizes shown to owners are measured by small stat Jobs at most every `VOLUME_STAT_INTERVAL_SECONDS` (900), each stopped after `VOLUME_STAT_DEADLINE_SECONDS` (120). Restic snapshots with no DB row and repo prefixes with no config row are never deleted, only listed as `orphan_repos`. Deletions are audited as `backup.orphan_cleaned` (counts only). The last result is `sweeper` in `GET /admin/health/backups` (`last_run_at`, `cleaned`, `errors`, `orphan_repos`). Details: `docs/design/backups.md` section 11.
 
 ## Backups and upgrades
 
