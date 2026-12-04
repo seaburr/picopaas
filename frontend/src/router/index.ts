@@ -10,9 +10,9 @@ const router = createRouter({
     return saved || { top: 0 }
   },
   routes: [
-    { path: '/guide', redirect: '/guide/user' },
+    { path: '/guide', redirect: '/guide/start' },
     { path: '/guide/admin', component: () => import('../views/GuideView.vue'), meta: { title: 'Admin guide', requiresAuth: true, requiresAdmin: true } },
-    { path: '/guide/:doc(user|api|cli|recipes)', component: () => import('../views/GuideView.vue'), meta: { title: 'Docs' } }, // public, no auth
+    { path: '/guide/:doc(start|user|api|cli|recipes)', component: () => import('../views/GuideView.vue'), meta: { title: 'Docs' } }, // public, no auth
     { path: '/pending', component: () => import('../views/AccountStatusView.vue'), meta: { requiresAuth: true, title: 'Account status' } },
     { path: '/login', component: () => import('../views/LoginView.vue'), meta: { title: 'Log in' } },
     { path: '/register', component: () => import('../views/RegisterView.vue'), meta: { title: 'Request access' } },

@@ -19,7 +19,7 @@ const route = useRoute()
       <div class="mt-4 flex gap-2">
         <RouterLink v-if="auth.user" :to="projects.appsHome" class="btn-primary">Go to your apps</RouterLink>
         <RouterLink v-else to="/login" class="btn-primary">Log in</RouterLink>
-        <RouterLink to="/guide/user" class="btn-secondary">Read the docs</RouterLink>
+        <RouterLink to="/guide/start" class="btn-secondary">Read the docs</RouterLink>
       </div>
     </div>
   </main>

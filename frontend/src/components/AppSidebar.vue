@@ -260,6 +260,7 @@ function skip(e: Event) {
 }
 
 const DOCS = [
+  { to: '/guide/start', title: 'Start here' },
   { to: '/guide/user', title: 'User guide' },
   { to: '/guide/api', title: 'API' },
   { to: '/guide/cli', title: 'CLI' },

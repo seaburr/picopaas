@@ -167,7 +167,7 @@ const MARKS = [
       <div class="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <RouterLink :to="projectNewApp(pidNum)" class="btn-primary">New app</RouterLink>
         <button type="button" class="btn-secondary" @click="trySample">Try a sample app</button>
-        <RouterLink to="/guide/user" class="btn-ghost">Read the guide</RouterLink>
+        <RouterLink to="/guide/start" class="btn-ghost">Read the guide</RouterLink>
       </div>
       <p class="help">The sample deploys podinfo (<span class="mono">{{ SAMPLE_APP.image }}</span>, port <span class="mono">{{ SAMPLE_APP.port }}</span>), a tiny demo web app.</p>
     </div>

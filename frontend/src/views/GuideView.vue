@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
+import startMd from '@docs/START.md?raw'
 import userMd from '@docs/USER_GUIDE.md?raw'
 import apiMd from '@docs/API.md?raw'
 import cliMd from '@docs/CLI.md?raw'
@@ -12,6 +13,7 @@ import { getAdminGuide } from '../api/admin'
 import { useAuthStore } from '../stores/auth'
 
 const PUBLIC_DOCS = {
+  start: { title: 'Start here', md: startMd },
   user: { title: 'User guide', md: userMd },
   api: { title: 'API', md: apiMd },
   cli: { title: 'CLI', md: cliMd },
@@ -27,7 +29,7 @@ const DOCS = computed<Record<string, { title: string }>>(() => ({
 }))
 
 const route = useRoute()
-const doc = computed<DocKey>(() => (route.path === '/guide/admin' ? 'admin' : (route.params.doc as DocKey) || 'user'))
+const doc = computed<DocKey>(() => (route.path === '/guide/admin' ? 'admin' : (route.params.doc as DocKey) || 'start'))
 
 // The admin guide is never bundled: fetched from the admin-only endpoint.
 const adminMd = ref('')
@@ -52,6 +54,7 @@ const slug = (t: string) =>
   t.toLowerCase().replace(/[`*_]/g, '').replace(/[^a-z0-9 -]/g, '').trim().replace(/[ -]+/g, '-')
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const LINKS: Record<string, string> = {
+  'START.md': '/guide/start',
   'USER_GUIDE.md': '/guide/user',
   'API.md': '/guide/api',
   'CLI.md': '/guide/cli',

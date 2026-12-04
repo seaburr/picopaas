@@ -81,7 +81,7 @@ async function go(to: string) {
       </label>
       <div class="mt-4 flex flex-col-reverse gap-2 border-t border-pico-border pt-3 sm:flex-row sm:justify-end">
         <button type="button" class="btn-secondary" :disabled="busy" @click="close">Dismiss</button>
-        <button type="button" class="btn-secondary" :disabled="busy" @click="go('/guide/user#0-getting-started')">Read the guide</button>
+        <button type="button" class="btn-secondary" :disabled="busy" @click="go('/guide/start')">Read the guide</button>
         <button type="button" class="btn-primary" data-autofocus :disabled="busy" @click="go('/templates')">Deploy your first app</button>
       </div>
     </div>
