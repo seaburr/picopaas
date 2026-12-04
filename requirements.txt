@@ -1,4 +1,5 @@
 fastapi==0.165.0
+starlette>=1.0.1  # floor: "BadHost" fix (pentest 2026-12-03); fastapi pins the exact version
 uvicorn[standard]==0.54.0
 SQLAlchemy==2.1.9
 alembic==1.20.1
