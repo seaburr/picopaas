@@ -5,6 +5,10 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-03 [scm-security] START: push landing page installable-apps item (98eb46b) and ledger; docs/blog/ left uncommitted (ui-ux task).
+- 2026-12-03 [marketing-writer] DONE: landing.html Kaisen list gets one item "Installable on a phone" (PWA, Workout log starter, data stays on device, not store apps). Approved by Chas, committed 98eb46b.
+- 2026-12-03 [marketing-writer] START: landing copy for installable web apps (PWA) in Kaisen.
+- 2026-12-03 [release-blogger] START+DONE: devlog draft (not published, Chas reviews) release-kaisen-installable-web-apps, installable web apps (PWA) in Kaisen, two iPhone screenshots.
 - 2026-12-03 [scm-security] START: push iOS icon wording fix (builder prompt) and installable-apps docs.
 - 2026-12-03 [manager] DONE: PWA phone test (Chas, iPhone): installs, opens full screen, works offline; icon is a blue 'W' letter tile (iOS has no SVG icon support). Desktop Chrome via CDP: no manifest errors, no installability errors, so the SVG icon is accepted (no Android device to test). Builder prompt, USER_GUIDE and ROADMAP corrected ('screenshot' -> letter tile); PNG icons listed as the optional next step.
 - 2026-12-03 [manager] DONE: USER_GUIDE 'Installable apps' expanded (Chas asked whether install steps exist): install table (Android Chrome, iOS Safari, desktop Chrome/Edge), offline and data (localStorage per device; iOS installed app storage separate from Safari; export/import), updates and removal.
