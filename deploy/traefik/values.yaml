@@ -7,7 +7,8 @@
 # API). Traefik's own CRDs ARE installed (default helm behaviour, do NOT pass --skip-crds) and the
 # kubernetesCRD provider stays enabled, solely so the `default` TLSStore (a CRD) can point at the
 # wildcard cert. Per-app Ingresses carry `tls: [{hosts: [...]}]` with no secretName and are served
-# that default cert. If we ever dropped the TLSStore, --skip-crds + kubernetesCRD off would be safe.
+# that default cert. The TLS policy (deploy/traefik/tlsoption.yaml, a TLSOption) is applied by kubectl from deploy.yml and
+# bootstrap.yml, not by this chart: one owner, and a normal deploy picks changes up without a helm run. If we ever dropped the TLSStore, --skip-crds + kubernetesCRD off would be safe.
 #
 # DO allocates the Load Balancer implicitly when the Service is created (Terraform does NOT create
 # it; see infra/variables.tf wildcard_lb_ip). Read the IP with `kubectl -n traefik get svc traefik`.

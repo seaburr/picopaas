@@ -1,0 +1,38 @@
+name: tls-policy
+
+# Daily + on demand: probe the live edge against the TLS policy (deploy/traefik/tlsoption.yaml, docs/ARCHITECTURE.md
+# "TLS policy"). Fails on TLS 1.0/1.1, any TLS 1.2 suite outside the AEAD ECDHE list (CBC etc.), or TLS 1.3 not
+# negotiating X25519MLKEM768. The probe is a small Go program (crypto/tls, Go >= 1.25) because the runner's openssl
+# is 3.0 (no ML-KEM); actions/setup-go (pinned by SHA) installs Go 1.25.x, not the runner's preinstalled one. Read-only, needs no secrets.
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+    inputs:
+      hosts:
+        description: "Space-separated hosts to probe (default: platform + blog)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.25"
+          cache: false
+      - name: Probe TLS policy
+        env:
+          HOSTS: ${{ inputs.hosts }}
+        run: |
+          go version
+          minor=$(go env GOVERSION | sed -n 's/^go1\.\([0-9][0-9]*\).*/\1/p')
+          [ "${minor:-0}" -ge 25 ] || { echo "::error::runner Go is older than 1.25 (needs ConnectionState.CurveID)"; exit 1; }
+          # Unquoted on purpose: split the space-separated list into one argument per host.
+          # shellcheck disable=SC2086
+          go run scripts/tlscheck/main.go ${HOSTS:-platform.picopaas.xyz blog.picopaas.xyz}
