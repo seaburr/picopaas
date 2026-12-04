@@ -5,6 +5,7 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-04 [scm-security] DONE: pushed 24607af (fix(site): landing connector), 4a068ea (docs: ledger). gitleaks clean per commit. CI 47321831806 green, image 47321831896 green, deploy 47323525815 green. Live: grep -c "M42 53 L 58 53" on picopaas.xyz = 1. Pushed without security review (static SVG path change).
 - 2026-12-04 [scm-security] START: commit/push landing connector fix, watch CI/image/deploy, verify live.
 - 2026-12-04 [manager] DONE: landing hero diagram: middle connector (app -> Object Storage) was M42 52 L 58 53 (sloped); now M42 53 L 58 53. Checked in Chrome at 1440 and 390 px. Chas reported.
 - 2026-12-03 [scm-security] DONE: pushed 8fcaa8a (test: coverage pass), 3e71aa4 (feat(edge): TLS policy; rollback `kubectl -n traefik delete tlsoption default`), e19715c (docs); picopaas-security fa4a7e9 (K182 status). CI 47260936529 green, image 47260936541, deploy 47262492936 green (tlsoption created). tlscheck local + tls-policy.yml run 47262676691 pass; platform and blog 200. gitleaks clean per commit. Pushed without security review of the TLS change beyond infra-ops' local proof.
