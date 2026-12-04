@@ -5,6 +5,8 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-04 [scm-security] START: commit/push landing connector fix, watch CI/image/deploy, verify live.
+- 2026-12-04 [manager] DONE: landing hero diagram: middle connector (app -> Object Storage) was M42 52 L 58 53 (sloped); now M42 53 L 58 53. Checked in Chrome at 1440 and 390 px. Chas reported.
 - 2026-12-03 [scm-security] DONE: pushed 8fcaa8a (test: coverage pass), 3e71aa4 (feat(edge): TLS policy; rollback `kubectl -n traefik delete tlsoption default`), e19715c (docs); picopaas-security fa4a7e9 (K182 status). CI 47260936529 green, image 47260936541, deploy 47262492936 green (tlsoption created). tlscheck local + tls-policy.yml run 47262676691 pass; platform and blog 200. gitleaks clean per commit. Pushed without security review of the TLS change beyond infra-ops' local proof.
 - 2026-12-03 [scm-security] START: commit/push coverage tests, TLS policy, docs; K182 status line in picopaas-security; then watch CI/deploy and tls-policy check.
 - 2026-12-03 [scm-security] DONE: pushed 5f90158 (fix(auth): __Host- session cookie, K181; deploy logs every user out once), 6223979 (chore(deps): starlette floor, SHA comment), c4c943f (docs: blog restyle, pentest questions, ledger); private repo a9090d6 (PENTEST 2026-12-03). gitleaks clean per commit. CI 47257340271 green, image 47257340275 green, deploy 47258632501 green. Live: POST /auth/logout sets `__Host-session` with Secure, HttpOnly, Path=/. Pushed without a fresh full local pytest; relied on 49 focused tests + CI.
