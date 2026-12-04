@@ -1,0 +1,207 @@
+{
+  "taken": "2026-12-03",
+  "note": "Roll back by restoring these values in Ghost admin or PUT /settings/. No secrets.",
+  "settings": {
+    "title": "PicoPaaS Devlog",
+    "description": "Build notes and releases from a tiny PaaS for throwaway projects.",
+    "heading_font": "",
+    "body_font": "",
+    "logo": "",
+    "cover_image": "https://static.ghost.org/v5.0.0/images/publication-cover.jpg",
+    "icon": "https://pp-98-w4fru8.atl1.digitaloceanspaces.com/2026/10/favicon.png",
+    "accent_color": "#FF1A75",
+    "codeinjection_head": "<!-- picopaas-brand: source of truth in deploy/ghost/ ; applied via Ghost Admin API. Theme: Source (html font-size is 62.5%, so 1rem = 10px). -->\n<style>\n/* picopaas-brand */\n:root{\n  --pp-bg:#0d0d14;--pp-panel:#14141d;--pp-card:#1a1a26;--pp-border:#33334a;\n  --pp-primary:#3a6bd0;--pp-accent:#93b4ec;--pp-text:#f4f4f5;--pp-muted:#b9b9c6;\n  --pp-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;\n  --pp-sans:Inter,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;\n  /* Source theme variables: one dark surface, high-contrast text */\n  --background-color:#0d0d14;\n  --color-white:#fff;--color-black:#000;\n  --color-darker-gray:#f4f4f5;--color-dark-gray:#d4d4dc;\n  --color-primary-text:#f4f4f5;--color-secondary-text:#b9b9c6;\n  --color-lighter-gray:#1a1a26;--color-light-gray:#33334a;--color-mid-gray:#5a5a72;\n  --color-border:#33334a;--color-dark-border:#8a8aa3;\n  --ghost-accent-color:#3a6bd0;\n  --font-sans:var(--pp-sans);--font-serif:var(--pp-sans);--font-serif-alt:var(--pp-sans);--font-mono:var(--pp-mono);\n  --gh-font-heading:var(--pp-sans);--gh-font-body:var(--pp-sans);\n}\nhtml{color-scheme:dark}\nhtml,body,.gh-viewport,.gh-main,.gh-navigation,.gh-navigation-actions,.gh-footer,.gh-outer{background:var(--pp-bg)!important;color:var(--pp-text)}\nbody{font-family:var(--pp-sans)!important;font-size:1.7rem;line-height:1.65}\na{text-underline-offset:3px}\n.gh-content a:not(.kg-btn):not(.kg-bookmark-container):not(.kg-bookmark-container *){color:var(--pp-accent);text-decoration:underline;text-decoration-color:rgba(147,180,236,.45)}\n.gh-content a:hover{color:#fff}\na:focus-visible,button:focus-visible{outline:2px solid var(--pp-accent);outline-offset:2px;border-radius:6px}\n::selection{background:rgba(58,107,208,.55);color:#fff}\n\n/* ---- masthead: compact wordmark, no stock cover, no hero form ---- */\n.gh-navigation{height:76px;border-bottom:1px solid var(--pp-border)}\n.gh-navigation-logo{font-size:2.2rem!important;font-weight:700!important;letter-spacing:-.02em!important;color:#fff!important}\n.gh-navigation-logo:before{content:\"\";display:inline-block;width:.55em;height:.55em;margin-right:.5em;border-radius:3px;background:var(--pp-primary);vertical-align:.05em}\n.gh-navigation .nav a,.gh-navigation-menu a{font-size:1.6rem;font-weight:500;color:var(--pp-muted)!important;text-decoration:none}\n.gh-navigation .nav a:hover,.gh-navigation .nav-current a{color:#fff!important}\n.gh-icon-button{color:var(--pp-muted)!important}\n.gh-icon-button:hover{color:#fff!important}\n.gh-header-image,.gh-header.is-classic.has-image:before{display:none!important}\n.gh-header.is-classic{padding-block:56px 20px!important;margin-top:0}\n.gh-header.is-classic .gh-header-inner{align-items:flex-start;text-align:left;max-width:var(--container-width,1320px);gap:0}\n.gh-header-inner,.gh-header.is-classic.has-image .gh-header-inner{color:var(--pp-text)}\n.gh-header-title{font-size:clamp(2.8rem,2.2vw + 1.8rem,4rem)!important;font-weight:700!important;letter-spacing:-.025em!important;line-height:1.15!important;color:#fff!important;max-width:22ch}\n\n/* ---- headings + article ---- */\n.is-title,h1,h2,h3,h4,h5,h6{font-family:var(--pp-sans)!important;color:#fff;letter-spacing:-.02em}\n.gh-article-title{font-size:clamp(3.4rem,2vw + 2.4rem,5rem)!important;font-weight:800!important;line-height:1.12!important;color:#fff}\n.gh-article-excerpt{font-size:2.1rem!important;line-height:1.5;color:var(--pp-muted)!important}\n.gh-article-meta,.gh-article-meta *,.gh-article-meta-date,.gh-article-meta-length,.gh-article-author-name{color:var(--pp-muted)!important;font-size:1.5rem}\n.gh-article-tag{font-family:var(--pp-mono);font-size:1.3rem!important;letter-spacing:.04em;color:var(--pp-accent)!important}\n.gh-content{font-size:1.9rem!important;line-height:1.7!important;letter-spacing:0!important;color:var(--pp-text)}\n.gh-content>*{max-width:760px}\n.gh-content>.kg-width-wide,.gh-content>.kg-width-full,.gh-content>pre,.gh-content>table{max-width:none}\n.gh-content p,.gh-content li,.gh-content dd,.gh-content td{color:var(--pp-text);font-size:inherit;line-height:1.7}\n.gh-content h1{font-size:4rem;line-height:1.2}\n.gh-content h2{font-size:3.2rem;font-weight:700;line-height:1.25;margin-top:1.8em;padding-bottom:.3em;border-bottom:1px solid var(--pp-border)}\n.gh-content h3{font-size:2.5rem;font-weight:700;line-height:1.3;margin-top:1.5em}\n.gh-content h4{font-size:2.1rem;font-weight:700}\n.gh-content strong{color:#fff}\n.gh-content hr{border:0;border-top:1px solid var(--pp-border);background:none}\n.gh-content blockquote,.gh-content blockquote.kg-blockquote-alt{padding:.3em 1.2em;border:0!important;border-left:3px solid var(--pp-primary)!important;background:var(--pp-panel);border-radius:0 8px 8px 0;color:var(--pp-text)!important;font-style:normal}\n.gh-content blockquote p{color:var(--pp-text)}\n.gh-content code,.gh-content kbd{font-family:var(--pp-mono)!important;font-size:.85em;background:var(--pp-card)!important;color:#d6e2f7!important;border:1px solid var(--pp-border);border-radius:5px;padding:.12em .4em}\n.gh-content pre{font-family:var(--pp-mono)!important;font-size:1.55rem;background:var(--pp-panel)!important;color:var(--pp-text)!important;border:1px solid var(--pp-border);border-radius:8px;padding:1.1em 1.3em;overflow:auto;line-height:1.55}\n.gh-content pre code{background:none!important;border:0;padding:0;color:inherit!important;font-size:inherit}\n.gh-content table{border-collapse:collapse;font-size:1.65rem}\n.gh-content th,.gh-content td{border:1px solid var(--pp-border)!important;padding:.55em .8em;text-align:left}\n.gh-content th{color:#fff;background:var(--pp-panel)}\n.gh-content img,.kg-image{border-radius:8px}\n.gh-content figcaption{color:var(--pp-muted)!important;font-size:1.45rem}\n.kg-bookmark-container,.kg-callout-card,.kg-toggle-card{background:var(--pp-panel)!important;border:1px solid var(--pp-border)!important;border-radius:8px!important;color:var(--pp-text)!important}\n.kg-bookmark-title{color:#fff!important}.kg-bookmark-description,.kg-bookmark-metadata{color:var(--pp-muted)!important}\n.kg-callout-text{color:var(--pp-text)!important}\n\n/* ---- post lists / cards: transparent on the single surface, bordered ---- */\n.gh-container-title{font-size:1.4rem;letter-spacing:.06em;text-transform:uppercase;color:var(--pp-muted)!important}\n.gh-card{background:transparent}\n.gh-card-title{font-size:2.3rem!important;font-weight:700!important;line-height:1.25!important;color:#fff}\n.gh-card-excerpt{font-size:1.65rem!important;line-height:1.55!important;color:var(--pp-muted)!important}\n.gh-card-meta,.gh-card-meta *,.gh-card-date,.gh-card-author{color:var(--pp-muted)!important;font-size:1.4rem!important}\n.gh-card-tag{color:var(--pp-accent)!important;font-family:var(--pp-mono)}\n.gh-card-image{background:var(--pp-card)!important;border-radius:8px;overflow:hidden}\n/* the theme already draws a divider between cards (.gh-card+.gh-card:before); no extra border here */\n.gh-container.is-list .gh-card,.gh-container.is-grid .gh-card{padding-bottom:28px}\n\n/* ---- non-subscribe buttons (kg-btn etc.) ---- */\n.gh-button,.kg-btn,.kg-button-card a.kg-btn{background:var(--pp-primary)!important;color:#fff!important;border-radius:6px!important;font-weight:600;box-shadow:none!important}\n.gh-button:hover,.kg-btn:hover{background:#2f5fc4!important}\ninput,textarea,select{background:var(--pp-card)!important;color:#fff!important;border:1px solid #8a8aa3!important;border-radius:6px}\ninput::placeholder{color:#9b9bb0}\n\n/* ---- footer ---- */\n.gh-footer{margin-top:80px!important;border-top:1px solid var(--pp-border);color:var(--pp-muted)}\n.gh-footer-bar{border:0!important;margin-bottom:40px!important;padding-block:32px!important}\n.gh-footer a,.gh-footer-copyright,.gh-footer-logo{color:var(--pp-muted)!important}\n.gh-footer-logo{color:#fff!important;font-size:2rem!important}\n.gh-footer a:hover{color:#fff!important}\n\n/* ---- HIDE ALL MEMBERSHIP / SUBSCRIBE UI (memberships are not configured; no email) ---- */\n.gh-navigation-members,\n.gh-navigation-actions a[data-portal],\na[data-portal],\n.gh-header .gh-form,\n.gh-footer-signup,\n.gh-form,\nform[data-members-form],\n.nav-sign-up,.nav-sign-in,.nav-subscribe,.nav-signin,.nav-signup,\n.gh-footer-menu li:has(a[href*=\"#/portal\"]),\n.gh-navigation li:has(a[href*=\"#/portal\"]),\na[href^=\"#/portal\"],\n.gh-portal-triggerbtn-iframe,.gh-portal-triggerbtn-container,\niframe[title*=\"portal\" i],iframe[title*=\"membership\" i],\n#ghost-portal-root,\n.gh-post-upgrade-cta,.gh-post-upgrade-cta-content,.gh-cta,.gh-cta-gradient,\n.gh-article-author-box,.gh-subscribe,.kg-signup-card,.kg-cta-card{display:none!important}\n.gh-navigation-actions:not(:has(.gh-search)){display:none!important}\n@media (prefers-reduced-motion:reduce){*,::before,::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}\n</style>\n",
+    "codeinjection_foot": "",
+    "navigation": "[{\"label\":\"Home\",\"url\":\"/\"},{\"label\":\"About\",\"url\":\"/about/\"}]",
+    "secondary_navigation": "[{\"label\":\"Sign up\",\"url\":\"#/portal/\"}]",
+    "meta_title": null,
+    "meta_description": null,
+    "active_theme": "source",
+    "announcement_content": null,
+    "announcement_visibility": "[]",
+    "announcement_background": "dark"
+  },
+  "custom_theme_settings": [
+    {
+      "type": "select",
+      "options": [
+        "Logo in the middle",
+        "Logo on the left",
+        "Stacked"
+      ],
+      "default": "Logo in the middle",
+      "id": "6ad895028010f7000173bee5",
+      "value": "Logo in the middle",
+      "key": "navigation_layout"
+    },
+    {
+      "type": "color",
+      "default": "#ffffff",
+      "id": "6ad895028010f7000173bee6",
+      "value": "#ffffff",
+      "key": "site_background_color"
+    },
+    {
+      "type": "select",
+      "options": [
+        "Background color",
+        "Accent color"
+      ],
+      "default": "Background color",
+      "id": "6ad895028010f7000173bee7",
+      "value": "Background color",
+      "key": "header_and_footer_color"
+    },
+    {
+      "type": "select",
+      "options": [
+        "Modern sans-serif",
+        "Elegant serif",
+        "Consistent mono"
+      ],
+      "default": "Modern sans-serif",
+      "id": "6ad895028010f7000173bee8",
+      "value": "Modern sans-serif",
+      "key": "title_font"
+    },
+    {
+      "type": "select",
+      "options": [
+        "Modern sans-serif",
+        "Elegant serif"
+      ],
+      "default": "Modern sans-serif",
+      "id": "6ad895038010f7000173bee9",
+      "value": "Modern sans-serif",
+      "key": "body_font"
+    },
+    {
+      "type": "text",
+      "description": "Used in your footer across your theme, defaults to site title when empty",
+      "id": "6ad895038010f7000173beea",
+      "value": null,
+      "key": "signup_heading"
+    },
+    {
+      "type": "text",
+      "description": "Defaults to site description when empty",
+      "id": "6ad895038010f7000173beeb",
+      "value": null,
+      "key": "signup_subheading"
+    },
+    {
+      "type": "select",
+      "options": [
+        "Landing",
+        "Highlight",
+        "Magazine",
+        "Search",
+        "Off"
+      ],
+      "description": "Landing is recommended for all sites, Highlight & Magazine for those with more content",
+      "default": "Landing",
+      "group": "homepage",
+      "id": "6ad895038010f7000173beec",
+      "value": "Landing",
+      "key": "header_style"
+    },
+    {
+      "type": "text",
+      "group": "homepage",
+      "description": "Defaults to site description when empty",
+      "visibility": "header_style:[Landing, Search]",
+      "id": "6ad895038010f7000173beed",
+      "value": null,
+      "key": "header_text"
+    },
+    {
+      "type": "boolean",
+      "default": true,
+      "description": "Use the publication cover set on the Brand tab as your background",
+      "group": "homepage",
+      "visibility": "header_style:[Landing, Search]",
+      "id": "6ad895038010f7000173beee",
+      "value": true,
+      "key": "background_image"
+    },
+    {
+      "type": "boolean",
+      "default": false,
+      "group": "homepage",
+      "visibility": "header_style:[Highlight, Magazine]",
+      "id": "6ad895038010f7000173beef",
+      "value": false,
+      "key": "show_featured_posts"
+    },
+    {
+      "type": "select",
+      "options": [
+        "List",
+        "Grid"
+      ],
+      "default": "List",
+      "group": "homepage",
+      "id": "6ad895038010f7000173bef0",
+      "value": "List",
+      "key": "post_feed_style"
+    },
+    {
+      "type": "boolean",
+      "default": true,
+      "group": "homepage",
+      "visibility": "post_feed_style:List",
+      "id": "6ad895038010f7000173bef1",
+      "value": true,
+      "key": "show_images_in_feed"
+    },
+    {
+      "type": "boolean",
+      "default": true,
+      "group": "homepage",
+      "id": "6ad895038010f7000173bef2",
+      "value": true,
+      "key": "show_author"
+    },
+    {
+      "type": "boolean",
+      "default": true,
+      "group": "homepage",
+      "id": "6ad895038010f7000173bef3",
+      "value": true,
+      "key": "show_publish_date"
+    },
+    {
+      "type": "boolean",
+      "default": false,
+      "group": "homepage",
+      "id": "6ad895038010f7000173bef4",
+      "value": false,
+      "key": "show_publication_info_sidebar"
+    },
+    {
+      "type": "boolean",
+      "default": true,
+      "group": "post",
+      "id": "6ad895038010f7000173bef5",
+      "value": true,
+      "key": "show_post_metadata"
+    },
+    {
+      "type": "boolean",
+      "default": false,
+      "group": "post",
+      "id": "6ad895038010f7000173bef6",
+      "value": false,
+      "key": "enable_drop_caps_on_posts"
+    },
+    {
+      "type": "boolean",
+      "default": true,
+      "group": "post",
+      "id": "6ad895038010f7000173bef7",
+      "value": true,
+      "key": "show_related_articles"
+    }
+  ],
+  "themes_status": 200
+}

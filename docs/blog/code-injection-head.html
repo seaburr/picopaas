@@ -1,0 +1,123 @@
+<!-- picopaas-brand v2 (2026-12-03). Tracked source of truth for the blog's site-wide code injection (Ghost Settings > Code injection > Site header).
+     Matches frontend/public/landing.html: same tokens, dark by default, light values under prefers-color-scheme: light.
+     Theme: Source (html font-size is 62.5%, so 1rem = 10px). No external resources; fonts are named, system fallback. Rollback: docs/blog/ghost-settings-backup-2026-12-03.json. -->
+<style>
+/* picopaas-brand */
+:root{
+  --pp-bg:#121417;--pp-raise:#1a1d21;--pp-raise2:#20242a;--pp-line:#3a4048;--pp-edge:#6b727b;--pp-fg:#e4e4e7;--pp-mut:#a0a5ac;
+  --pp-acc:#e0b040;--pp-acc-fg:#121417;--pp-acc-hover:#f0c458;
+  --pp-sans:"Inter Variable",Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --pp-mono:"JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+  /* Source theme variables */
+  --background-color:var(--pp-bg);
+  --color-white:#fff;--color-black:#000;
+  --color-darker-gray:var(--pp-fg);--color-dark-gray:var(--pp-fg);
+  --color-primary-text:var(--pp-fg);--color-secondary-text:var(--pp-mut);
+  --color-lighter-gray:var(--pp-raise);--color-light-gray:var(--pp-line);--color-mid-gray:var(--pp-edge);
+  --color-border:var(--pp-line);--color-dark-border:var(--pp-edge);
+  --ghost-accent-color:var(--pp-acc);
+  --font-sans:var(--pp-sans);--font-serif:var(--pp-sans);--font-serif-alt:var(--pp-sans);--font-mono:var(--pp-mono);
+  --gh-font-heading:var(--pp-sans);--gh-font-body:var(--pp-sans);
+}
+@media (prefers-color-scheme:light){:root{
+  --pp-bg:#f1eee6;--pp-raise:#e9e5da;--pp-raise2:#e1dccd;--pp-line:#bfb69c;--pp-edge:#7a735f;--pp-fg:#1b1912;--pp-mut:#4b4739;
+  --pp-acc:#7d5300;--pp-acc-fg:#f1eee6;--pp-acc-hover:#5f3f00;color-scheme:light}}
+html{-webkit-text-size-adjust:100%;overflow-x:clip}
+html,body,.gh-viewport,.gh-main,.gh-navigation,.gh-navigation-actions,.gh-footer,.gh-outer{background:var(--pp-bg)!important;color:var(--pp-fg)}
+body{font-family:var(--pp-sans)!important;font-size:1.6rem;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{text-underline-offset:2px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--pp-fg);outline-offset:2px;border-radius:4px}
+::selection{background:var(--pp-acc);color:var(--pp-acc-fg)}
+
+/* ---- header: quiet, like the site ---- */
+.gh-navigation{height:56px;border-bottom:1px solid var(--pp-line)}
+.gh-navigation-logo{font-size:1.7rem!important;font-weight:600!important;letter-spacing:0!important;color:var(--pp-fg)!important}
+.gh-navigation-menu a,.gh-navigation .nav a{font-size:1.4rem;font-weight:400;color:var(--pp-mut)!important;text-decoration:none}
+.gh-navigation-menu a:hover,.gh-navigation .nav a:hover,.gh-navigation .nav-current a{color:var(--pp-fg)!important}
+.gh-icon-button{color:var(--pp-mut)!important}.gh-icon-button:hover{color:var(--pp-fg)!important}
+.gh-header-image,.gh-header.is-classic.has-image:before{display:none!important}
+.gh-header.is-classic{padding-block:48px 16px!important;margin-top:0}
+.gh-header.is-classic .gh-header-inner{align-items:flex-start;text-align:left;gap:0}
+.gh-header-inner,.gh-header.is-classic.has-image .gh-header-inner{color:var(--pp-fg)}
+.gh-header-title{font-size:clamp(2.8rem,2vw + 1.8rem,4rem)!important;font-weight:600!important;letter-spacing:-.03em!important;line-height:1.1!important;color:var(--pp-fg)!important;max-width:22ch}
+
+/* ---- headings and article ---- */
+.is-title,h1,h2,h3,h4,h5,h6{font-family:var(--pp-sans)!important;color:var(--pp-fg);letter-spacing:-.015em;font-weight:600}
+.gh-article-title{font-size:clamp(3.2rem,2vw + 2.2rem,4.6rem)!important;font-weight:600!important;line-height:1.12!important;letter-spacing:-.03em!important}
+.gh-article-excerpt{font-size:1.9rem!important;line-height:1.5;color:var(--pp-mut)!important}
+.gh-article-meta,.gh-article-meta *,.gh-article-author-name{color:var(--pp-mut)!important;font-size:1.4rem}
+.gh-article-meta-date,.gh-article-meta-length,.gh-card-date,.gh-card-meta time{font-family:var(--pp-mono)!important;font-size:1.25rem!important}
+.gh-article-tag,.gh-card-tag{font-family:var(--pp-mono)!important;font-size:1.25rem!important;letter-spacing:.03em;color:var(--pp-acc)!important}
+.gh-content{font-size:1.75rem!important;line-height:1.7!important;letter-spacing:0!important;color:var(--pp-fg)}
+.gh-content>*{max-width:720px}
+.gh-content>.kg-width-wide,.gh-content>.kg-width-full,.gh-content>pre,.gh-content>table{max-width:none}
+.gh-content p,.gh-content li,.gh-content dd,.gh-content td{color:var(--pp-fg);font-size:inherit;line-height:1.7}
+.gh-content a:not(.kg-btn):not(.kg-bookmark-container):not(.kg-bookmark-container *){color:var(--pp-acc);text-decoration:underline}
+.gh-content a:not(.kg-btn):hover{text-decoration-thickness:2px}
+.gh-content h2{font-size:2.9rem;line-height:1.25;margin-top:1.8em;padding-bottom:.3em;border-bottom:1px solid var(--pp-line)}
+.gh-content h3{font-size:2.3rem;line-height:1.3;margin-top:1.5em}
+.gh-content h4{font-size:1.9rem}
+.gh-content strong{color:var(--pp-fg);font-weight:600}
+.gh-content hr{border:0;border-top:1px solid var(--pp-line);background:none}
+.gh-content blockquote,.gh-content blockquote.kg-blockquote-alt{padding:.3em 1.2em;border:0!important;border-left:3px solid var(--pp-acc)!important;background:var(--pp-raise);border-radius:0 6px 6px 0;color:var(--pp-fg)!important;font-style:normal}
+.gh-content blockquote p{color:var(--pp-fg)}
+.gh-content code,.gh-content kbd{font-family:var(--pp-mono)!important;font-size:.88em;background:var(--pp-raise)!important;color:var(--pp-fg)!important;border:1px solid var(--pp-line);border-radius:4px;padding:.1em .4em}
+.gh-content pre{font-family:var(--pp-mono)!important;font-size:1.45rem;background:var(--pp-raise)!important;color:var(--pp-fg)!important;border:1px solid var(--pp-line);border-radius:6px;padding:1em 1.2em;overflow:auto;line-height:1.55}
+.gh-content pre code{background:none!important;border:0;padding:0;color:inherit!important;font-size:inherit}
+.gh-content table{border-collapse:collapse;font-size:1.5rem}
+.gh-content th,.gh-content td{border:1px solid var(--pp-line)!important;padding:.5em .8em;text-align:left}
+.gh-content th{background:var(--pp-raise);font-weight:600}
+.gh-content img,.kg-image{border-radius:6px}
+.gh-content figcaption{color:var(--pp-mut)!important;font-size:1.35rem;line-height:1.45;text-align:left;margin-top:.7em}
+.kg-bookmark-container,.kg-callout-card,.kg-toggle-card{background:var(--pp-raise)!important;border:1px solid var(--pp-line)!important;border-radius:6px!important;color:var(--pp-fg)!important}
+.kg-bookmark-title{color:var(--pp-fg)!important}.kg-bookmark-description,.kg-bookmark-metadata{color:var(--pp-mut)!important}
+.kg-callout-text{color:var(--pp-fg)!important}
+
+/* ---- post lists ---- */
+.gh-container-title{font-family:var(--pp-mono);font-size:1.25rem;letter-spacing:.06em;text-transform:uppercase;color:var(--pp-mut)!important}
+.gh-card{background:transparent}
+.gh-card-title{font-size:2.1rem!important;font-weight:600!important;line-height:1.25!important;letter-spacing:-.015em;color:var(--pp-fg)}
+.gh-card-link:hover .gh-card-title{text-decoration:underline;text-underline-offset:3px}
+.gh-card-excerpt{font-size:1.5rem!important;line-height:1.55!important;color:var(--pp-mut)!important}
+.gh-card-meta,.gh-card-meta *,.gh-card-author{color:var(--pp-mut)!important;font-size:1.3rem!important}
+.gh-card-image{background:var(--pp-raise)!important;border-radius:6px;overflow:hidden}
+.gh-container.is-list .gh-card,.gh-container.is-grid .gh-card{padding-bottom:24px}
+
+/* ---- buttons and inputs: amber, flat, 6px ---- */
+.gh-button,.kg-btn,.kg-button-card a.kg-btn{background:var(--pp-acc)!important;color:var(--pp-acc-fg)!important;border-radius:6px!important;font-weight:500;box-shadow:none!important}
+.gh-button:hover,.kg-btn:hover{background:var(--pp-acc-hover)!important}
+input,textarea,select{background:var(--pp-raise)!important;color:var(--pp-fg)!important;border:1px solid var(--pp-edge)!important;border-radius:6px}
+input::placeholder{color:var(--pp-mut)}
+
+/* ---- footer ---- */
+.gh-footer{margin-top:72px!important;border-top:1px solid var(--pp-line);color:var(--pp-mut)}
+.gh-footer-bar{border:0!important;margin-bottom:32px!important;padding-block:24px!important}
+.gh-footer a,.gh-footer-copyright{color:var(--pp-mut)!important;font-size:1.4rem}
+.gh-footer-logo{color:var(--pp-fg)!important;font-size:1.7rem!important;font-weight:600}
+.gh-footer a:hover{color:var(--pp-fg)!important}
+
+/* ---- no horizontal scroll on phones ---- */
+.gh-content pre,.gh-content table{max-width:100%}
+.gh-content,.gh-card-title,.gh-article-title{overflow-wrap:anywhere}
+
+/* ---- hide memberships/subscribe UI (memberships are not configured; no email) ---- */
+.gh-navigation-members,
+.gh-navigation-actions a[data-portal],
+a[data-portal],
+.gh-header .gh-form,
+.gh-footer-signup,
+.gh-form,
+form[data-members-form],
+.nav-sign-up,.nav-sign-in,.nav-subscribe,.nav-signin,.nav-signup,
+.gh-footer-menu li:has(a[href*="#/portal"]),
+.gh-navigation li:has(a[href*="#/portal"]),
+a[href^="#/portal"],
+.gh-portal-triggerbtn-iframe,.gh-portal-triggerbtn-container,
+iframe[title*="portal" i],iframe[title*="membership" i],
+#ghost-portal-root,
+.gh-post-upgrade-cta,.gh-post-upgrade-cta-content,.gh-cta,.gh-cta-gradient,
+.gh-article-author-box,.gh-subscribe,.kg-signup-card,.kg-cta-card{display:none!important}
+.gh-navigation-actions:not(:has(.gh-search)){display:none!important}
+@media (prefers-reduced-motion:reduce){*,::before,::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+</style>
