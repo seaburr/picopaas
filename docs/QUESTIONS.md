@@ -7,7 +7,6 @@ background on each item if you want it.
 
 ## Open questions
 
-- **Security round 2026-12-03 (K181, K182):** (1) K181, session cookie renamed `__Host-session` in code (uncommitted): deploying it logs every user out once. OK to ship with the next deploy? (2) K182, the Ghost Admin API key in ~/.picopaas-e2e.env can change blog site settings (injected script on blog.picopaas.xyz). Decide: rotate it, move it out of the shared e2e env, and add a daily check that the blog's code injection matches the repo copy? Details in the private security log.
 - **Kaisen eval key (2026-11-29):** the Anthropic key for the test user's project 37 ("Kaisen eval") is rejected (401), and so is `ANT_API_KEY` in ~/.picopaas-e2e.env. QA replaced the project's stored key with `ANT_API_KEY` while testing, so both are now the same invalid key. Please put a valid key in the env file, or set it on project 37.
 - **Browser-errors probes 3-6 (2026-11-29):** the project flag can only be set from a browser admin session; an API key gets 403 by design. To finish the probes, enable browser errors on project 37 in Admin → Projects (QA turns it back off afterwards), or say to skip them.
 
@@ -113,6 +112,7 @@ background on each item if you want it.
   Also decide: (a) existing password accounts: require a password-confirmed "Link Google" from Account (recommended) or auto-link; (b) restrict by Google Workspace domain? Reply here.
 
 ## Resolved
+- **Security round 2026-12-03 (K181, K182):** (1) K181, session cookie renamed `__Host-session` in code (uncommitted): deploying it logs every user out once. OK to ship with the next deploy? (2) K182, the Ghost Admin API key in ~/.picopaas-e2e.env can change blog site settings (injected script on blog.picopaas.xyz). Decide: rotate it, move it out of the shared e2e env, and add a daily check that the blog's code injection matches the repo copy? Details in the private security log. **Chas (2026-12-03):** (1) ship it: shipped 5f90158. (2) Hold: accepted, deferred. The key exists only in one owner-only file on Chas's machine for local agent sessions; revisit if it ever moves to CI or another machine.
 - 2026-11-29 K174: Chas chose (b), fix each lock site (lock before the first read), plus guidance in the code and in the development tooling so the bug can't come back.
 
 - **Browser errors reaching the builder: accept the residual? **Chas 2026-11-29: yes, keep it off by default.** (security-reviewer 2026-11-29, PENTEST K169, INFO)** Visitors of a preview can

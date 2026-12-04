@@ -99,6 +99,11 @@ Chas: "we've done it before for Tribal, so the whole thing is understood." A pro
   Apps behind Bunny see Bunny's IPs, not the visitor's.
 - Later, Chas's call: the whole platform behind Cloudflare (moves DNS off DO, changes client-IP trust).
 
+### TLS
+- **Shipped 2026-12-03 (applies with the next deploy):** TLS policy (TLS 1.2+, AEAD ECDHE suites only) plus a daily `tls-policy` check.
+- Follow Let's Encrypt Merkle Tree Certificates and cert-manager support for them (2027); revisit the policy and the
+  `tls-policy` probe when MTC certs appear.
+
 ### Mobile-friendly apps from Kaisen
 Research: `docs/research/kaisen-mobile-apps.md`.
 - **Soon: installable web apps (PWA).** Builder prompt guidance plus a starter: responsive layout, web app manifest,

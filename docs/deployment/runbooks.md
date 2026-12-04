@@ -98,6 +98,27 @@ Details: [PENTEST.md](../PENTEST.md).
   the Ghost Admin API; see `deploy/ghost/README.md`.
 - **Platform host for an app:** `PUT /admin/apps/{id}/platform-host` with `{"subdomain":"blog"}`.
 
+## TLS policy
+Policy and reasoning: `docs/ARCHITECTURE.md` "TLS policy". Source: `deploy/traefik/tlsoption.yaml` (TLSOption `default`, ns
+`traefik`), applied by `deploy` and `bootstrap`. Daily check: workflow `tls-policy` (also run it by hand with optional `hosts`).
+
+Verify live (from any machine with Go >= 1.25, or just run the workflow):
+```bash
+kubectl -n traefik get tlsoption default -o yaml          # minVersion VersionTLS12 + 6 suites, no curvePreferences/sniStrict
+go run scripts/tlscheck/main.go platform.picopaas.xyz blog.picopaas.xyz   # prints "TLS policy OK", exit 0
+# openssl >= 3.5 only for the group; older openssl still proves the suites:
+echo | openssl s_client -connect platform.picopaas.xyz:443 -servername platform.picopaas.xyz -tls1_2 -cipher ECDHE-RSA-AES128-SHA   # expect handshake failure
+echo | openssl s_client -connect platform.picopaas.xyz:443 -servername platform.picopaas.xyz -tls1_2 -cipher ECDHE-RSA-AES128-GCM-SHA256  # expect connected
+echo | openssl s_client -connect platform.picopaas.xyz:443 -servername platform.picopaas.xyz -tls1_3 | grep 'group'   # X25519MLKEM768
+curl -sI https://platform.picopaas.xyz/ | head -1; curl -sI https://blog.picopaas.xyz/ | head -1   # still 200 (old clients without AEAD ECDHE would now fail)
+```
+Rollback: `kubectl -n traefik delete tlsoption default` (immediate; Traefik reverts to Go defaults), then remove the file and its
+two `kubectl apply` lines in `deploy.yml`/`bootstrap.yml`, otherwise the next deploy re-applies it. A red `tls-policy` run
+before the first deploy of this change is expected (it reports the two CBC suites).
+Local proof (no DO needed): install the chart on docker-desktop with `deploy/traefik/values.yaml` plus a ClusterIP overlay and a
+self-signed `wildcard-picopaas-xyz-tls` secret in ns `traefik`, `kubectl apply -f deploy/traefik/tlsoption.yaml`, add an Ingress
+with hosts-only `tls`, port-forward 8443, then `TLSCHECK_INSECURE=1 go run scripts/tlscheck/main.go HOST@127.0.0.1:8443`.
+
 ## Admin recovery
 
 Generic steps are in [ADMIN_GUIDE.md](../ADMIN_GUIDE.md#break-glass-recovery). On this instance:

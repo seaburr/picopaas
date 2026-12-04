@@ -269,6 +269,22 @@ Cap and last-one checks take a row lock (`FOR UPDATE`) that must be the first st
 - Client IP = rightmost `X-Forwarded-For` entry (Traefik discards client-supplied XFF and writes the peer it saw). Measured 2026-11-18 with a throwaway echo app: the peer Traefik sees is the real client address, because the Traefik Service uses `externalTrafficPolicy: Local` and the DO LB (TCP mode) preserves the source IP; a forged `X-Forwarded-For` was dropped. PROXY protocol is therefore not needed (and was not enabled). Per-IP buckets are per client; in-cluster callers (Kaisen previews, tenant-to-tenant via the Traefik pod short-circuit) appear as pod IPs.
 - Every response carries HSTS, nosniff, X-Frame-Options DENY and an enforcing CSP (`/docs`, `/redoc` exempt from CSP: they load a CDN).
 
+## TLS policy (2026-12-03)
+- One Traefik `TLSOption` named `default` (`deploy/traefik/tlsoption.yaml`, ns `traefik`) applies to every router without an
+  explicit option: all tenant Ingresses, custom domains and the platform. TLS 1.2 minimum; TLS 1.2 limited to the AEAD ECDHE
+  suites `ECDHE-{RSA,ECDSA}-AES128-GCM-SHA256`, `-AES256-GCM-SHA384`, `-CHACHA20-POLY1305` (the ECDSA ones only matter if an
+  ECDSA cert ever appears; certs are RSA-2048 from Let's Encrypt). No CBC, no RSA key exchange. TLS 1.3 cipher suites are not
+  configurable in Go and are all fine. Before this, TLS 1.0/1.1 were already rejected but the two CBC suites
+  (`ECDHE-RSA-AES128-SHA`, `-AES256-SHA`) were accepted.
+- `curvePreferences` is deliberately unset: setting it replaces Go's defaults, which since Go 1.24 include the hybrid
+  post-quantum group X25519MLKEM768 (Traefik v3.7.14 negotiates it; proven again locally with the policy applied). `sniStrict`
+  is deliberately unset: an unknown host must still be served the default cert so the edge path block and the 503/404 pages
+  work.
+- Applied by `kubectl apply` from `deploy.yml` and `bootstrap.yml`, not by the Traefik chart, so a normal deploy changes it
+  without a helm run (the chart has `tlsOptions`, unused on purpose: one owner).
+- Checked daily by the `tls-policy` workflow (`scripts/tlscheck/main.go`, Go crypto/tls): fails on TLS 1.0/1.1, any TLS 1.2
+  suite outside the list, or TLS 1.3 not negotiating X25519MLKEM768. Runbook: `docs/deployment/runbooks.md` "TLS policy".
+
 ## Health advisor (phase 1, 2026-11-12)
 Rule-based, no LLM, $0. Design and later phases: `docs/research/health-advisor-2026-11-11.md`. Phase 1 is read-only and built from rows we already have: `app/advisor.py` (16 pure rules over an `AppFacts` struct, thresholds in `ADVISOR_*` config, caps from `app/resources.py`), `app/routers/advice.py` (`GET /apps/{id}/advice`, `GET /admin/advice`). No migration, no scheduler job, no cluster call, no new permission, no dismiss, no stored findings. Applying a suggestion goes through the existing owner endpoints (`PATCH /apps/{id}`, `POST /apps/{id}/rollback`) after a confirm in the UI. At a ceiling a finding carries no action and no upsell. Phase 2 (hourly rollup and stored findings) and phase 3 (new data sources) are not started.
 

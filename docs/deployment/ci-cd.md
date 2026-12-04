@@ -12,6 +12,7 @@ share a concurrency lock. For the generic upgrade story see the [Admin guide](..
 | `deploy` (also after a successful `image` run on main) | Roll a new platform version | Applies RBAC, deployment (image + env checksum), service, ingress; waits for rollout. Input `sha`. Skips if there is no token or no cluster `picopaas-nyc3`. |
 | `diag` | Something is broken in-cluster | Inputs `namespace` (default `picopaas-system`), `selector`, `tail`. Prints nodes, pods, events, non-ready pod descriptions and logs with secret values masked. |
 | `testapps` (push to `testapps/**`) | Automatic, or run to rebuild | Builds `hello`, `probe`, `toolbox`, `webpage` to `ghcr.io/seaburr/picopaas-testapp-*`. |
+| `tls-policy` | Daily; run by hand after a TLS change | Probes `platform.picopaas.xyz` and `blog.picopaas.xyz` (input `hosts` overrides) with `scripts/tlscheck/main.go`; fails on TLS 1.0/1.1, a non-AEAD TLS 1.2 suite, or no X25519MLKEM768 on TLS 1.3. |
 | `quota-e2e` | Weekly | Runs the slow quota-fill E2E tests (`E2E_SLOW=1`). |
 | `examples`, `floating-tag-test` | As needed | `examples` builds and pushes the wrapper images (`ghcr.io/seaburr/picopaas-example-<app>`: status, wordpress, memos, vaultwarden, ntfy, it-tools, excalidraw, ghost6); `floating-tag-test` is the floating-tag watcher test. |
 | `backup-image` (push to `images/backup/**`) | Automatic, or run by hand | Builds the restic backup Job image. Re-pin `BACKUP_IMAGE` after a republish. |
