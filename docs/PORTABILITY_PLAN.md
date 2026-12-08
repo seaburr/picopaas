@@ -162,7 +162,8 @@ Open follow-ups:
 3. **Multi-arch images.** `ghcr.io/seaburr/picopaas-backup` is amd64 only, and so may be the platform image. Build
    linux/arm64 too, for Apple Silicon and Graviton/Ampere self-hosters.
 4. **cryptography on arm64.** 50.0.2 crashed with SIGILL on Docker Desktop engine 27.5.1's VM but not on 29.9.2.
-   Keep the opt-in `ARM64_CRYPTO_FIX=1` overlay and re-test before the self-install guide.
+   The opt-in overlay that pinned an older version was retired on 2026-12-08. Re-test the current pin on arm64 before the
+   self-install guide.
 5. **CI.** Run `local-up.sh` on kind in GitHub Actions plus an e2e smoke (the remaining P2 item).
 
 ## Phases

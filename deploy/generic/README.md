@@ -60,9 +60,9 @@ Ingress is plain HTTP: no cert-manager, no ClusterIssuer (decision: a local wild
   platform backups off (`BACKUPS_ENABLED=0`; `BACKUP_ENDPOINT` is set for when they are switched on).
 - **DbServer flavor**: `BOOTSTRAP_*` cannot set `flavor`, so `local-up.sh` runs `UPDATE db_servers SET flavor='self-managed'`
   on the platform DB. Follow-up for backend-dev: `BOOTSTRAP_DB_FLAVOR` / `BOOTSTRAP_PG_FLAVOR`. (Admin API `PATCH` also works.)
-- **arm64 / cryptography**: on the OLD Docker Desktop VM (engine 27.5.1) the repo image's `cryptography==50.0.2` aarch64
-  wheel crashed with "Illegal instruction". Not reproduced on engine 29.9.2, so the workaround is now opt-in:
-  `ARM64_CRYPTO_FIX=1 scripts/dev/local-up.sh` applies `Dockerfile.arm64-fix` (pins 46.0.5).
+- **arm64 / cryptography**: the old Docker Desktop VM (engine 27.5.1) crashed the `cryptography` 50.x aarch64 wheel with
+  "Illegal instruction". Engine 29.9.2 doesn't, so update Docker Desktop if you see it. The overlay that pinned an older
+  `cryptography` was retired on 2026-12-08.
 - **PostgreSQL 16**: the platform now grants itself SET ROLE on app roles (verified with the setting reset). The init script and
   `local-up.sh` still set `createrole_self_grant` as belt and braces; it can be dropped.
 - **Image refresh**: a rebuilt image under the same tag is NOT picked up by the kind node; `local-up.sh` deploys a per-build tag

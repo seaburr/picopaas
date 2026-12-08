@@ -168,14 +168,7 @@ if [ "$MODE" = "--deps-only" ]; then say "deps up (platform skipped)"; exit 0; f
 # --- 4. Platform ------------------------------------------------------------------------------------------------------
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
   say "Building $IMAGE for $(docker info --format '{{.Architecture}}') (Docker Desktop shares its daemon with the cluster)"
-  docker build -q -t "$IMAGE-base" "$ROOT" >/dev/null
-  if [ "${ARM64_CRYPTO_FIX:-0}" = "1" ]; then
-    # Opt-in: the cryptography 50.x aarch64 wheel gave "Illegal instruction" on the OLD Docker Desktop VM (engine 27.5.1,
-    # docker-desktop k8s); not reproduced on engine 29.9.2 / kind. See deploy/generic/Dockerfile.arm64-fix.
-    docker build -q -f "$GEN/Dockerfile.arm64-fix" --build-arg BASE="$IMAGE-base" -t "$IMAGE" "$GEN" >/dev/null
-  else
-    docker tag "$IMAGE-base" "$IMAGE"
-  fi
+  docker build -q -t "$IMAGE" "$ROOT" >/dev/null
 fi
 # The published backup image is amd64-only (restic/s5cmd amd64 binaries) and the node's containerd will not pull it on arm64
 # ("no match for platform in manifest"). Build an arm64 copy from a temp copy of images/backup with arm64 binaries
