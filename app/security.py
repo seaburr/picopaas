@@ -10,13 +10,18 @@ import jwt
 from app.config import API_KEY_PREFIX, JWT_ALGORITHM, JWT_EXPIRE_DAYS, SECRET_KEY
 
 
+def _pw_bytes(password: str) -> bytes:
+    # bcrypt 5 raises on >72 bytes; bcrypt 4 (and every hash made before the 5.0 bump) truncated silently. Keep that.
+    return password.encode()[:72]
+
+
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    return bcrypt.hashpw(_pw_bytes(password), bcrypt.gensalt()).decode()
 
 
 def verify_password(plain: str, hashed: str) -> bool:
     try:
-        return bcrypt.checkpw(plain.encode(), hashed.encode())
+        return bcrypt.checkpw(_pw_bytes(plain), hashed.encode())
     except ValueError:
         return False
 
