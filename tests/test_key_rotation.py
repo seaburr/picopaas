@@ -34,12 +34,11 @@ def test_rotate_all_rotates_and_skips_undecryptable(make_client, db_session):
     vars_[0].value_encrypted = Fernet(old.encode()).encrypt(b"one").decode()
     vars_[1].value_encrypted = Fernet(other.encode()).encrypt(b"two").decode()  # key nobody has
     db_session.commit()
-    mf = crypto.build(config.FERNET_KEY, [old])
-    stats = crypto.rotate_all(db_session, mf)
+    stats = crypto.rotate_all(db_session, [old])
     assert stats["rotated"] == 1 and stats["skipped"] == 1
     db_session.expire_all()
     a, b = sorted(db_session.get(models.App, r.json()["id"]).env_vars, key=lambda v: v.key)
     assert crypto.decrypt(a.value_encrypted) == "one"
     assert crypto.try_decrypt(b.value_encrypted) is None  # left untouched
-    again = crypto.rotate_all(db_session, mf)
+    again = crypto.rotate_all(db_session, [old])
     assert again["rotated"] == 0

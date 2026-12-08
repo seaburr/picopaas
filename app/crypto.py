@@ -23,6 +23,8 @@ def build(current: str, previous: tuple[str, ...] | list[str] = ()) -> MultiFern
 
 
 _fernet = build(FERNET_KEY, config.FERNET_KEYS_PREVIOUS)
+# Kept separately: MultiFernet does not expose its keys (cryptography 51 moved it to Rust).
+_current = Fernet(_b(FERNET_KEY))
 
 
 def encrypt(value: str) -> str:
@@ -59,11 +61,11 @@ def _encrypted_columns():
     ]
 
 
-def rotate_all(session, fernet: MultiFernet | None = None) -> dict[str, int]:
-    """Re-encrypt every encrypted column to the current key. Idempotent; undecryptable rows are skipped.
-    Logs and returns counts only (never values)."""
-    mf = fernet or _fernet
-    current = mf._fernets[0]
+def rotate_all(session, previous: tuple[str, ...] | list[str] | None = None) -> dict[str, int]:
+    """Re-encrypt every encrypted column to the current FERNET_KEY. Idempotent; undecryptable rows are skipped.
+    `previous` overrides FERNET_KEYS_PREVIOUS (tests). Logs and returns counts only (never values)."""
+    mf = _fernet if previous is None else build(FERNET_KEY, previous)
+    current = _current
     rotated = skipped = unchanged = 0
     for model, col in _encrypted_columns():
         for row in session.query(model).all():
