@@ -3,21 +3,17 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
-import startMd from '@docs/START.md?raw'
-import userMd from '@docs/USER_GUIDE.md?raw'
-import apiMd from '@docs/API.md?raw'
-import cliMd from '@docs/CLI.md?raw'
-import recipesMd from '@docs/RECIPES.md?raw'
 import IconButton from '../components/IconButton.vue'
 import { getAdminGuide } from '../api/admin'
+import { getDoc } from '../api/docs'
 import { useAuthStore } from '../stores/auth'
 
 const PUBLIC_DOCS = {
-  start: { title: 'Start here', md: startMd },
-  user: { title: 'User guide', md: userMd },
-  api: { title: 'API', md: apiMd },
-  cli: { title: 'CLI', md: cliMd },
-  recipes: { title: 'Recipes', md: recipesMd },
+  start: { title: 'Start here' },
+  user: { title: 'User guide' },
+  api: { title: 'API' },
+  cli: { title: 'CLI' },
+  recipes: { title: 'Recipes' },
 } as const
 type DocKey = keyof typeof PUBLIC_DOCS | 'admin'
 
@@ -31,23 +27,22 @@ const DOCS = computed<Record<string, { title: string }>>(() => ({
 const route = useRoute()
 const doc = computed<DocKey>(() => (route.path === '/guide/admin' ? 'admin' : (route.params.doc as DocKey) || 'start'))
 
-// The admin guide is never bundled: fetched from the admin-only endpoint.
-const adminMd = ref('')
-const adminLoading = ref(false)
-const adminError = ref('')
-async function loadAdmin() {
-  adminLoading.value = true
-  adminError.value = ''
+// No guide is bundled: each is fetched (and kept) from the signed-in docs endpoints.
+const mds = ref<Record<string, string>>({})
+const docError = ref('')
+async function loadDoc() {
+  const d = doc.value
+  if (mds.value[d] !== undefined) return
+  docError.value = ''
   try {
-    adminMd.value = (await getAdminGuide()).markdown
+    const md = d === 'admin' ? (await getAdminGuide()).markdown : (await getDoc(d)).markdown
+    mds.value = { ...mds.value, [d]: md }
   } catch (e) {
-    adminError.value = e instanceof Error ? e.message : 'Failed to load the admin guide'
-  } finally {
-    adminLoading.value = false
+    if (doc.value === d) docError.value = e instanceof Error ? e.message : 'Failed to load the guide'
   }
 }
-watch(doc, (d) => { if (d === 'admin' && !adminMd.value) void loadAdmin() }, { immediate: true })
-const currentMd = computed(() => (doc.value === 'admin' ? adminMd.value : PUBLIC_DOCS[doc.value].md))
+watch(doc, () => { docError.value = ''; void loadDoc() }, { immediate: true })
+const currentMd = computed(() => mds.value[doc.value] ?? '')
 const navOpen = ref(false)
 
 const slug = (t: string) =>
@@ -183,11 +178,11 @@ function onClick(e: MouseEvent) {
           >{{ t.text }}</a>
         </nav>
       </aside>
-      <div v-if="doc === 'admin' && (adminLoading || adminError || !adminMd)" class="mt-4 min-w-0 flex-1 md:mt-0">
-        <p v-if="adminLoading" class="help" role="status">Loading admin guide...</p>
-        <div v-else-if="adminError" role="alert">
-          <p class="text-red-400">{{ adminError }}</p>
-          <IconButton text="Retry" label="Retry" class="mt-2" @click="loadAdmin" />
+      <div v-if="!currentMd" class="mt-4 min-w-0 flex-1 md:mt-0">
+        <p v-if="docError === ''" class="help" role="status">Loading guide...</p>
+        <div v-else role="alert">
+          <p class="text-red-400">{{ docError }}</p>
+          <IconButton text="Retry" label="Retry" class="mt-2" @click="loadDoc" />
         </div>
       </div>
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions, vue/no-v-html -- delegated click for in-doc links (keyboard activates the real <a>); html is DOMPurify-sanitized -->

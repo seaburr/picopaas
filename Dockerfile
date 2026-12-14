@@ -7,8 +7,6 @@ WORKDIR /frontend
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
-# docs/*.md are imported with ?raw (the in-product /guide pages); vite.config.ts aliases @docs -> ../docs.
-COPY docs/ /docs/
 # vite.config.ts outDir is "../static" (relative to /frontend), so this lands
 # the build at /static, picked up by `COPY --from=frontend-build /static` below.
 RUN npm run build
@@ -29,8 +27,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/
 COPY alembic/ ./alembic/
-# Served to admins by GET /admin/docs/admin-guide (app/routers/admin_docs.py).
-COPY docs/ADMIN_GUIDE.md ./docs/ADMIN_GUIDE.md
+# Served to admins by GET /admin/docs/admin-guide (app/routers/admin_docs.py) and, for signed-in users, the rest by
+# GET /docs-content/{key} (app/routers/docs.py). The frontend build no longer bundles them.
+COPY docs/ADMIN_GUIDE.md docs/START.md docs/USER_GUIDE.md docs/API.md docs/CLI.md docs/RECIPES.md ./docs/
 COPY alembic.ini ./
 COPY entrypoint.sh ./
 COPY --from=frontend-build /static ./static

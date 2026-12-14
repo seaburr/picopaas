@@ -10,7 +10,7 @@ frontend/dist
 static
 data
 infra
-# docs/ is NOT ignored: the frontend build stage imports docs/*.md (?raw) for /guide
+# docs/ is NOT ignored: the runtime image copies docs/*.md (served to signed-in users by app/routers/docs.py)
 tests
 *.db
 .env

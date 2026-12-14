@@ -8,6 +8,7 @@
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit && tsc -p e2e/tsconfig.json",
     "check:layout": "node scripts/check-page-width.mjs",
+    "check:docs-bundle": "node scripts/check-bundle-docs.mjs",
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "test:e2e": "playwright test"

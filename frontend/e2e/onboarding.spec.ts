@@ -61,7 +61,7 @@ test.describe('getting started dialog', () => {
   })
 
   test('Deploy your first app opens Templates; not shown on public pages', async ({ page }) => {
-    await page.goto('/guide/user')
+    await page.goto('/login')
     await expect(dialog(page)).toBeHidden()
     await login(page)
     await setDismissed(page, false)
@@ -92,6 +92,7 @@ test('Kaisen empty page: How it works is Describe, Build, Deploy, then Spend', a
 for (const w of [1440, 1920]) {
   test(`docs prose fills the content column at ${w}px`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 1000 })
+    await login(page)
     await page.goto('/guide/user')
     await page.locator('.doc > p').first().waitFor()
     const r = await page.evaluate(() => {

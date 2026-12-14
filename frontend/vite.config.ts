@@ -19,11 +19,9 @@ export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
-      '@docs': resolve(__dirname, '../docs'),
     },
   },
   server: {
-    fs: { allow: ['..'] },
     // The API sits at the root and shares paths with SPA routes (/apps, /admin), so page loads stay here and everything
     // else that isn't Vite's own goes to the API.
     proxy: {

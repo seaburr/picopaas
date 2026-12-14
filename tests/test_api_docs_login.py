@@ -84,3 +84,44 @@ def test_docs_csp_exception_is_only_for_docs_and_redoc(client):
     register_and_login(client, "owner@example.com")
     assert "content-security-policy" not in client.get("/docs").headers
     assert "content-security-policy" in client.get("/openapi.json").headers
+
+
+# --- /docs-content/{key}: the in-app guides, signed-in users only (K-docs-login, 2026-12-13) ---
+DOC_KEYS = ("start", "user", "api", "cli", "recipes")
+
+
+def test_guides_anonymous_and_bogus_bearer_get_404(client):
+    for k in DOC_KEYS:
+        r = client.get(f"/docs-content/{k}")
+        assert (r.status_code, r.json()) == (404, NOT_FOUND), k
+        assert client.get(f"/docs-content/{k}", headers={"Authorization": "Bearer pp_sk_" + "0" * 64}).status_code == 404
+
+
+def test_guides_pending_user_refused(client):
+    register_and_login(client, "admin@example.com")
+    other = client.__class__(fastapi_app)
+    register_and_login(other, "pending@example.com", approve=False)
+    for k in DOC_KEYS:
+        assert other.get(f"/docs-content/{k}").status_code == 404, k
+
+
+def test_guides_active_user_gets_each_file_uncached(client):
+    from pathlib import Path
+    register_and_login(client, "owner@example.com")
+    names = {"start": "START.md", "user": "USER_GUIDE.md", "api": "API.md", "cli": "CLI.md", "recipes": "RECIPES.md"}
+    docs = Path(__file__).resolve().parent.parent / "docs"
+    for k in DOC_KEYS:
+        r = client.get(f"/docs-content/{k}")
+        assert r.status_code == 200, k
+        assert r.headers["cache-control"] == "no-store"
+        assert r.json()["markdown"] == (docs / names[k]).read_text(encoding="utf-8")
+
+
+def test_guides_unknown_key_and_traversal_404(client):
+    register_and_login(client, "owner@example.com")
+    for k in ("admin", "ADMIN_GUIDE", "ADMIN_GUIDE.md", "START.md", "..%2FADMIN_GUIDE.md", "%2e%2e%2fREADME", "..", "../README.md", "nope"):
+        r = client.get(f"/docs-content/{k}")
+        # a mangled path may fall through to the SPA shell (200 HTML), but never to a guide's markdown
+        assert r.status_code == 404 or "markdown" not in r.headers.get("content-type", "") + r.text[:200], k
+        assert "Admin guide" not in r.text[:500], k
+    assert client.get("/docs-content/").status_code in (200, 404, 405)

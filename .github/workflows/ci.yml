@@ -275,6 +275,7 @@ jobs:
       - run: npm run lint
       - run: npm run check:layout
       - run: npm run build
+      - run: npm run check:docs-bundle
 
   e2e-smoke:
     needs: changes
