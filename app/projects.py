@@ -256,6 +256,7 @@ def unsuspend_project(db: Session, project: models.Project, vias: Iterable[str] 
     project.suspended_by = None
     project.suspended_reason = None
     project.suspended_by_user = False
+    project.suspended_kill_user_id = None
     vias = tuple(vias)
     n = 0
     for a in live_project_apps(db, project.id):

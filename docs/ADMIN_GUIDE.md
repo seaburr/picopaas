@@ -287,6 +287,23 @@ project is suspended ("This project was suspended by an administrator."), when t
 (`detail` has the app count and reason), `project.unsuspend`, `user.suspend` (with the reason), `user.unsuspend`,
 `app.suspend`, `app.unsuspend`.
 
+### Kill switch
+
+When something is on fire, stop it first and sort it out later. Nothing is deleted and every stop is reversible.
+
+- **Disable an API key** (`POST /admin/users/{id}/api-keys/{key_id}/disable`, `{"reason": "..."}`): the key gets 401 "This API key was disabled by a platform admin." on its next request, on every route. The owner sees it as disabled, with your reason, in their key list. **Enable** (`.../enable`) undoes it. Revoking is still the permanent option.
+- **Suspend everything a user owns** (`POST /admin/users/{id}/suspend-all`, `{"reason": "..."}`): suspends the user, every project where they're an owner and disables their active keys. Shared projects stop for their co-members too, so call it first with `?dry_run=true`: it lists each project with its app and member counts, the apps and the keys, and changes nothing.
+- **Restore everything** (`POST /admin/users/{id}/restore-all`): lifts exactly what suspend-all did. A project, app or key you stopped separately stays stopped.
+- **Suspend one app** (`POST /admin/apps/{id}/suspend`) works the same way as before.
+
+Disabled keys show up as rows in **Admin > Suspensions** (`type: api_key`).
+
+Admin UI: the **Users** tab has **Suspend everything…** (reason, then a preview of what stops, then confirm); the keys dialog (**API keys** on a user row) has **Disable…** and **Enable**; the **Apps** tab has **Suspend…** and **Unsuspend**. In **Suspensions**, disabled keys appear as rows with **Enable**, and a suspended user has **Restore everything** next to **Unsuspend**.
+
+#### API keys and the kill switch
+
+A full-scope platform-admin API key can run the stop actions (suspend a user, project or app; disable a key; suspend everything), so scripts and incident tooling don't need a browser. Restoring (unsuspend, enable, restore-all) needs a web login, so a stolen admin key can halt things but never undo your hold. With a key you also can't target yourself, another admin, an admin's keys or an admin's personal project, and read-scope keys are refused. Nobody can suspend or disable themselves. Every action is audited with `via=session` or `via=api_key` (`apikey.disable`, `apikey.enable`, `user.suspend_all`, `user.restore_all` and the usual suspend events). Keys and logins stop at once; apps stop at the reconciler's next tick (up to 15 seconds).
+
 ## Admins and recovery
 
 The first account to register becomes an administrator. Keep at least two, so one locked-out person doesn't lock you out.

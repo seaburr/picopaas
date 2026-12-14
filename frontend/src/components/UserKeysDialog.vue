@@ -1,25 +1,64 @@
 <script setup lang="ts">
 import { ref, useId, watch } from 'vue'
 import { useModal } from '../composables/useModal'
-import { listUserApiKeys, revokeUserApiKey } from '../api/admin'
+import { disableUserApiKey, enableUserApiKey, listUserApiKeys, revokeUserApiKey } from '../api/admin'
 import { ApiError } from '../api/client'
 import { useToastStore } from '../stores/toast'
 import type { AdminApiKey, AdminUser } from '../types'
 import ConfirmDialog from './ConfirmDialog.vue'
+import SuspendDialog from './SuspendDialog.vue'
 import { stamp, stampTitle } from '../utils/format'
 
-// Admin view of one user's API keys (read + revoke). `changed` fires after a revoke so the caller can refresh counts.
+// Admin view of one user's API keys (read, disable/enable, revoke). `changed` fires after a revoke so the caller can refresh counts.
 const props = defineProps<{ user: AdminUser | null }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const uid = useId()
 const toast = useToastStore()
 const dlg = ref<HTMLDialogElement | null>(null)
-const m = useModal(dlg, () => !!props.user, () => !pending.value && emit('close'))
+const m = useModal(dlg, () => !!props.user, () => !pending.value && !disabling.value && emit('close'))
 const keys = ref<AdminApiKey[]>([])
 const loading = ref(false)
 const error = ref('')
 const pending = ref<AdminApiKey | null>(null)
 const busy = ref(false)
+const disabling = ref<AdminApiKey | null>(null)
+const disError = ref('')
+const keyName = (k: AdminApiKey) => k.name || k.prefix + '…'
+function askDisable(k: AdminApiKey) {
+  disError.value = ''
+  disabling.value = k
+}
+async function confirmDisable(reason: string) {
+  const k = disabling.value
+  if (!k || !props.user || busy.value) return
+  busy.value = true
+  disError.value = ''
+  try {
+    await disableUserApiKey(props.user.id, k.id, reason)
+    toast.success(`Disabled ${keyName(k)}.`)
+    disabling.value = null
+    await load()
+    emit('changed')
+  } catch (e) {
+    disError.value = e instanceof ApiError ? e.message : "Couldn't disable the key."
+  } finally {
+    busy.value = false
+  }
+}
+async function enable(k: AdminApiKey) {
+  if (!props.user || busy.value) return
+  busy.value = true
+  try {
+    await enableUserApiKey(props.user.id, k.id)
+    toast.success(`Enabled ${keyName(k)}.`)
+    await load()
+    emit('changed')
+  } catch (e) {
+    error.value = `Couldn't enable the key: ${e instanceof ApiError ? e.message : 'try again'}`
+  } finally {
+    busy.value = false
+  }
+}
 
 async function load() {
   if (!props.user) return
@@ -73,7 +112,7 @@ async function confirmRevoke() {
       <p v-else-if="!error && keys.length === 0" class="mt-2 text-sm text-zinc-400">This user has no API keys.</p>
       <div v-else-if="keys.length" class="mt-3 overflow-x-auto">
         <table class="tbl min-w-[44rem]">
-          <colgroup><col /><col class="w-36" /><col class="w-16" /><col class="w-36" /><col class="w-36" /><col class="w-40" /><col class="w-20" /></colgroup>
+          <colgroup><col /><col class="w-36" /><col class="w-16" /><col class="w-36" /><col class="w-36" /><col class="w-48" /><col class="w-40" /></colgroup>
           <thead>
             <tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Grant</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
           </thead>
@@ -86,9 +125,18 @@ async function confirmRevoke() {
               <td class="mono text-zinc-300" :title="k.last_used_at ? stampTitle(k.last_used_at) : undefined">{{ k.last_used_at ? stamp(k.last_used_at) : 'never' }}</td>
               <td>
                 <span v-if="k.revoked_at" class="st tone-off" :title="stampTitle(k.revoked_at)"><span class="dot dot-off" aria-hidden="true" />Revoked {{ stamp(k.revoked_at) }}</span>
+                <template v-else-if="k.disabled_at">
+                  <span class="st tone-warn" :title="stampTitle(k.disabled_at)"><span class="dot dot-warn" aria-hidden="true" />Disabled {{ stamp(k.disabled_at) }}</span>
+                  <div v-if="k.disabled_reason" class="meta wrap-break-word">{{ k.disabled_reason }}</div>
+                </template>
                 <span v-else class="st tone-ok"><span class="dot dot-ok" aria-hidden="true" />Active</span>
               </td>
-              <td><div class="row-acts"><button v-if="!k.revoked_at" type="button" class="row-act row-act-danger" :aria-label="`Revoke ${k.name || k.prefix + '…'}`" @click="pending = k">Revoke</button></div></td>
+              <td><div class="row-acts">
+                <template v-if="!k.revoked_at">
+                  <button v-if="k.disabled_at" type="button" class="row-act" :aria-label="`Enable ${keyName(k)}`" :disabled="busy" @click="enable(k)">Enable</button>
+                  <button v-else type="button" class="row-act" :aria-label="`Disable ${keyName(k)}`" @click="askDisable(k)">Disable…</button>
+                </template>
+                <button v-if="!k.revoked_at" type="button" class="row-act row-act-danger" :aria-label="`Revoke ${k.name || k.prefix + '…'}`" @click="pending = k">Revoke</button></div></td>
             </tr>
           </tbody>
         </table>
@@ -96,6 +144,19 @@ async function confirmRevoke() {
       <div class="mt-4 flex justify-end"><button type="button" class="btn-secondary" @click="emit('close')">Close</button></div>
     </div>
   </dialog>
+  <SuspendDialog
+    :open="disabling !== null"
+    :title="`Disable ${disabling ? keyName(disabling) : ''}`"
+    :message="`Requests with this key get 401 from now on. ${user?.email ?? 'The owner'} sees it as disabled with your reason. Enable undoes it; Revoke is permanent.`"
+    confirm-label="Disable key"
+    busy-label="Disabling…"
+    hint="Saved in the audit log and shown to the key's owner."
+    placeholder="Why?"
+    :busy="busy"
+    :error="disError"
+    @confirm="confirmDisable"
+    @cancel="disabling = null"
+  />
   <ConfirmDialog
     :open="pending !== null"
     title="Revoke API key"

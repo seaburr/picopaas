@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, joinedload
 from app import audit, backups, config, crypto, db_locking, health, models, naming, platform_backup, platform_settings, projects, quota, ratelimit, resources, schemas, security_alerts, volumes
 from app.config import APP_DOMAIN
 from app.db import get_db
-from app.dependencies import get_db_server_checker, get_kube, require_admin_action, require_admin_session, require_platform_admin
+from app.dependencies import get_db_server_checker, get_kube, require_admin_action, require_admin_session, require_admin_stop, require_platform_admin
 from app.providers.db_flavor import DEFAULT_FLAVOR, FLAVOR_NAMES
 from app.providers.dbcheck import DbServerCheckError
 from app.schemas import ResourcesOut
@@ -192,6 +192,37 @@ def _protect_platform_admin(user: models.User, db: Optional[Session] = None) -> 
         if db is not None and user.status == "active" and _active_admin_count(db) <= 1:
             raise HTTPException(status_code=409, detail="This is the last active administrator. Promote another user first.")
         raise HTTPException(status_code=400, detail="The main administrator account can't be suspended or deleted.")
+
+
+def _via(request: Request) -> str:
+    """How the admin authenticated, for the audit trail: 'session' (web login) or 'api_key'."""
+    return "session" if getattr(request.state, "auth_via", None) == "cookie" else "api_key"
+
+
+def _web_only_for_admin_target(request: Request, admin: models.User, target: Optional[models.User], *,
+                               self_check: bool = True) -> None:
+    """Kill-switch guard (docs/design/suspensions.md): stopping with an API key never reaches the caller or any platform
+    admin (or their keys), so a leaked admin key can't lock the admins out. Web logins are only refused self-targeting
+    here; the existing last-admin / main-admin protections cover the rest."""
+    if target is None:
+        return
+    if self_check and target.id == admin.id:  # users and keys only; an admin may still stop their own project or app
+        raise HTTPException(status_code=403, detail="You can't suspend or disable yourself.")
+    if _via(request) == "api_key" and target.is_platform_admin:
+        raise HTTPException(status_code=403, detail="Stopping an administrator needs a web login, not an API key.")
+
+
+def _guard_user_stop(request: Request, db: Session, admin: models.User, user: models.User) -> None:
+    """Suspending a user: on the web the existing main-admin / last-admin protection answers first (400/409, as before);
+    with an API key the caller/admin guard answers (403), then the same protection."""
+    if _via(request) == "session":
+        _protect_platform_admin(user, db)
+    _web_only_for_admin_target(request, admin, user)
+    _protect_platform_admin(user, db)
+
+
+def _project_personal_owner(db: Session, project: Optional[models.Project]) -> Optional[models.User]:
+    return db.get(models.User, project.created_by) if project is not None and project.is_personal else None
 
 
 def _live_apps(db: Session, user_id: int) -> list:
@@ -383,11 +414,12 @@ def _project_or_404(db: Session, project_id: int) -> models.Project:
 
 
 @router.post("/projects/{project_id}/suspend", response_model=AdminProjectOut)
-def suspend_project(project_id: int, payload: SuspendIn, db: Session = Depends(get_db),
-                    admin: models.User = Depends(require_admin_action)):
+def suspend_project(project_id: int, payload: SuspendIn, request: Request, db: Session = Depends(get_db),
+                    admin: models.User = Depends(require_admin_stop)):
     """Suspend a project (shared or personal): every live app goes to 0 replicas with the 503 page, members keep
     read access, writes return 403, Kaisen runs in it stop. Apps already suspended keep their own reason."""
     project = _project_or_404(db, project_id)
+    _web_only_for_admin_target(request, admin, _project_personal_owner(db, project), self_check=False)
     if project.status == "suspended" and not project.suspended_by_user:
         raise HTTPException(status_code=409, detail="This project is already suspended. Refresh the list.")
     if project.status == "suspended":
@@ -399,7 +431,7 @@ def suspend_project(project_id: int, payload: SuspendIn, db: Session = Depends(g
     n = projects.suspend_project(db, project, admin, payload.reason)
     db.commit()
     audit.record(db, admin, "project.suspend", "project", project.id,
-                 f"project={project.id} apps={n} reason={payload.reason}")
+                 f"via={_via(request)} project={project.id} apps={n} reason={payload.reason}")
     return _admin_project_out(db, project)
 
 
@@ -432,7 +464,7 @@ def unsuspend_project(project_id: int, db: Session = Depends(get_db), admin: mod
 
 
 class SuspensionOut(BaseModel):
-    type: Literal["user", "project", "app"]
+    type: Literal["user", "project", "app", "api_key"]
     id: int
     name: str  # user: email; project/app: its name
     owner_email: Optional[str] = None  # project: first owner; app: the creator
@@ -447,12 +479,16 @@ class SuspensionOut(BaseModel):
     app_count: Optional[int] = None  # project: live apps in it
     via: Optional[str] = None  # app: user | project | admin
     is_personal: Optional[bool] = None  # project
+    user_id: Optional[int] = None  # api_key: the key's owner (id is the key id; name is its prefix, owner_email the owner)
+    key_name: Optional[str] = None  # api_key
+    key_scope: Optional[str] = None  # api_key
 
 
 @router.get("/suspensions", response_model=List[SuspensionOut], dependencies=[Depends(require_admin_session)])
 def list_suspensions(db: Session = Depends(get_db)):
     """Everything an admin has suspended: users, projects (a personal project suspended only because its owner is
-    appears as the user, not twice) and apps (all of them, with `via`), newest first."""
+    appears as the user, not twice), apps (all of them, with `via`) and disabled API keys (type 'api_key'; `via` is
+    'admin' or 'user' when "suspend everything" disabled it), newest first."""
     out: List[SuspensionOut] = []
     emails: dict = {}
 
@@ -491,6 +527,11 @@ def list_suspensions(db: Session = Depends(get_db)):
                                  project_name=names.get(a.project_id), reason=a.suspended_reason,
                                  suspended_at=a.suspended_at, suspended_by_email=email(a.suspended_by),
                                  via=a.suspended_via))
+    for k in (db.query(models.ApiKey).options(joinedload(models.ApiKey.user))
+              .filter(models.ApiKey.disabled_at.is_not(None), models.ApiKey.revoked_at.is_(None)).all()):
+        out.append(SuspensionOut(type="api_key", id=k.id, name=k.prefix, owner_email=k.user.email, user_id=k.user_id,
+                                 key_name=k.name, key_scope=k.scope, reason=k.disabled_reason, suspended_at=k.disabled_at,
+                                 suspended_by_id=k.disabled_by, suspended_by_email=email(k.disabled_by), via=k.disabled_via))
     out.sort(key=lambda r: r.suspended_at or datetime.min, reverse=True)
     return out
 
@@ -513,16 +554,8 @@ def approve_user(user_id: int, db: Session = Depends(get_db), admin: models.User
     return _user_out(db, user)
 
 
-@router.post("/users/{user_id}/suspend", response_model=AdminUserOut)
-def suspend_user(user_id: int, payload: SuspendIn, db: Session = Depends(get_db),
-                 admin: models.User = Depends(require_admin_action)):
-    """Block login, suspend the personal project (and so its apps) unless it is already suspended on its own, and
-    (via the Kaisen worker's checks) stop every Kaisen run this person started. Shared projects keep running."""
-    user = _get_user_or_404(db, user_id)
-    _protect_platform_admin(user, db)
-    if user.status == "rejected":
-        raise HTTPException(status_code=409, detail="This signup was rejected. Approve it first if you want to give them access.")
-    reason = payload.reason
+def _apply_user_suspend(db: Session, user: models.User, admin: models.User, reason: str) -> None:
+    """Suspend the account, its personal project and legacy project-less apps. Caller commits."""
     if user.status != "suspended":  # a re-suspend (new reason) keeps the status from before the first one
         user.suspended_from = user.status
     user.status = "suspended"
@@ -533,31 +566,200 @@ def suspend_user(user_id: int, payload: SuspendIn, db: Session = Depends(get_db)
     for a in _live_apps(db, user.id):  # legacy apps without a project
         if a.status != "suspended":  # already suspended apps stay individually suspended
             projects.suspend_app_row(a, "user", admin, reason)
+
+
+@router.post("/users/{user_id}/suspend", response_model=AdminUserOut)
+def suspend_user(user_id: int, payload: SuspendIn, request: Request, db: Session = Depends(get_db),
+                 admin: models.User = Depends(require_admin_stop)):
+    """Block login, suspend the personal project (and so its apps) unless it is already suspended on its own, and
+    (via the Kaisen worker's checks) stop every Kaisen run this person started. Shared projects keep running.
+    Web login or a full-scope admin API key (never against an admin or yourself); restoring is web login only."""
+    user = _get_user_or_404(db, user_id)
+    _guard_user_stop(request, db, admin, user)
+    if user.status == "rejected":
+        raise HTTPException(status_code=409, detail="This signup was rejected. Approve it first if you want to give them access.")
+    reason = payload.reason
+    _apply_user_suspend(db, user, admin, reason)
     db.commit()
-    audit.record(db, admin, "user.suspend", "user", user.id, f"reason={reason}")
+    audit.record(db, admin, "user.suspend", "user", user.id, f"via={_via(request)} reason={reason}")
     return _user_out(db, user)
 
 
 @router.post("/users/{user_id}/unsuspend", response_model=AdminUserOut)
-def unsuspend_user(user_id: int, db: Session = Depends(get_db),
+def unsuspend_user(user_id: int, request: Request, db: Session = Depends(get_db),
                    admin: models.User = Depends(require_admin_action)):
     """Restore only what suspending the user did: apps tagged via='user', and the personal project when its
     suspension came from the user's. A project or app an admin suspended on its own stays suspended."""
     user = _get_user_or_404(db, user_id)
     if user.status != "suspended":
         raise HTTPException(status_code=409, detail="This user isn't suspended. Refresh the list.")
+    _apply_user_unsuspend(db, user)
+    db.commit()
+    audit.record(db, admin, "user.unsuspend", "user", user.id, f"via={_via(request)}")
+    return _user_out(db, user)
+
+
+def _apply_user_unsuspend(db: Session, user: models.User) -> int:
+    """Lift the account suspension and what it did to the personal project and legacy apps. Returns apps restored."""
     # back to what they were: a signup suspended before approval returns to pending, never straight to active
     user.status = user.suspended_from if user.suspended_from in ("pending", "active") else "active"
     user.suspended_reason = user.suspended_at = user.suspended_by = user.suspended_from = None
+    n = 0
     personal = projects.get_personal_project(db, user)
     if personal.status == "suspended" and personal.suspended_by_user:
-        projects.unsuspend_project(db, personal, vias=("user",))
+        n += projects.unsuspend_project(db, personal, vias=("user",))
     for a in _live_apps(db, user.id):
         if a.status == "suspended" and a.suspended_via == "user":
             projects.restore_app_row(a)
+            n += 1
+    return n
+
+
+class KillProjectOut(BaseModel):
+    id: int
+    name: str
+    is_personal: bool
+    app_count: int  # live apps in it
+    member_count: int  # co-members are stopped too (team projects)
+    already_suspended: bool = False  # left alone: it keeps its own reason and stays suspended after a restore
+
+
+class KillAppOut(BaseModel):
+    id: int
+    name: str
+    project_id: Optional[int] = None
+
+
+class KillKeyOut(BaseModel):
+    id: int
+    prefix: str
+    name: Optional[str] = None
+    scope: str
+
+
+class SuspendAllOut(BaseModel):
+    dry_run: bool  # true: nothing changed, the lists and counts are what would be stopped
+    user_id: int
+    email: str
+    projects: List[KillProjectOut]
+    apps: List[KillAppOut]  # live apps this stops (not those already suspended)
+    keys: List[KillKeyOut]  # active API keys it disables
+    projects_suspended: int
+    apps_stopped: int
+    keys_disabled: int
+    kaisen_runs_signalled: int  # queued/running runs in those projects or started by the user; they stop at the worker's next check
+
+
+def _kill_plan(db: Session, user: models.User):
+    """What suspend-all would touch: the personal project plus every live project where the user is an owner, the live
+    apps in them (and legacy project-less apps), their active keys that aren't already disabled."""
+    personal = projects.get_personal_project(db, user)
+    owned = (db.query(models.Project).join(models.ProjectMember, models.ProjectMember.project_id == models.Project.id)
+             .filter(models.ProjectMember.user_id == user.id, models.ProjectMember.role == "owner",
+                     models.Project.deleted_at.is_(None)).all())
+    plist = {personal.id: personal}
+    for p in owned:
+        plist.setdefault(p.id, p)
+    plist = [plist[i] for i in sorted(plist)]
+    apps: list = []
+    for p in plist:
+        if p.status != "suspended":
+            apps += [a for a in projects.live_project_apps(db, p.id) if a.status != "suspended"]
+    apps += [a for a in _live_apps(db, user.id) if a.status != "suspended" and a.project_id is None]
+    keys = (db.query(models.ApiKey).filter(models.ApiKey.user_id == user.id, models.ApiKey.revoked_at.is_(None),
+                                           models.ApiKey.disabled_at.is_(None)).order_by(models.ApiKey.id).all())
+    return plist, apps, keys
+
+
+def _kaisen_runs_active(db: Session, user_id: int, project_ids: List[int]) -> int:
+    from app.kaisen.models import KaisenBuild, KaisenRun
+    q = (db.query(KaisenRun).join(KaisenBuild, KaisenBuild.id == KaisenRun.build_id)
+         .filter(KaisenRun.status.in_(("queued", "running")),
+                 or_(KaisenBuild.project_id.in_(project_ids or [0]), KaisenRun.started_by == user_id)))
+    return q.count()
+
+
+def _kill_out(db: Session, user: models.User, plist, apps, keys, dry_run: bool, runs: int) -> SuspendAllOut:
+    return SuspendAllOut(
+        dry_run=dry_run, user_id=user.id, email=user.email,
+        projects=[KillProjectOut(id=p.id, name=p.name, is_personal=bool(p.is_personal), app_count=projects.live_app_count(db, p.id),
+                                 member_count=db.query(models.ProjectMember).filter_by(project_id=p.id).count(),
+                                 already_suspended=p.status == "suspended") for p in plist],
+        apps=[KillAppOut(id=a.id, name=a.name, project_id=a.project_id) for a in apps],
+        keys=[KillKeyOut(id=k.id, prefix=k.prefix, name=k.name, scope=k.scope) for k in keys],
+        projects_suspended=sum(1 for p in plist if p.status != "suspended"), apps_stopped=len(apps),
+        keys_disabled=len(keys), kaisen_runs_signalled=runs)
+
+
+@router.post("/users/{user_id}/suspend-all", response_model=SuspendAllOut)
+def suspend_all_for_user(user_id: int, payload: SuspendIn, request: Request, dry_run: bool = Query(False),
+                         db: Session = Depends(get_db), admin: models.User = Depends(require_admin_stop)):
+    """Kill switch: suspend the user, every project where they're an owner (shared ones too: co-members are stopped,
+    the dry run lists member counts) and disable all their active API keys, with one reason. `?dry_run=true` changes
+    nothing and returns what would stop. Records what it did, so POST .../restore-all lifts exactly that and nothing
+    an admin suspended separately. Web login or a full-scope admin API key (never against an admin or yourself).
+    Apps stop when the reconciler next runs (up to 15 s); keys and logins stop at once."""
+    user = _get_user_or_404(db, user_id)
+    _guard_user_stop(request, db, admin, user)
+    if user.status == "rejected":
+        raise HTTPException(status_code=409, detail="This signup was rejected. Approve it first if you want to give them access.")
+    plist, apps, keys = _kill_plan(db, user)
+    runs = _kaisen_runs_active(db, user.id, [p.id for p in plist if p.status != "suspended"])
+    if dry_run:
+        return _kill_out(db, user, plist, apps, keys, True, runs)
+    out = _kill_out(db, user, plist, apps, keys, False, runs)  # counts as of before the change
+    reason = payload.reason
+    _apply_user_suspend(db, user, admin, reason)  # the personal project (by_user) and legacy apps
+    for p in plist:
+        if p.status != "suspended":  # not the personal one (the call above did it)
+            projects.suspend_project(db, p, admin, reason)
+            p.suspended_kill_user_id = user.id
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    for k in keys:
+        k.disabled_at, k.disabled_by, k.disabled_reason, k.disabled_via = now, admin.id, reason, "user"
     db.commit()
-    audit.record(db, admin, "user.unsuspend", "user", user.id)
-    return _user_out(db, user)
+    audit.record(db, admin, "user.suspend_all", "user", user.id,
+                 f"via={_via(request)} projects={out.projects_suspended} apps={out.apps_stopped} keys={out.keys_disabled} "
+                 f"runs={out.kaisen_runs_signalled} reason={reason}")
+    return out
+
+
+class RestoreAllOut(BaseModel):
+    user_id: int
+    email: str
+    projects_restored: int
+    apps_restored: int
+    keys_enabled: int
+
+
+@router.post("/users/{user_id}/restore-all", response_model=RestoreAllOut)
+def restore_all_for_user(user_id: int, request: Request, db: Session = Depends(get_db),
+                         admin: models.User = Depends(require_admin_action)):
+    """Undo suspend-all: unsuspend the user (if suspended), the shared projects that suspend-all suspended and the keys
+    it disabled. A project, app or key an admin stopped separately stays stopped. Web login only. 409 when there's
+    nothing to restore."""
+    user = _get_user_or_404(db, user_id)
+    projs = (db.query(models.Project).filter(models.Project.suspended_kill_user_id == user.id,
+                                             models.Project.status == "suspended", models.Project.deleted_at.is_(None)).all())
+    keys = (db.query(models.ApiKey).filter(models.ApiKey.user_id == user.id, models.ApiKey.disabled_via == "user",
+                                           models.ApiKey.disabled_at.is_not(None), models.ApiKey.revoked_at.is_(None)).all())
+    if user.status != "suspended" and not projs and not keys:
+        raise HTTPException(status_code=409, detail="There's nothing to restore for this user. Refresh the list.")
+    apps = 0
+    personal_lifted = 0
+    if user.status == "suspended":
+        was_personal = projects.get_personal_project(db, user).status == "suspended"
+        apps += _apply_user_unsuspend(db, user)
+        personal_lifted = 1 if was_personal and projects.get_personal_project(db, user).status != "suspended" else 0
+    for p in projs:
+        apps += projects.unsuspend_project(db, p)
+    for k in keys:
+        k.disabled_at = k.disabled_by = k.disabled_reason = k.disabled_via = None
+    db.commit()
+    audit.record(db, admin, "user.restore_all", "user", user.id,
+                 f"via={_via(request)} projects={len(projs) + personal_lifted} apps={apps} keys={len(keys)}")
+    return RestoreAllOut(user_id=user.id, email=user.email, projects_restored=len(projs) + personal_lifted,
+                         apps_restored=apps, keys_enabled=len(keys))
 
 
 @router.post("/users/{user_id}/promote", response_model=AdminUserOut)
@@ -678,6 +880,48 @@ def revoke_user_api_key(user_id: int, key_id: int, request: Request, db: Session
     return None
 
 
+def _key_or_404(db: Session, user: models.User, key_id: int) -> models.ApiKey:
+    key = db.query(models.ApiKey).filter(models.ApiKey.id == key_id, models.ApiKey.user_id == user.id).first()
+    if key is None:
+        raise HTTPException(status_code=404, detail="We can't find that API key for this user. It may already be gone.")
+    return key
+
+
+@router.post("/users/{user_id}/api-keys/{key_id}/disable", response_model=schemas.ApiKeyOut)
+def disable_user_api_key(user_id: int, key_id: int, payload: SuspendIn, request: Request, db: Session = Depends(get_db),
+                         admin: models.User = Depends(require_admin_stop)):
+    """Kill switch: disable one key reversibly. From the next request it gets 401 "This API key was disabled by a
+    platform admin." Web login or a full-scope admin API key (never your own key or a platform admin's key with a
+    key); revoking stays web-only and permanent, enabling again is web-only."""
+    user = _get_user_or_404(db, user_id)
+    _web_only_for_admin_target(request, admin, user)
+    key = _key_or_404(db, user, key_id)
+    if key.revoked_at is not None:
+        raise HTTPException(status_code=409, detail="This key was already revoked, so there's nothing to disable. Refresh the list.")
+    if key.disabled_at is not None:
+        raise HTTPException(status_code=409, detail="This key is already disabled. Refresh the list.")
+    key.disabled_at, key.disabled_by, key.disabled_reason, key.disabled_via = (
+        datetime.now(timezone.utc).replace(tzinfo=None), admin.id, payload.reason, "admin")
+    db.commit()
+    audit.record(db, admin, "apikey.disable", "api_key", key.id,
+                 f"via={_via(request)} user_id={user.id} prefix={key.prefix} reason={payload.reason}")
+    return key
+
+
+@router.post("/users/{user_id}/api-keys/{key_id}/enable", response_model=schemas.ApiKeyOut)
+def enable_user_api_key(user_id: int, key_id: int, request: Request, db: Session = Depends(get_db),
+                        admin: models.User = Depends(require_admin_action)):
+    """Lift a key disable (web login only: a stolen admin key can stop things but never undo an admin's hold)."""
+    user = _get_user_or_404(db, user_id)
+    key = _key_or_404(db, user, key_id)
+    if key.disabled_at is None:
+        raise HTTPException(status_code=409, detail="This key isn't disabled. Refresh the list.")
+    key.disabled_at = key.disabled_by = key.disabled_reason = key.disabled_via = None
+    db.commit()
+    audit.record(db, admin, "apikey.enable", "api_key", key.id, f"via={_via(request)} user_id={user.id} prefix={key.prefix}")
+    return key
+
+
 def _app_admin_out(a: models.App) -> AdminAppOut:
     return AdminAppOut(id=a.id, name=a.name, hostname=f"{a.hostname}.{APP_DOMAIN}", status=a.status,
                        owner_id=a.owner_id, owner_email=a.owner.email, image=a.image, created_at=a.created_at,
@@ -719,18 +963,23 @@ def _held_by(db: Session, a: models.App) -> Optional[str]:
 
 
 @router.post("/apps/{app_id}/suspend", response_model=AdminAppOut)
-def suspend_app(app_id: int, payload: Optional[OptionalSuspendIn] = None, db: Session = Depends(get_db),
-                admin: models.User = Depends(require_platform_admin)):
-    """Suspend one app on its own (via='admin'): only an app unsuspend brings it back. Prefer suspending the project."""
+def suspend_app(app_id: int, request: Request, payload: Optional[OptionalSuspendIn] = None, db: Session = Depends(get_db),
+                admin: models.User = Depends(require_admin_stop)):
+    """Suspend one app on its own (via='admin'): only an app unsuspend brings it back. Prefer suspending the project.
+    Web login or a full-scope admin API key (not for an app in a platform admin's personal project); the reason is
+    optional here, as before. The reconciler stops the pods on its next tick (up to 15 s)."""
     a = _get_app_or_404(db, app_id)
+    proj = db.get(models.Project, a.project_id) if a.project_id else None
+    _web_only_for_admin_target(request, admin, _project_personal_owner(db, proj) or (a.owner if proj is None else None),
+                               self_check=False)
     projects.suspend_app_row(a, "admin", admin, payload.reason if payload else None)
     db.commit()
-    audit.record(db, admin, "app.suspend", "app", a.id)
+    audit.record(db, admin, "app.suspend", "app", a.id, f"via={_via(request)}")
     return _app_admin_out(a)
 
 
 @router.post("/apps/{app_id}/unsuspend", response_model=AdminAppOut)
-def unsuspend_app(app_id: int, db: Session = Depends(get_db), admin: models.User = Depends(require_platform_admin)):
+def unsuspend_app(app_id: int, request: Request, db: Session = Depends(get_db), admin: models.User = Depends(require_admin_action)):
     a = _get_app_or_404(db, app_id)
     if a.status != "suspended":
         raise HTTPException(status_code=409, detail="This app isn't suspended. Refresh the list.")
@@ -739,7 +988,7 @@ def unsuspend_app(app_id: int, db: Session = Depends(get_db), admin: models.User
         raise HTTPException(status_code=409, detail=f"This app is stopped because its {held} is suspended. Unsuspend the {held} instead.")
     projects.restore_app_row(a)
     db.commit()
-    audit.record(db, admin, "app.unsuspend", "app", a.id)
+    audit.record(db, admin, "app.unsuspend", "app", a.id, f"via={_via(request)}")
     return _app_admin_out(a)
 
 

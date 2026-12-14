@@ -58,13 +58,15 @@ Auth levels are defined under Authentication; **owner** = active and the app is 
 | POST, GET | `/admin/platform-backups/{run_id}/download`, `/admin/platform-backups/exports/{export_id}` | admin, **browser session only** (403 with an API key, any scope); POST also needs the admin's current password |
 | GET | `/admin/users`*, `/admin/apps`, `/admin/advice`, `/admin/audit`*, `/admin/audit/export`*, `/admin/settings`*, `/admin/db-servers`, `/admin/health`, `/admin/health/backups`, `/admin/health/logs[/pods|/download]`, `/admin/backups`, `/admin/docs/admin-guide` | admin (*browser session only: 403 with any API key) |
 | PATCH | `/admin/users/{user_id}` | admin (API key allowed; app_limit only, capped) |
-| POST | `/admin/users/{user_id}/approve`, `/suspend`, `/unsuspend`, `/reset-password`, `/promote`, `/demote`, `/reject` | admin, **web login only** (403 "This admin action needs a web login, not an API key." with any key) |
+| POST | `/admin/users/{user_id}/approve`, `/unsuspend`, `/restore-all`, `/reset-password`, `/promote`, `/demote`, `/reject` | admin, **web login only** (403 "This admin action needs a web login, not an API key." with any key) |
 | DELETE | `/admin/users/{user_id}` | admin, **web login only** |
 | DELETE | `/admin/apps/{app_id}` | admin (API key allowed) |
 | PUT | `/admin/settings`, `/admin/banner`, `/admin/projects/{project_id}/kaisen-uploads` | admin, **web login only** |
 | POST, PATCH, DELETE / PUT, DELETE | `/admin/db-servers[/{server_id}]` / `/admin/apps/{app_id}/platform-host` | admin, **web login only** (a db server receives every new tenant database and its password; since 2026-11-17) |
-| POST | `/admin/apps/{app_id}/suspend`, `/unsuspend` | admin |
-| POST | `/admin/projects/{project_id}/suspend`, `/unsuspend` | admin |
+| POST | `/admin/apps/{app_id}/suspend` | admin; web login or a full-scope admin key (see "Kill switch" below) |
+| POST | `/admin/apps/{app_id}/unsuspend` | admin, **web login only** |
+| POST | `/admin/projects/{project_id}/suspend` | admin; web login or a full-scope admin key |
+| POST | `/admin/projects/{project_id}/unsuspend` | admin, **web login only** |
 | GET, PUT | `/admin/projects/{project_id}/kaisen-uploads` | admin (older alias of `/features`, uploads flag only; see Kaisen file uploads) |
 | GET, DELETE | `/admin/kaisen/uploads`, `/admin/kaisen/uploads/summary`, `/admin/kaisen/builds/{id}/uploads/{uid}` | admin (search by hash: browser session only; platform totals; takedown) |
 | GET | `/admin/suspensions` | admin (browser session only) |
@@ -363,7 +365,7 @@ Admins can also operate on any app through the `/apps/{app_id}/...` routes marke
 | PATCH | `/admin/users/{user_id}` | `{"app_limit": int >= 0}` | `AdminUser`. 422 above the target's ceiling (`max_apps_per_admin` if the target is a platform admin, else `max_apps_per_user`). An admin's effective limit is at least `admin_default_app_limit`. |
 | POST | `/admin/users/{user_id}/approve` | none | `AdminUser`. Works on a `pending` or `rejected` user (rejected: restores their personal project or creates a fresh one; keys revoked by the rejection stay revoked; audit `user.approve`, detail `from=rejected`). 409 for any other status. |
 | POST | `/admin/users/{user_id}/reject` | none | 204. Only for a `pending` user (409 otherwise; platform administrators are refused). Sets status `rejected`, revokes their API keys, audit `user.reject`. The user can no longer log in (see `/auth/login`) and the email stays taken (no re-request); an admin can still list, `Approve` (unlock) or `DELETE` them. Suspend on a rejected user is 409. |
-| POST | `/admin/users/{user_id}/suspend` | `{"reason": str, 1..SUSPEND_REASON_MAX, required}` | `AdminUser` (with `suspended_reason`, `suspended_at`). Suspends the personal project and its apps (unless the project is already suspended on its own) and stops the Kaisen runs they started. 400 for the main administrator. Audited with the reason. |
+| POST | `/admin/users/{user_id}/suspend` | `{"reason": str, 1..SUSPEND_REASON_MAX, required}` | `AdminUser` (with `suspended_reason`, `suspended_at`). Suspends the personal project and its apps (unless the project is already suspended on its own) and stops the Kaisen runs they started. 400 for the main administrator. Audited with the reason. Web login or a full-scope admin key (see "Kill switch"). |
 | POST | `/admin/users/{user_id}/unsuspend` | none | `AdminUser`. 409 unless suspended; restores only what the user suspension did (a personal project or app suspended on its own stays suspended). |
 | POST | `/admin/users/{user_id}/reset-password` | none | `{temporary_password}`, shown once; sets `must_change_password`. |
 | POST | `/admin/users/{user_id}/promote` | none | `AdminUser` with `role: platform_admin`. 409 unless the user is `active`, or if they're already an administrator. Audited as `user.promote`. |
@@ -381,10 +383,24 @@ is 409 while they're the only owner of a shared project that still has apps; an 
 |---|---|---|---|
 | POST | `/admin/projects/{project_id}/suspend` | `{"reason": str, 1..SUSPEND_REASON_MAX, required}` | `AdminProject`. Suspends every live app in it (`suspended_via: project`; apps already suspended keep their reason). 409 if already suspended (a personal project suspended only via its owner is taken over). 404 unknown. Audit `project.suspend`. |
 | POST | `/admin/projects/{project_id}/unsuspend` | none | `AdminProject`. Restores (to `pending`) only the apps with `suspended_via: project`. 409 if not suspended, or if it's suspended because of its owner's account (unsuspend the user). Audit `project.unsuspend`. |
-| GET | `/admin/suspensions` | none | List of `{type: user|project|app, id, name, owner_email, project_id, project_name, reason, suspended_at, suspended_by_id, suspended_by_email, app_count, via, cause_type, cause_id, is_personal}`, newest first. `via` is user|project|admin for apps; `cause_type`/`cause_id` (user|project, id) let the UI nest an app under what suspended it. |
+| GET | `/admin/suspensions` | none | List of `{type: user|project|app|api_key, id, name, owner_email, project_id, project_name, reason, suspended_at, suspended_by_id, suspended_by_email, app_count, via, cause_type, cause_id, is_personal}`, newest first. `via` is user|project|admin for apps; `cause_type`/`cause_id` (user|project, id) let the UI nest an app under what suspended it. A disabled key is a row with `type: api_key`: `id` is the key id, `name` its prefix, `owner_email`, `user_id`, `key_name`, `key_scope`, `reason`, `suspended_at` (when disabled), `suspended_by_*`, `via` (`admin`, or `user` when suspend-all disabled it). |
 
 While a project is suspended, member routes allow GET and return 403 for everything else; the message includes the reason for project owners only. Backup downloads stay open. `ProjectOut` (`GET /projects`, `/projects/{id}`) carries `status`, `suspended_at` and, for owners only, `suspended_reason`.
 `AdminAppOut` carries `suspended_via`, `suspended_reason`, `suspended_at`.
+
+
+### Kill switch
+
+Stop actions work with a web login **or a full-scope platform-admin API key**; restore actions are web login only (403 "This admin action needs a web login, not an API key." with any key), so a stolen admin key can halt things but never undo an admin's hold. Read-scope keys get 403 on every one of these. With an API key you can't target yourself, another platform admin, their keys or their personal project (403 "Stopping an administrator needs a web login, not an API key."); nobody can suspend or disable themselves (403). Every stop needs a `reason` (1..`SUSPEND_REASON_MAX`; optional only on `POST /admin/apps/{app_id}/suspend`, as before) and is audited with `via=session|api_key`. Keys and logins stop at the next request; apps stop when the reconciler next runs (up to 15 s).
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | `/admin/users/{user_id}/api-keys/{key_id}/disable` | `{"reason": str}` | `ApiKey` row (adds `disabled_at`, `disabled_reason`). The key then gets 401 "This API key was disabled by a platform admin." on every route. 409 if revoked or already disabled; 404 unknown. Audit `apikey.disable`. Stop action. |
+| POST | `/admin/users/{user_id}/api-keys/{key_id}/enable` | none | `ApiKey` row. 409 unless disabled. Audit `apikey.enable`. Restore action (web only). |
+| POST | `/admin/users/{user_id}/suspend-all?dry_run=false` | `{"reason": str}` | `{dry_run, user_id, email, projects[{id, name, is_personal, app_count, member_count, already_suspended}], apps[{id, name, project_id}], keys[{id, prefix, name, scope}], projects_suspended, apps_stopped, keys_disabled, kaisen_runs_signalled}`. Suspends the user, every project where they're an owner (shared ones too; co-members are stopped) and disables their active keys. With `dry_run=true` nothing changes and the response lists what would stop. Projects, apps and keys already suspended or disabled on their own are left alone. Audit `user.suspend_all`. Stop action. |
+| POST | `/admin/users/{user_id}/restore-all` | none | `{user_id, email, projects_restored, apps_restored, keys_enabled}`. Unsuspends the user (if suspended), the shared projects suspend-all suspended and the keys it disabled; anything suspended or disabled separately stays. 409 when there's nothing to restore. Audit `user.restore_all`. Restore action (web only). |
+
+`GET /api/keys` and `GET /admin/users/{user_id}/api-keys` rows carry `disabled_at` and `disabled_reason` (null when enabled).
 
 ### Apps
 

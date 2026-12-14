@@ -98,6 +98,8 @@ class ApiKeyOut(BaseModel):
     created_at: datetime
     last_used_at: Optional[datetime] = None
     revoked_at: Optional[datetime] = None
+    disabled_at: Optional[datetime] = None  # an admin disabled it (reversible); 401 until re-enabled
+    disabled_reason: Optional[str] = None
 
 
 _TZ_CACHE: Optional[frozenset] = None

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue'
 import ConfirmDialog from './ConfirmDialog.vue'
-import { unsuspendApp, unsuspendProject, unsuspendUser } from '../api/admin'
+import { enableUserApiKey, restoreAll, unsuspendApp, unsuspendProject, unsuspendUser } from '../api/admin'
 import { ApiError } from '../api/client'
 import { useToastStore } from '../stores/toast'
 import type { Suspension } from '../types'
@@ -29,9 +29,9 @@ const kidsOf = computed(() => {
 const kids = (r: Suspension) => kidsOf.value.get(keyOf(r.type, r.id)) ?? []
 const open = reactive<Record<string, boolean>>({})
 const rowId = (r: Suspension) => `sus-${r.type}-${r.id}`
-const typeLabel = { user: 'User', project: 'Project', app: 'App' } as const
+const typeLabel = { user: 'User', project: 'Project', app: 'App', api_key: 'API key' } as const
 const causeWord = (r: Suspension) => (r.cause_type === 'user' ? 'user' : 'project')
-const nameTo = (r: Suspension) => (r.type === 'project' ? `/projects/${r.id}` : r.type === 'app' ? `/apps/${r.id}` : { path: '/admin', query: { q: r.name } })
+const nameTo = (r: Suspension) => (r.type === 'project' ? `/projects/${r.id}` : r.type === 'app' ? `/apps/${r.id}` : r.type === 'api_key' ? { path: '/admin', query: { q: r.owner_email ?? '' } } : { path: '/admin', query: { q: r.name } })
 
 async function jumpToCause(c: Suspension) {
   await nextTick()
@@ -41,6 +41,7 @@ async function jumpToCause(c: Suspension) {
 }
 
 const target = ref<Suspension | null>(null)
+const restoreTarget = ref<Suspension | null>(null)
 const busy = ref(false)
 const err = ref('')
 const msgs = computed(() => {
@@ -52,6 +53,8 @@ const msgs = computed(() => {
     return { title: `Unsuspend ${t.name}`, message: `${apps} start again. Apps suspended on their own stay suspended. Kaisen builds that were stopped do not resume; members can start new ones.`, label: 'Unsuspend project' }
   if (t.type === 'user')
     return { title: `Unsuspend ${t.name}`, message: `They can sign in again. Their personal project and its ${apps} start again. Apps suspended on their own stay suspended.`, label: 'Unsuspend user' }
+  if (t.type === 'api_key')
+    return { title: `Enable ${t.name}…`, message: `Requests with this key work again for ${t.owner_email ?? 'its owner'}.`, label: 'Enable key' }
   return { title: `Unsuspend ${t.name}`, message: 'The app starts again and its owner can edit and restart it.', label: 'Unsuspend app' }
 })
 async function confirmUnsuspend() {
@@ -62,13 +65,31 @@ async function confirmUnsuspend() {
   try {
     if (t.type === 'project') await unsuspendProject(t.id)
     else if (t.type === 'user') await unsuspendUser(t.id)
+    else if (t.type === 'api_key') await enableUserApiKey(t.user_id!, t.id)
     else await unsuspendApp(t.id)
-    toast.success(`${t.name} unsuspended.`)
+    toast.success(t.type === 'api_key' ? `${t.name}… enabled.` : `${t.name} unsuspended.`)
     target.value = null
     emit('changed')
   } catch (e) {
     target.value = null
-    err.value = `Couldn't unsuspend ${t.name}: ${e instanceof ApiError ? e.message : 'try again'}`
+    err.value = `Couldn't ${t.type === 'api_key' ? 'enable' : 'unsuspend'} ${t.name}: ${e instanceof ApiError ? e.message : 'try again'}`
+  } finally {
+    busy.value = false
+  }
+}
+async function confirmRestoreAll() {
+  const t = restoreTarget.value
+  if (!t) return
+  busy.value = true
+  err.value = ''
+  try {
+    const r = await restoreAll(t.id)
+    toast.success(`${t.name} restored: ${r.projects_restored} projects, ${r.apps_restored} apps, ${r.keys_enabled} keys.`)
+    restoreTarget.value = null
+    emit('changed')
+  } catch (e) {
+    restoreTarget.value = null
+    err.value = `Couldn't restore everything for ${t.name}: ${e instanceof ApiError ? e.message : 'try again'}`
   } finally {
     busy.value = false
   }
@@ -102,6 +123,7 @@ async function confirmUnsuspend() {
               <td class="meta wrap-break-word">
                 <template v-if="r.type === 'project'">owner {{ r.owner_email ?? 'none' }}</template>
                 <template v-else-if="r.type === 'user'">personal project included</template>
+                <template v-else-if="r.type === 'api_key'">{{ r.owner_email }} · {{ r.key_name || '(unnamed)' }} · <span class="mono">{{ r.key_scope }}</span></template>
                 <template v-else>{{ r.project_name ?? 'No project' }}<template v-if="r.owner_email"> · {{ r.owner_email }}</template></template>
               </td>
               <td class="wrap-break-word">
@@ -112,12 +134,16 @@ async function confirmUnsuspend() {
               <td>
                 <span v-if="r.suspended_at" :title="fullDate(r.suspended_at)">{{ humanDate(r.suspended_at) }}</span>
                 <span v-else class="text-zinc-400">Unknown</span>
-                <div v-if="r.suspended_by_email" class="meta break-all">by {{ r.suspended_by_email }}</div>
+                <div v-if="r.suspended_by_email" class="meta break-all">by {{ r.suspended_by_email }}<template v-if="r.type === 'api_key' && r.via === 'user'"> (suspend everything)</template></div>
               </td>
               <td>
                 <div class="row-acts">
                   <RouterLink v-if="hasCause(r)" :to="{ path: '/admin', query: r.cause_type === 'user' ? {} : { tab: 'projects' } }" class="row-act">Unsuspend the {{ causeWord(r) }}</RouterLink>
-                  <button v-else type="button" class="row-act" data-unsuspend :aria-label="`Unsuspend ${r.name}`" @click="target = r">Unsuspend</button>
+                  <button v-else-if="r.type === 'api_key'" type="button" class="row-act" data-unsuspend :aria-label="`Enable key ${r.name}`" @click="target = r">Enable</button>
+                  <template v-else>
+                    <button v-if="r.type === 'user'" type="button" class="row-act" :aria-label="`Restore everything for ${r.name}`" @click="restoreTarget = r">Restore everything</button>
+                    <button type="button" class="row-act" data-unsuspend :aria-label="`Unsuspend ${r.name}`" @click="target = r">Unsuspend</button>
+                  </template>
                 </div>
               </td>
             </tr>
@@ -139,10 +165,20 @@ async function confirmUnsuspend() {
       :title="msgs.title"
       :message="msgs.message"
       :confirm-label="msgs.label"
-      busy-label="Unsuspending…"
+      :busy-label="target?.type === 'api_key' ? 'Enabling…' : 'Unsuspending…'"
       :busy="busy"
       @confirm="confirmUnsuspend"
       @cancel="target = null"
+    />
+    <ConfirmDialog
+      :open="restoreTarget !== null"
+      :title="`Restore everything: ${restoreTarget?.name ?? ''}`"
+      message="Lifts exactly what Suspend everything stopped: the user, the projects it suspended, their apps and the keys it disabled. Anything an admin suspended or disabled separately stays that way. Refused when there's nothing to restore."
+      confirm-label="Restore everything"
+      busy-label="Restoring…"
+      :busy="busy"
+      @confirm="confirmRestoreAll"
+      @cancel="restoreTarget = null"
     />
   </div>
 </template>

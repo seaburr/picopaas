@@ -24,6 +24,8 @@ API_KEY_LAST_USED_THROTTLE = timedelta(minutes=5)
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
+API_KEY_DISABLED_MESSAGE = "This API key was disabled by a platform admin."
+
 _kube_client = None
 
 
@@ -72,6 +74,11 @@ def _user_from_request(request: Request, db: Session) -> Optional[models.User]:
             .filter(models.ApiKey.hashed == key_hash, models.ApiKey.revoked_at.is_(None))
             .first()
         )
+        if api_key is not None and api_key.disabled_at is not None:
+            # Kill switch: a reversible admin hold. No user, no rate-limit counting, no last_used update; the
+            # single 401 in get_current_user (every route, Kaisen included) reads this flag for its message.
+            request.state.api_key_disabled = True
+            return None
         if api_key is None:
             # A bearer that matches no key: counted globally (security alert), then per client IP; 429 past the
             # per-IP limit propagates (wrong keys only). Valid keys never reach the per-IP check.
@@ -101,6 +108,8 @@ _PRESIGN_PATH = re.compile(r"^(/api)?/apps/\d+/storage/presign/?$")
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> models.User:
     user = _user_from_request(request, db)
     if user is None:
+        if getattr(request.state, "api_key_disabled", False):
+            raise HTTPException(status_code=401, detail=API_KEY_DISABLED_MESSAGE)
         raise HTTPException(status_code=401, detail="You're logged out. Log in again, or check that your API key (PICOPAAS_TOKEN) is valid and not revoked.")
     db.info["user_id"] = user.id
     db.info["http_method"] = request.method  # read by projects.forbid_if_suspended (writes to a suspended project: 403)
@@ -164,4 +173,20 @@ def require_admin_action(request: Request, current_user: models.User = Depends(r
     scope, must not be able to plant a second admin or take over another account (ARTEX persistence pattern)."""
     if getattr(request.state, "auth_via", None) != "cookie":
         raise HTTPException(status_code=403, detail="This admin action needs a web login, not an API key.")
+    return current_user
+
+
+def require_admin_stop(request: Request, current_user: models.User = Depends(require_platform_admin)) -> models.User:
+    """Platform admin on a web login OR a full-scope API key, for the kill-switch STOP actions (suspend a user, project
+    or app, disable an API key, suspend everything a user owns).
+
+    Why keys may stop but not restore: stopping is the emergency lever, so scripts and incident tooling need it without
+    a browser, and it is reversible. Restoring (`require_admin_action`, web login only) is the step an attacker with a
+    stolen admin key would want, to undo an admin's hold, so it never works with a key. A read-scope key is refused
+    (the method gate in get_current_user already blocks its POSTs; checked again here so the rule stands alone).
+    Routes using this dependency additionally refuse, for key auth only, targeting the caller, another platform admin,
+    or an admin's keys (`require_web_for_admin_target` in routers/admin.py), so a leaked admin key can't lock the
+    admins out."""
+    if getattr(request.state, "auth_via", None) != "cookie" and getattr(request.state, "api_scope", "full") != "full":
+        raise HTTPException(status_code=403, detail="This API key is read-only. Create a full-access key to make changes.")
     return current_user

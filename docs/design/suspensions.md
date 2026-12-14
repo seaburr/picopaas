@@ -56,3 +56,43 @@ again. Security review of the authz changes.
 - Suspensions tab: users, projects and individually suspended apps are rows; apps stopped via a project or user sit
   under their cause with an "Unsuspend the project/user" link, not their own unsuspend button.
 
+
+# Kill switch (design, 2026-12-13)
+
+Chas: a platform admin must be able to halt an API key, a user, an app, or everything a user owns, fast, from the UI
+and the API. Nothing is deleted; everything is reversible.
+
+## What exists and what's added
+| Target | Today | Added |
+|---|---|---|
+| API key | Admin revoke only (permanent, web login only) | **Disable / Enable** (reversible): `api_keys.disabled_at`, `disabled_by`, `disabled_reason`. A disabled key gets 401 "This API key was disabled by a platform admin." The owner's key list shows it as disabled (reason to the owner, like the project banner rule). Revoke stays as is. |
+| User | Suspend (web login only): login and keys blocked, personal project suspended, their Kaisen runs stop | Suspend also works with an admin API key (rules below). |
+| Project | Suspend (web login only) | Same API rule. |
+| App | Suspend (API only, removed from the UI) | Back in the admin UI as a row action (admin apps list), for one runaway app. |
+| Everything a user owns | Not possible in one step | **Suspend user and everything they own**: suspends the user, every project where they are an owner (team projects included; the confirm dialog lists them with app counts and member counts, because co-members are stopped too), and disables all their active API keys. One reason for all. Unsuspending the user from the Suspensions tab offers "restore everything this did", which lifts exactly what this action did and nothing an admin suspended separately (record the cause, like `suspended_via`, e.g. a `kill_switch` id or `via='owner'`). |
+
+## API vs web login
+- **Stopping** (suspend user, project, app; disable key; suspend everything) works with a web login **or a full-scope
+  platform-admin API key**. A read-scope key is refused (method gate). This is the kill switch for scripts and incidents.
+- **Restoring** (unsuspend, enable key) stays **web login only** (`require_admin_action`). A stolen admin key can stop
+  things but never restore an account an admin stopped.
+- Nobody can suspend or disable themselves, and an API key can't suspend or disable a **platform admin** or their keys
+  (web login only for that), so a leaked admin key can't lock the admins out.
+- Every action needs a reason (1-500 chars), is audited (`apikey.disable`, `apikey.enable`, `user.suspend_all`,
+  existing suspend events) with `via=api_key|session`.
+
+## Speed
+- Keys and logins stop at the next request (status checked per request).
+- Apps: after the DB change, kick the reconciler for the affected apps at once instead of waiting for the 15 s tick, if
+  that's cheap (else document the up-to-15 s delay). Kaisen runs stop at the worker's next check (existing).
+- Response returns counts: apps stopped, projects suspended, keys disabled, Kaisen runs signalled.
+
+## UI (admin page, text actions only, existing suspend dialog pattern)
+- Users table row: "Suspend…" (existing) and **"Suspend everything…"** (dialog: reason, list of projects/apps/keys it will stop).
+- User detail keys list: **Disable… / Enable** per key next to Revoke.
+- Apps list: **Suspend… / Unsuspend** per app.
+- Suspensions tab: disabled API keys appear as rows (user, key prefix/name, reason, when, by whom, Enable).
+
+## Tests
+Each rule above; restore lifts only what the kill switch did; API key paths (full-scope admin key can stop, can't
+restore, can't target an admin or itself; read key refused); disabled key 401 on every route incl. Kaisen; audit rows.

@@ -23,7 +23,7 @@ def test_list_shows_prefix_and_created_revoked_only(client):
     rows = listed.json()
     assert len(rows) == 1
     row = rows[0]
-    assert set(row) == {"id", "prefix", "name", "scope", "created_at", "last_used_at", "revoked_at"}
+    assert set(row) == {"id", "prefix", "name", "scope", "created_at", "last_used_at", "revoked_at", "disabled_at", "disabled_reason"}
     assert row["revoked_at"] is None
     assert raw_key not in listed.text
 
@@ -207,7 +207,7 @@ def test_admin_lists_and_revokes_user_keys(make_client):
     hdr = {"Authorization": f"Bearer {raw}"}
     assert bearer.get("/auth/me", headers=hdr).status_code == 200
     rows = admin.get(f"/admin/users/{uid}/api-keys").json()
-    assert len(rows) == 1 and set(rows[0]) == {"id", "prefix", "name", "scope", "created_at", "last_used_at", "revoked_at"}
+    assert len(rows) == 1 and set(rows[0]) == {"id", "prefix", "name", "scope", "created_at", "last_used_at", "revoked_at", "disabled_at", "disabled_reason"}
     assert rows[0]["scope"] == "read" and rows[0]["last_used_at"] is not None
     assert raw not in str(rows)
 

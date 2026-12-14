@@ -184,7 +184,7 @@ def test_suspend_user_suspends_personal_project_and_leaves_team_projects(team):
     a = _row(mine)
     assert (a.status, a.suspended_via) == ("suspended", "user")
     assert all(_row(x).status != "suspended" for x in team.apps)  # the team project keeps running
-    assert _audit("user.suspend")[0].detail == "reason=spam"
+    assert _audit("user.suspend")[0].detail == "via=session reason=spam"
 
 
 @pytest.mark.parametrize("body", [None, {}, {"reason": ""}, {"reason": "  "}])
@@ -250,7 +250,7 @@ def test_user_suspend_keeps_an_admin_suspended_app_suspended(team):
 
 def test_main_administrator_cannot_be_suspended(team):
     r = team.admin.post(f"/admin/users/{_uid('admin@example.com')}/suspend", json={"reason": "x"})
-    assert r.status_code in (400, 409)
+    assert r.status_code in (400, 403, 409)  # 403: nobody suspends themselves (kill switch)
     assert _db().query(models.Project).filter_by(status="suspended").count() == 0
 
 

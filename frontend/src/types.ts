@@ -85,6 +85,8 @@ export interface ApiKey {
   name?: string | null
   scope?: ApiKeyScope
   last_used_at?: string | null
+  disabled_at?: string | null
+  disabled_reason?: string | null
 }
 
 // Returned only once, at creation time (app/schemas.py ApiKeyCreateOut) — the
@@ -624,7 +626,24 @@ export interface AdminApiKey {
   created_at: string
   last_used_at: string | null
   revoked_at: string | null
+  disabled_at: string | null
+  disabled_reason: string | null
 }
+
+// POST /admin/users/{id}/suspend-all (dry_run=true previews, changes nothing) and /restore-all.
+export interface SuspendAllResult {
+  dry_run: boolean
+  user_id: number
+  email: string
+  projects: { id: number; name: string; is_personal: boolean; app_count: number; member_count: number; already_suspended: boolean }[]
+  apps: { id: number; name: string; project_id: number | null }[]
+  keys: { id: number; prefix: string; name: string | null; scope: string }[]
+  projects_suspended: number
+  apps_stopped: number
+  keys_disabled: number
+  kaisen_runs_signalled: number
+}
+export interface RestoreAllResult { user_id: number; email: string; projects_restored: number; apps_restored: number; keys_enabled: number }
 
 export type ProjectRole = 'owner' | 'member'
 
@@ -700,7 +719,7 @@ export interface ProjectFeatures {
 
 // GET /admin/suspensions: flat list, newest first. Apps stopped by a project/user carry cause_type + cause_id.
 export interface Suspension {
-  type: 'user' | 'project' | 'app'
+  type: 'user' | 'project' | 'app' | 'api_key'
   id: number
   name: string
   owner_email: string | null
@@ -715,6 +734,9 @@ export interface Suspension {
   app_count: number | null
   via: string | null
   is_personal: boolean | null
+  user_id?: number | null // api_key: owner; id is the key id, name its prefix
+  key_name?: string | null
+  key_scope?: string | null
 }
 
 // ---- Kaisen (Preview). Shapes per docs/design/kaisen-ui.md section 9; align with app/kaisen schemas. ----

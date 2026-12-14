@@ -16,9 +16,10 @@ import AdminSecurityAlerts from '../components/AdminSecurityAlerts.vue'
 import AdminProjects from '../components/AdminProjects.vue'
 import AdminSuspensions from '../components/AdminSuspensions.vue'
 import SuspendDialog from '../components/SuspendDialog.vue'
+import SuspendAllDialog from '../components/SuspendAllDialog.vue'
 import {
   approveUser, createDbServer, deleteAdminApp, detachDbServer, deleteUser, rejectUser, listAllApps, listSuspensions, downloadAuditLog, demoteUser, listAudit, promoteUser, listDbServers, listUsers,
-  patchAppResources, patchDbServer, resetUserPassword, securityAlertsSummary, setAppLimit, setAppReplicas, suspendUser, unsuspendApp, unsuspendUser,
+  patchAppResources, patchDbServer, resetUserPassword, securityAlertsSummary, setAppLimit, setAppReplicas, suspendApp, suspendUser, unsuspendApp, unsuspendUser,
 } from '../api/admin'
 import { ApiError } from '../api/client'
 import { dbEngineLabel } from '../composables/appUi'
@@ -43,6 +44,7 @@ const uid = useId()
 
 const users = ref<AdminUser[]>([])
 const keysUser = ref<AdminUser | null>(null)
+const killUser = ref<AdminUser | null>(null)
 async function refreshUsers() {
   try {
     users.value = (await listUsers()) ?? []
@@ -188,7 +190,30 @@ function askUser(kind: 'suspend' | 'delete' | 'reject' | 'reset' | 'approve', u:
 function askDetachServer(s: DbServer) {
   confirm.value = { title: `Detach ${s.name}`, message: `Removes ${s.name} (${s.host}:${s.port}) from the platform. It is refused while any database still lives on it. The server itself is not touched.`, label: 'Detach server', require: s.name, run: () => act(() => detachDbServer(s.id), `${s.name} detached.`, "Couldn't detach the server") }
 }
-// Suspending a single app is no longer offered here (suspend its project or user); the API stays.
+// ---- suspend one app (reason required) ----
+const suspendAppTarget = ref<AdminApp | null>(null)
+const susAppBusy = ref(false)
+const susAppError = ref('')
+function askSuspendApp(a: AdminApp) {
+  susAppError.value = ''
+  suspendAppTarget.value = a
+}
+async function confirmSuspendApp(reason: string) {
+  const a = suspendAppTarget.value
+  if (!a) return
+  susAppBusy.value = true
+  susAppError.value = ''
+  try {
+    await suspendApp(a.id, reason)
+    suspendAppTarget.value = null
+    toast.success(`${a.name} suspended.`)
+    await load()
+  } catch (e) {
+    susAppError.value = msg(e, "Couldn't suspend the app.")
+  } finally {
+    susAppBusy.value = false
+  }
+}
 function askDeleteApp(a: AdminApp) {
   confirm.value = { title: `Delete ${a.name}`, message: `Permanently deletes ${a.name}, its database and its blob storage bucket. This cannot be undone.`, label: 'Delete app', require: a.name, run: () => act(() => deleteAdminApp(a.id), `${a.name} deleted.`, "Couldn't delete the app") }
 }
@@ -501,6 +526,7 @@ const overrideSummary = (a: AdminApp) => {
                         <button v-if="u.status === 'rejected'" type="button" class="row-act" :aria-label="`Approve ${u.email}`" @click="askUser('approve', u)">Approve</button>
                         <button v-if="u.status === 'suspended'" type="button" class="row-act" :aria-label="`Unsuspend ${u.email}`" @click="act(() => unsuspendUser(u.id), `${u.email} unsuspended.`, 'Couldn\'t unsuspend the user')">Unsuspend</button>
                         <button v-if="u.status === 'active'" type="button" class="row-act" :aria-label="`Suspend ${u.email}`" @click="askUser('suspend', u)">Suspend</button>
+                        <button v-if="u.status === 'active'" type="button" class="row-act row-act-danger" :aria-label="`Suspend everything ${u.email} owns`" @click="killUser = u">Suspend everything…</button>
                         <button v-if="u.status !== 'rejected'" type="button" class="row-act" :aria-label="`Reset password for ${u.email}`" @click="askUser('reset', u)">Reset password</button>
                         <button type="button" class="row-act row-act-danger" :aria-label="`Delete ${u.email}`" @click="askUser('delete', u)">Delete</button>
                       </template>
@@ -547,6 +573,7 @@ const overrideSummary = (a: AdminApp) => {
                     <button type="button" class="row-act" :aria-label="`Edit limits for ${a.name}`" @click="openLimits(a)">Limits</button>
                     <button type="button" class="row-act" :aria-label="`Backups for ${a.name}`" @click="bkApp = a">Backups</button>
                     <button v-if="a.status === 'suspended' && a.suspended_via !== 'project' && a.suspended_via !== 'user'" type="button" class="row-act" :aria-label="`Unsuspend ${a.name}`" @click="act(() => unsuspendApp(a.id), `${a.name} unsuspended.`, 'Couldn\'t unsuspend the app')">Unsuspend</button>
+                    <button v-if="a.status !== 'suspended'" type="button" class="row-act" :aria-label="`Suspend ${a.name}`" @click="askSuspendApp(a)">Suspend…</button>
                     <button type="button" class="row-act row-act-danger" :aria-label="`Delete ${a.name}`" @click="askDeleteApp(a)">Delete</button>
                   </div>
                 </td>
@@ -757,6 +784,19 @@ const overrideSummary = (a: AdminApp) => {
       @confirm="confirmSuspendUser"
       @cancel="suspendTarget = null"
     />
+    <SuspendDialog
+      :open="suspendAppTarget !== null"
+      :title="`Suspend ${suspendAppTarget?.name ?? ''}`"
+      message="The app scales to 0 and shows the 503 page (up to 15 s). Data is kept; only Unsuspend brings it back. For several apps, suspend the project instead."
+      confirm-label="Suspend app"
+      hint="Saved in the audit log and shown to admins in Suspensions."
+      placeholder="Why?"
+      :busy="susAppBusy"
+      :error="susAppError"
+      @confirm="confirmSuspendApp"
+      @cancel="suspendAppTarget = null"
+    />
+    <SuspendAllDialog :user="killUser" @close="killUser = null" @changed="load" />
     <UserKeysDialog :user="keysUser" @close="keysUser = null" @changed="refreshUsers" />
     <BackupAdminDialog :app="bkApp" @close="bkApp = null" />
     <ResourcesDialog :app="resApp" :error="resError" @save="saveResources" @cancel="resApp = null" />

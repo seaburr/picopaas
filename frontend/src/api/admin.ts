@@ -99,6 +99,15 @@ export const putAppBackups = (id: number, body: { admin_disabled?: boolean; reas
   apiFetch<BackupsInfo>(`/admin/apps/${id}/backups`, { method: 'PUT', body: JSON.stringify(body) })
 
 export const listUserApiKeys = (userId: number) => apiFetch<AdminApiKey[]>(`/admin/users/${userId}/api-keys`)
+export const disableUserApiKey = (userId: number, keyId: number, reason: string) =>
+  apiFetch<AdminApiKey>(`/admin/users/${userId}/api-keys/${keyId}/disable`, { method: 'POST', body: JSON.stringify({ reason }) })
+export const enableUserApiKey = (userId: number, keyId: number) =>
+  apiFetch<AdminApiKey>(`/admin/users/${userId}/api-keys/${keyId}/enable`, { method: 'POST' })
+// dryRun=true lists what would stop and changes nothing.
+export const suspendAll = (userId: number, reason: string, dryRun: boolean) =>
+  apiFetch<import('../types').SuspendAllResult>(`/admin/users/${userId}/suspend-all?dry_run=${dryRun}`, { method: 'POST', body: JSON.stringify({ reason }) })
+export const restoreAll = (userId: number) =>
+  apiFetch<import('../types').RestoreAllResult>(`/admin/users/${userId}/restore-all`, { method: 'POST' })
 export const revokeUserApiKey = (userId: number, keyId: number) =>
   apiFetch<void>(`/admin/users/${userId}/api-keys/${keyId}`, { method: 'DELETE' })
 

@@ -75,6 +75,12 @@ class ApiKey(Base):
     created_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)
     last_used_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
     revoked_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+    # Kill switch (docs/design/suspensions.md): an admin can disable a key reversibly. disabled_via is 'admin' (this key
+    # on its own) or 'user' (disabled by "suspend everything" on its owner; only restore-all re-enables those).
+    disabled_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+    disabled_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    disabled_reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    disabled_via: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="api_keys")
 
@@ -97,6 +103,8 @@ class Project(Base):
     suspended_reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     # True when the suspension came from suspending the owner of a personal project (user unsuspend lifts just that).
     suspended_by_user: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Kill switch: id of the user whose "suspend everything" suspended this (shared) project; restore-all lifts only these.
+    suspended_kill_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Kaisen file uploads (docs/design/kaisen.md 16): off until a platform admin turns them on for this project.
     kaisen_uploads_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
     # Kaisen browser errors (static previews report JS errors back to the builder): off until a platform admin allows it.

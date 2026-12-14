@@ -200,7 +200,8 @@ const scopeLabel = (s?: ApiKeyScope) => (s === 'read' ? 'Read-only' : 'Full')
           </thead>
           <tbody>
             <tr v-for="key in active" :key="key.id">
-              <td class="truncate font-medium text-white" :title="key.name || undefined"><span v-if="key.name">{{ key.name }}</span><span v-else class="font-normal text-zinc-400">(unnamed)</span></td>
+              <td class="font-medium text-white" :class="key.disabled_at ? '' : 'truncate'" :title="key.name || undefined"><span v-if="key.name">{{ key.name }}</span><span v-else class="font-normal text-zinc-400">(unnamed)</span>
+                <div v-if="key.disabled_at" class="st tone-warn text-xs font-normal wrap-break-word whitespace-normal"><span class="dot dot-warn" aria-hidden="true" />Disabled by a platform admin<template v-if="key.disabled_reason">: {{ key.disabled_reason }}</template></div></td>
               <td class="mono truncate text-zinc-200" :title="`${key.prefix}…`">{{ key.prefix }}…</td>
               <td class="text-zinc-300">{{ scopeLabel(key.scope) }}</td>
               <td class="mono truncate text-zinc-300" :title="stampTitle(key.created_at)">{{ stamp(key.created_at) }}</td>
@@ -215,6 +216,7 @@ const scopeLabel = (s?: ApiKeyScope) => (s === 'read' ? 'Read-only' : 'Full')
               <span class="min-w-0 truncate font-medium text-white"><span v-if="key.name">{{ key.name }}</span><span v-else class="font-normal text-zinc-400">(unnamed)</span></span>
               <code class="mono shrink-0 text-zinc-200">{{ key.prefix }}…</code>
             </div>
+            <div v-if="key.disabled_at" class="st tone-warn text-xs wrap-break-word"><span class="dot dot-warn" aria-hidden="true" />Disabled by a platform admin<template v-if="key.disabled_reason">: {{ key.disabled_reason }}</template></div>
             <div class="meta">{{ scopeLabel(key.scope) }} · created <span class="mono">{{ stamp(key.created_at) }}</span> · used <span class="mono">{{ key.last_used_at ? stamp(key.last_used_at) : 'never' }}</span></div>
             <div class="row-acts !justify-start"><button type="button" class="row-act row-act-danger max-[759px]:!min-h-[44px]" aria-label="Revoke key" @click="pendingRevoke = key">Revoke</button></div>
           </li>

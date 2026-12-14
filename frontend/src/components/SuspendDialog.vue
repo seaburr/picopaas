@@ -11,6 +11,7 @@ const props = defineProps<{
   hint: string
   placeholder: string
   busy?: boolean
+  busyLabel?: string
   error?: string
 }>()
 const emit = defineEmits<{ confirm: [reason: string]; cancel: [] }>()
@@ -26,7 +27,7 @@ watch(() => props.open, () => (reason.value = ''))
     :title="title"
     :message="message"
     :confirm-label="confirmLabel"
-    busy-label="Suspending…"
+    :busy-label="busyLabel ?? 'Suspending…'"
     danger
     :busy="busy"
     :confirm-disabled="!reason.trim()"
