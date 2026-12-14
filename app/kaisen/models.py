@@ -71,6 +71,9 @@ class KaisenBuild(Base):
     plan_first: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())  # confirm the plan before building
     # Per-build opt-in for browser error reporting; only effective while the project flag allows it (kaisen/browsererrors.py).
     browser_errors: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Some run of this build used web search/fetch: page text may sit in files or summaries, so while the admin setting
+    # kaisen_web_blocked_with_app_credentials is on the preview can't get a database, bucket or volume. Forks inherit it.
+    used_web: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
 
 
 class KaisenFile(Base):

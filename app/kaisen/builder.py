@@ -11,9 +11,9 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import config, db_locking
+from app import config, db_locking, platform_settings
 from app import models as app_models
-from . import browsererrors, buildsecrets, checks, httptool, members, packages, reviewing, secretscan, snapshots, uploads, watchdog
+from . import browsererrors, buildsecrets, checks, deploy, httptool, members, packages, reviewing, secretscan, snapshots, uploads, watchdog
 from .llm import ModelError, ModelTimeout, parse_suggestions, web_supported
 from .models import KaisenBuild, KaisenEvent, KaisenFile, KaisenInbox, KaisenRun
 from .paths import ToolError, check_write_name, is_reserved_upload_path, normalize_path
@@ -724,7 +724,11 @@ def run_step(S, run_id: int, client, lease, clock=time.monotonic, deployer=None,
             # web tools only when the project turned them on AND the model supports them, and never for a build
             # with secrets: injected page text could otherwise make the builder write code that sends the
             # preview's env out, and the deploy runs it (pentest K16; Chas chose "off" over an allow-list).
+            # The same goes for a preview with a database, bucket or volume (its credentials are in that env), unless an
+            # admin switched kaisen_web_blocked_with_app_credentials off. Build secrets block the web regardless.
             web_ok = rs.web_access and web_supported(rs.model) and not buildsecrets.names(s, run.build_id)
+            if web_ok and platform_settings.get(s, "kaisen_web_blocked_with_app_credentials"):
+                web_ok = not deploy.has_app_credentials(s, s.get(KaisenBuild, run.build_id))
             web = {"allowed_domains": list(rs.web_allowed_domains)} if web_ok else None
             watchdog.stamp(run)
             s.commit()  # progress: a new turn starts
@@ -859,8 +863,23 @@ def _review_round(S, run_id: int, client, lease, requester=None, attempt: int | 
         return "done"
 
 
+WEB_BLOCK_TYPES = ("web_search_tool_result", "web_fetch_tool_result")
+
+
+def note_web_use(s: Session, run: KaisenRun, content) -> None:
+    """Remember on the build that the model used the server-side web tools (web_search or web_fetch), whatever happens
+    to the reply afterwards. Deploys refuse a database, bucket or volume for such a build (deploy.check_web_resources)."""
+    used = any(isinstance(b, dict) and (b.get("type") in WEB_BLOCK_TYPES or (
+        b.get("type") == "server_tool_use" and b.get("name") in ("web_search", "web_fetch"))) for b in content or ())
+    if used:
+        build = s.get(KaisenBuild, run.build_id)
+        if build is not None and not build.used_web:
+            build.used_web = True
+
+
 def _handle_response(s: Session, run: KaisenRun, resp, recent: list, deployer=None, review: bool = False,
                      requester=None) -> str:
+    note_web_use(s, run, resp.content)
     if resp.stop_reason == "refusal":
         _stop(s, run, "stopped", "refusal", "The model refused this request.")
         return "stopped"

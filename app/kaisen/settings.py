@@ -125,9 +125,9 @@ def web_note(rs: RuntimeSettings) -> str:
         return f"Web access is on, but {rs.model} does not support the web tools, so Kaisen will run without them."
     if rs.web_allowed_domains:
         return (f"Web access is on (limited to {', '.join(rs.web_allowed_domains)}). "
-                f"Searches cost about ${config.KAISEN_WEB_SEARCH_USD:.2f} each. Builds that have secrets run without the web.")
+                f"Searches cost about ${config.KAISEN_WEB_SEARCH_USD:.2f} each. Builds that have secrets, or a database, bucket or volume, run without the web while the admin setting is on.")
     return (f"Web access is on (any domain). Searches cost about ${config.KAISEN_WEB_SEARCH_USD:.2f} each. "
-            "Builds that have secrets run without the web.")
+            "Builds that have secrets, or a database, bucket or volume, run without the web while the admin setting is on.")
 
 
 def _build_token(b: KaisenBuild) -> str:

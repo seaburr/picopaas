@@ -640,7 +640,7 @@ def fork_build(build_id: int, payload: ForkIn, request: Request, db: Session = D
     b = KaisenBuild(project_id=src.project_id, created_by=user.id, name=name, brief=src.brief,
                     slug=builder.unique_slug(db, name), status="idle", output_mode="download", github_repo="",
                     github_branch="", push_on_finish=True, open_pr=False, github_auth="project",
-                    forked_from_id=src.id, forked_from_snapshot_id=payload.snapshot_id)
+                    forked_from_id=src.id, forked_from_snapshot_id=payload.snapshot_id, used_web=bool(src.used_web))
     db.add(b)
     db.flush()
     for path, content in sorted(files.items()):

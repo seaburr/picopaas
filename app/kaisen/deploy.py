@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app import audit, config, crypto, models, projects
+from app import audit, config, crypto, models, platform_settings, projects
 from . import browsererrors, buildsecrets, export, paths, testresults, uploads
 from .models import KaisenBuild, KaisenBundle, KaisenFile, KaisenInbox
 from .redact import redact
@@ -146,6 +146,33 @@ def wanted_from_manifest(data: dict) -> Wanted:
         raise DeployError('A "static" runtime has no server code, so it can\'t use a database, bucket or volume. '
                           'Use "python" or "node", or remove those keys from kaisen.json.')
     return want
+
+
+def has_app_credentials(db: Session, b: KaisenBuild) -> bool:
+    """True when the build's preview has, or kaisen.json asks for, a database, bucket or volume (two cheap reads).
+    Reads the raw manifest keys without validating, so a manifest the deploy would refuse still counts."""
+    a = live_app(db, b)
+    if a is not None and (a.want_db or a.want_storage or a.volume_size_gi is not None):
+        return True
+    row = db.scalars(select(KaisenFile).where(KaisenFile.build_id == b.id, KaisenFile.path == "kaisen.json")).first()
+    try:
+        data = json.loads(row.content) if row else {}
+    except ValueError:
+        return False
+    return isinstance(data, dict) and any(data.get(k) not in (None, "", False) for k in ("database", "bucket", "volume"))
+
+
+WEB_RESOURCES_REFUSAL = ("This run used web access, so its preview can't have a database, bucket or volume. "
+                         "Start a new build without web access (an admin can change this in Settings).")
+
+
+def check_web_resources(db: Session, b: KaisenBuild, want: Wanted) -> None:
+    """Refuse a deploy that would give a preview a database, bucket or volume once any run of the build used the web
+    (injected page text may have shaped kaisen.json and the code the deploy runs). Setting off = no check."""
+    if not b.used_web or not (want.database or want.bucket or want.volume_path):
+        return
+    if platform_settings.get(db, "kaisen_web_blocked_with_app_credentials"):
+        raise DeployError(WEB_RESOURCES_REFUSAL, final=True, status=409)
 
 
 def wanted_database(db: Session, b: KaisenBuild) -> str | None:
@@ -282,6 +309,7 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
         raise DeployError(f"This project already has an app named {name}. Rename the build and deploy again.", final=True, status=409)
     want = wanted_resources(db, b)
     try:
+        check_web_resources(db, b, want)
         check_existing(existing, want)
     except DeployError:
         db.rollback()

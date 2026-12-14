@@ -741,6 +741,8 @@ if KAISEN_HANG_SECONDS <= max(KAISEN_MODEL_CALL_MAX_SECONDS, KAISEN_TOOL_SECONDS
 # File uploads (docs/design/kaisen.md section 16). Switched on per project by a platform admin (projects.kaisen_uploads_enabled);
 # the platform setting kaisen_uploads_enabled is a global kill switch for POST/PUT only (default on).
 KAISEN_UPLOADS_ENABLED = os.environ.get("KAISEN_UPLOADS_ENABLED", "1") == "1"  # default of the platform kill switch
+# No web search/fetch for builds whose preview has (or asks for) a database, bucket or volume (pentest K16 extension; admin-toggleable).
+KAISEN_WEB_BLOCKED_WITH_APP_CREDENTIALS = os.environ.get("KAISEN_WEB_BLOCKED_WITH_APP_CREDENTIALS", "1") == "1"
 KAISEN_UPLOAD_MAX_BYTES_IN = 4 * 1024 * 1024  # raw request body; enforced while streaming, so chunked bodies cannot bypass it
 KAISEN_UPLOAD_MAX_BYTES_OUT = 8 * 1024 * 1024  # most the image pod may send back
 KAISEN_UPLOAD_MAX_PIXELS = 8_000_000  # 8 MP (R2); checked from the header before any pixel is decoded

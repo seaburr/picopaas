@@ -988,7 +988,7 @@ Off by default, and an administrator can turn web search off for a whole project
 
 - **Allowed sites.** An empty list allows any site; otherwise enter up to 20 domains, one per line, without `https://` (a path such as `github.com/owner` is allowed). The settings page says what is in force.
 - **Untrusted content.** A page can contain text that tries to steer the builder. Kaisen treats web content as data, and the builder has no secrets and can only touch its own build's files, but an allow-list is the safest setting. Page text isn't shown in the transcript or `CONVERSATION.md`; they say only "searched for ..." or "read ...".
-- **Builds with secrets.** A build that has [build secrets](#build-secrets) never gets web tools, with or without an allow-list, so a hostile page can't talk the builder into shipping code that sends your secrets elsewhere.
+- **Builds with secrets.** A build that has [build secrets](#build-secrets) never gets web tools, with or without an allow-list, so a hostile page can't talk the builder into shipping code that sends your secrets elsewhere. By default the same goes for a build whose preview has a database, bucket or volume (an admin can change this under Settings > Kaisen: no web access for builds with app credentials). The same setting also stops a build whose runs used web access from adding a database, bucket or volume to its preview later (deploys are refused; start a new build or run without web access).
 - **Cost.** A web search costs a flat $0.01 plus its tokens; reading a page costs tokens only. Both count toward every cap.
 
 ### Browser errors
