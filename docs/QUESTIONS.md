@@ -98,6 +98,9 @@ background on each item if you want it.
 
 ## To-dos (only you can do these)
 
+- [ ] **K184 credential rotation after the HashiCorp breach (2026-12-10).** Step-by-step runbook in the private repo:
+  `~/source/picopaas-security/RUNBOOK-2026-12-10-hcp-rotation.md` (PicoPaaS, tribal, HCP). Keep the terraform workflow off until the state has a new backend.
+
 - [ ] **Before turning Kaisen uploads on for your test project (2026-11-03):** (1) ~~managed MySQL `max_allowed_packet`~~ DONE 2026-11-03 (qa-tester, live via a throwaway Adminer app, deleted): `@@global.max_allowed_packet` = 67108864 (64 MiB, well above the 16 MiB needed), MySQL 8.4.11, node `picopaas-mysql-nyc3-2`, host = the `primary` db-server (`private-picopaas-mysql-nyc3-do-user-1298308-0...`); (2) ~~kaisen-imgproc running~~ and (3) ~~node room~~ confirmed by the successful rollout of kaisen-imgproc in deploy 41716416534 (still worth a glance at `kubectl top pod` for peak memory with an ~8 MP image). Remaining for you: turn it on in Admin, Projects, Kaisen uploads.
 
 - **Kaisen builder v0: what I need from you (2026-10-29).** Design: ~/source/kaisen/docs/BUILDER_V0.md. Setup happens in the app,
