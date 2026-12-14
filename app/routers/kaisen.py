@@ -822,8 +822,9 @@ def download(build_id: int, db: Session = Depends(get_db), user: models.User = D
     if not files:
         raise HTTPException(status_code=409, detail="The build has no files yet.")
     runs = db.scalars(select(KaisenRun).where(KaisenRun.build_id == b.id).order_by(KaisenRun.id)).all()
-    files = [f for f in files if f[0] != export.CONVERSATION_FILE]
-    files.append((export.CONVERSATION_FILE, export.build_conversation(b.name, b.brief, runs, _secrets(db, b))))
+    secrets_ = _secrets(db, b)
+    files = [(p, redact(t, secrets_)) for p, t in files if p != export.CONVERSATION_FILE]  # a value saved after the file was written
+    files.append((export.CONVERSATION_FILE, export.build_conversation(b.name, b.brief, runs, secrets_)))
     return Response(export.build_tarball(b.slug, files, export.build_mtime(db, b), binaries=kuploads.asset_blobs(db, b.id)),
                     media_type="application/gzip", headers={
         "Content-Disposition": f'attachment; filename="{b.slug}.tar.gz"', "Cache-Control": "no-store"})
