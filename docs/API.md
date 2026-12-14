@@ -64,7 +64,7 @@ Auth levels are defined under Authentication; **owner** = active and the app is 
 | PUT | `/admin/settings`, `/admin/banner`, `/admin/projects/{project_id}/kaisen-uploads` | admin, **web login only** |
 | POST, PATCH, DELETE / PUT, DELETE | `/admin/db-servers[/{server_id}]` / `/admin/apps/{app_id}/platform-host` | admin, **web login only** (a db server receives every new tenant database and its password; since 2026-11-17) |
 | POST | `/admin/apps/{app_id}/suspend` | admin; web login or a full-scope admin key (see "Kill switch" below) |
-| POST | `/admin/apps/{app_id}/unsuspend` | admin, **web login only** |
+| POST | `/admin/apps/{app_id}/unsuspend` | admin (web login or full-scope key: the one restore a key may do, for the e2e harness) |
 | POST | `/admin/projects/{project_id}/suspend` | admin; web login or a full-scope admin key |
 | POST | `/admin/projects/{project_id}/unsuspend` | admin, **web login only** |
 | GET, PUT | `/admin/projects/{project_id}/kaisen-uploads` | admin (older alias of `/features`, uploads flag only; see Kaisen file uploads) |

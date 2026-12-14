@@ -74,7 +74,7 @@ and the API. Nothing is deleted; everything is reversible.
 ## API vs web login
 - **Stopping** (suspend user, project, app; disable key; suspend everything) works with a web login **or a full-scope
   platform-admin API key**. A read-scope key is refused (method gate). This is the kill switch for scripts and incidents.
-- **Restoring** (unsuspend, enable key) stays **web login only** (`require_admin_action`). A stolen admin key can stop
+- **Restoring** (unsuspend, enable key) stays **web login only** (`require_admin_action`), except single-app unsuspend, which keeps accepting a key for the live e2e harness (decided 2026-12-13). A stolen admin key can stop
   things but never restore an account an admin stopped.
 - Nobody can suspend or disable themselves, and an API key can't suspend or disable a **platform admin** or their keys
   (web login only for that), so a leaked admin key can't lock the admins out.

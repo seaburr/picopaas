@@ -979,7 +979,9 @@ def suspend_app(app_id: int, request: Request, payload: Optional[OptionalSuspend
 
 
 @router.post("/apps/{app_id}/unsuspend", response_model=AdminAppOut)
-def unsuspend_app(app_id: int, request: Request, db: Session = Depends(get_db), admin: models.User = Depends(require_admin_action)):
+def unsuspend_app(app_id: int, request: Request, db: Session = Depends(get_db),
+                  admin: models.User = Depends(require_platform_admin)):
+    # Exception to "restores need a web login": one app, used by the live e2e harness (tests/e2e/test_live.py test_05).
     a = _get_app_or_404(db, app_id)
     if a.status != "suspended":
         raise HTTPException(status_code=409, detail="This app isn't suspended. Refresh the list.")

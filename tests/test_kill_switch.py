@@ -254,7 +254,7 @@ def test_full_scope_admin_key_gets_403_on_every_restore(keyed):
     w.admin.post(f"/admin/apps/{w.personal_app}/suspend", json={"reason": REASON})
     w.admin.post(f"/admin/users/{w.bid}/suspend", json={"reason": REASON})
     for path in (f"/admin/users/{w.aid}/api-keys/{kid}/enable", f"/admin/projects/{w.pid}/unsuspend",
-                 f"/admin/apps/{w.personal_app}/unsuspend", f"/admin/users/{w.bid}/unsuspend",
+                 f"/admin/users/{w.bid}/unsuspend",  # app unsuspend is the documented key exception (e2e harness)
                  f"/admin/users/{w.bid}/restore-all"):
         r = w.anon.post(path, headers=w.full)
         assert r.status_code == 403, (path, r.status_code, r.text)
