@@ -737,6 +737,7 @@ export interface Suspension {
   user_id?: number | null // api_key: owner; id is the key id, name its prefix
   key_name?: string | null
   key_scope?: string | null
+  suspend_all?: boolean | null // user: stopped by "suspend everything", so restore-all applies
 }
 
 // ---- Kaisen (Preview). Shapes per docs/design/kaisen-ui.md section 9; align with app/kaisen schemas. ----

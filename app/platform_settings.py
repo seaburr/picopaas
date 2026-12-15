@@ -121,7 +121,7 @@ REGISTRY: List[Setting] = [
     Setting("kaisen_uploads_enabled", "Kaisen file uploads (kill switch)", "Global switch for adding or replacing Kaisen uploads. "
             "Off blocks new uploads everywhere; listing and deleting stay available. A project also needs its own flag "
             "(Admin > Projects).", "Features", "bool", "", _c("KAISEN_UPLOADS_ENABLED")),
-    Setting("kaisen_web_blocked_with_app_credentials", "Kaisen: no web access for builds with app credentials",
+    Setting("kaisen_web_blocked_with_app_credentials", "Block Kaisen web access for builds with app credentials",
             "When on, Kaisen builds whose preview has a database, bucket or volume get no web search or fetch, because "
             "injected web text could otherwise make the builder send those credentials out. A build whose runs used web "
             "access also can't add a database, bucket or volume to its preview later. Build secrets always block "
@@ -167,7 +167,7 @@ _SINGLES = [  # (group, row id, row label, key, column)
     (G_BAK, "backup_export", "Backup downloads per hour", "backup_export_max_per_hour", "default"),
     (G_BAK, "backup_default_on", "Scheduled backups on for new apps", "backups_enabled_default", "default"),    (G_ACC, "kaisen", "Kaisen (Preview)", "kaisen_enabled", "default"),
     (G_ACC, "kaisen_uploads", "Kaisen file uploads (kill switch)", "kaisen_uploads_enabled", "default"),
-    (G_ACC, "kaisen_web_block", "Kaisen: no web access for builds with app credentials", "kaisen_web_blocked_with_app_credentials", "default"),
+    (G_ACC, "kaisen_web_block", "Block Kaisen web access for builds with app credentials", "kaisen_web_blocked_with_app_credentials", "default"),
 ]
 _LAYOUT = {}
 for _g, _r, _l, _dk, _ck in _PAIRS:

@@ -190,7 +190,8 @@ test('admin Apps tab: the Limits (resources) dialog opens and renders', async ({
   }
   await page.route('**/admin/apps', (r) => (r.request().resourceType() === 'fetch' ? r.fulfill({ json: [app] }) : r.continue()))
   await page.goto('/admin?tab=apps')
-  await page.getByRole('button', { name: 'Edit limits for stub-app' }).click()
+  await page.getByRole('button', { name: 'More actions for stub-app' }).click()
+  await page.getByRole('menuitem', { name: 'Limits' }).click()
   const dlg = page.getByRole('dialog', { name: /Limits: stub-app/ })
   await expect(dlg).toBeVisible()
   await expect(dlg.getByRole('heading', { name: 'Replicas' })).toBeVisible()

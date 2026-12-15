@@ -16,10 +16,14 @@ import AdminSecurityAlerts from '../components/AdminSecurityAlerts.vue'
 import AdminProjects from '../components/AdminProjects.vue'
 import AdminSuspensions from '../components/AdminSuspensions.vue'
 import SuspendDialog from '../components/SuspendDialog.vue'
-import SuspendAllDialog from '../components/SuspendAllDialog.vue'
+import SuspendUserDialog from '../components/SuspendUserDialog.vue'
+import RowMenu from '../components/RowMenu.vue'
+import UnsuspendUserDialog from '../components/UnsuspendUserDialog.vue'
+import type { UnsuspendTarget } from '../components/UnsuspendUserDialog.vue'
+import type { RowMenuItem } from '../components/RowMenu.vue'
 import {
   approveUser, createDbServer, deleteAdminApp, detachDbServer, deleteUser, rejectUser, listAllApps, listSuspensions, downloadAuditLog, demoteUser, listAudit, promoteUser, listDbServers, listUsers,
-  patchAppResources, patchDbServer, resetUserPassword, securityAlertsSummary, setAppLimit, setAppReplicas, suspendApp, suspendUser, unsuspendApp, unsuspendUser,
+  patchAppResources, patchDbServer, resetUserPassword, securityAlertsSummary, setAppLimit, setAppReplicas, suspendApp, unsuspendApp,
 } from '../api/admin'
 import { ApiError } from '../api/client'
 import { dbEngineLabel } from '../composables/appUi'
@@ -44,7 +48,6 @@ const uid = useId()
 
 const users = ref<AdminUser[]>([])
 const keysUser = ref<AdminUser | null>(null)
-const killUser = ref<AdminUser | null>(null)
 async function refreshUsers() {
   try {
     users.value = (await listUsers()) ?? []
@@ -176,7 +179,6 @@ function askAdmin(u: AdminUser, promote: boolean) {
 }
 function askUser(kind: 'suspend' | 'delete' | 'reject' | 'reset' | 'approve', u: AdminUser) {
   if (kind === 'suspend') {
-    susError.value = ''
     suspendTarget.value = u
   } else if (kind === 'reject')
     confirm.value = { title: `Reject ${u.email}`, message: "They won't be able to sign in or request access again with this email.", label: 'Reject request', run: () => act(() => rejectUser(u.id), `${u.email} rejected.`, "Couldn't reject the request") }
@@ -218,25 +220,39 @@ function askDeleteApp(a: AdminApp) {
   confirm.value = { title: `Delete ${a.name}`, message: `Permanently deletes ${a.name}, its database and its blob storage bucket. This cannot be undone.`, label: 'Delete app', require: a.name, run: () => act(() => deleteAdminApp(a.id), `${a.name} deleted.`, "Couldn't delete the app") }
 }
 
-// ---- suspend user (reason required) ----
+// ---- suspend user: one dialog, scope chosen inside (SuspendUserDialog) ----
 const suspendTarget = ref<AdminUser | null>(null)
-const susBusy = ref(false)
-const susError = ref('')
-async function confirmSuspendUser(reason: string) {
-  const u = suspendTarget.value
-  if (!u) return
-  susBusy.value = true
-  susError.value = ''
-  try {
-    await suspendUser(u.id, reason)
-    suspendTarget.value = null
-    toast.success(`${u.email} suspended.`)
-    await load()
-  } catch (e) {
-    susError.value = msg(e, "Couldn't suspend the user.")
-  } finally {
-    susBusy.value = false
-  }
+async function onSuspended(message: string) {
+  if (message) toast.success(message)
+  await load()
+}
+// Unsuspend opens the same dialog as the Suspensions tab (restore everything vs only the account).
+const unsTarget = ref<UnsuspendTarget | null>(null)
+const suspensionOf = (u: AdminUser) => suspensions.value.find((r) => r.type === 'user' && r.id === u.id)
+const isSuspendAll = (u: AdminUser) => suspensionOf(u)?.suspend_all === true
+function askUnsuspend(u: AdminUser) {
+  unsTarget.value = { id: u.id, name: u.email, app_count: suspensionOf(u)?.app_count ?? u.app_count, suspend_all: isSuspendAll(u) }
+}
+async function onUnsuspended(message: string) {
+  toast.success(message)
+  await load()
+}
+// Long action lists: the common action stays in the row, the rest goes in a "More…" menu (RowMenu).
+function userMenu(u: AdminUser): RowMenuItem[] {
+  if (u.role === 'platform_admin')
+    return [{ label: 'Remove admin', disabled: demoteBlocked(u), title: demoteBlocked(u) ? 'You are the only admin' : undefined, run: () => askAdmin(u, false) }]
+  const items: RowMenuItem[] = []
+  if (u.status === 'active') items.push({ label: 'Make admin', run: () => askAdmin(u, true) })
+  if (u.status !== 'rejected') items.push({ label: 'Reset password', run: () => askUser('reset', u) })
+  items.push({ label: 'Delete', danger: true, run: () => askUser('delete', u) })
+  return items
+}
+function appMenu(a: AdminApp): RowMenuItem[] {
+  return [
+    { label: 'Limits', run: () => openLimits(a) },
+    { label: 'Backups', run: () => (bkApp.value = a) },
+    { label: 'Delete', danger: true, run: () => askDeleteApp(a) },
+  ]
 }
 
 // ---- approve ----
@@ -493,9 +509,9 @@ const overrideSummary = (a: AdminApp) => {
           <label class="mb-2 flex items-center gap-2 text-sm text-zinc-300">
             <input v-model="showRejected" type="checkbox" class="check" data-testid="show-rejected" /> Show rejected users<span class="meta">({{ rejectedCount }})</span>
           </label>
-          <div class="overflow-x-auto">
-            <table class="tbl min-w-[60rem]">
-              <colgroup><col /><col class="w-28" /><col class="w-20" /><col class="w-14" /><col class="w-32" /><col class="w-[26rem]" /></colgroup>
+          <div class="md:overflow-x-auto">
+            <table class="tbl tbl-stack md:min-w-[60rem]">
+              <colgroup><col /><col class="w-28" /><col class="w-20" /><col class="w-14" /><col class="w-32" /><col class="w-64" /></colgroup>
               <thead>
                 <tr><th scope="col">User</th><th scope="col">Status</th><th scope="col" class="text-right">Apps</th><th scope="col" class="text-right">Keys</th><th scope="col">App limit</th><th scope="col" class="text-right">Actions</th></tr>
               </thead>
@@ -506,10 +522,10 @@ const overrideSummary = (a: AdminApp) => {
                     <span v-if="u.role === 'platform_admin'" class="meta ml-1.5">Admin</span>
                     <span class="meta ml-1.5" :title="fullDate(u.created_at)">joined {{ humanDate(u.created_at) }}</span>
                   </td>
-                  <td><StatusBadge :status="u.status" /></td>
-                  <td class="mono whitespace-nowrap text-right">{{ u.app_count }}<span class="text-zinc-400"> / {{ u.app_limit_effective }}</span></td>
-                  <td class="mono text-right">{{ u.api_key_count ?? 0 }}</td>
-                  <td>
+                  <td data-label="Status"><StatusBadge :status="u.status" /></td>
+                  <td data-label="Apps" class="mono whitespace-nowrap text-right max-md:!text-left">{{ u.app_count }}<span class="text-zinc-400"> / {{ u.app_limit_effective }}</span></td>
+                  <td data-label="Keys" class="mono text-right max-md:!text-left">{{ u.api_key_count ?? 0 }}</td>
+                  <td data-label="App limit">
                     <span v-if="u.role === 'platform_admin' || u.status === 'rejected'" class="mono" :class="u.status === 'rejected' ? 'text-zinc-400' : ''">{{ u.app_limit_effective }}</span>
                     <form v-else class="flex items-center gap-1 whitespace-nowrap" @submit.prevent="saveLimit(u)">
                       <input v-model.number="limits[u.id]" type="text" inputmode="numeric" pattern="[0-9]*" :max="maxApps" :aria-label="`App limit for ${u.email}`" class="input mono w-14" />
@@ -519,17 +535,13 @@ const overrideSummary = (a: AdminApp) => {
                   </td>
                   <td>
                     <div class="row-acts">
-                      <button v-if="u.status !== 'rejected'" type="button" class="row-act" :aria-label="`API keys of ${u.email}`" @click="keysUser = u">API keys</button>
-                      <button v-if="u.role === 'platform_admin'" type="button" class="row-act" :aria-label="demoteBlocked(u) ? 'Remove admin (you are the only admin)' : `Remove admin from ${u.email}`" :disabled="demoteBlocked(u)" @click="askAdmin(u, false)">Remove admin</button>
-                      <button v-else-if="u.status === 'active'" type="button" class="row-act" :aria-label="`Make ${u.email} an admin`" @click="askAdmin(u, true)">Make admin</button>
                       <template v-if="u.role !== 'platform_admin'">
                         <button v-if="u.status === 'rejected'" type="button" class="row-act" :aria-label="`Approve ${u.email}`" @click="askUser('approve', u)">Approve</button>
-                        <button v-if="u.status === 'suspended'" type="button" class="row-act" :aria-label="`Unsuspend ${u.email}`" @click="act(() => unsuspendUser(u.id), `${u.email} unsuspended.`, 'Couldn\'t unsuspend the user')">Unsuspend</button>
-                        <button v-if="u.status === 'active'" type="button" class="row-act" :aria-label="`Suspend ${u.email}`" @click="askUser('suspend', u)">Suspend</button>
-                        <button v-if="u.status === 'active'" type="button" class="row-act row-act-danger" :aria-label="`Suspend everything ${u.email} owns`" @click="killUser = u">Suspend everything…</button>
-                        <button v-if="u.status !== 'rejected'" type="button" class="row-act" :aria-label="`Reset password for ${u.email}`" @click="askUser('reset', u)">Reset password</button>
-                        <button type="button" class="row-act row-act-danger" :aria-label="`Delete ${u.email}`" @click="askUser('delete', u)">Delete</button>
+                        <button v-else-if="u.status === 'suspended'" type="button" class="row-act" :aria-label="`Unsuspend ${u.email}`" @click="askUnsuspend(u)">Unsuspend{{ isSuspendAll(u) ? '…' : '' }}</button>
+                        <button v-else-if="u.status === 'active'" type="button" class="row-act" :aria-label="`Suspend ${u.email}`" @click="askUser('suspend', u)">Suspend…</button>
                       </template>
+                      <button v-if="u.status !== 'rejected'" type="button" class="row-act" :aria-label="`API keys of ${u.email}`" @click="keysUser = u">API keys</button>
+                      <RowMenu :label="`More actions for ${u.email}`" :items="userMenu(u)" />
                     </div>
                   </td>
                 </tr>
@@ -570,11 +582,9 @@ const overrideSummary = (a: AdminApp) => {
                 <td>
                   <div class="row-acts">
                     <a :href="appUrl(a)" target="_blank" rel="noopener noreferrer" class="row-act" :aria-label="`Open ${a.name}`">Open</a>
-                    <button type="button" class="row-act" :aria-label="`Edit limits for ${a.name}`" @click="openLimits(a)">Limits</button>
-                    <button type="button" class="row-act" :aria-label="`Backups for ${a.name}`" @click="bkApp = a">Backups</button>
                     <button v-if="a.status === 'suspended' && a.suspended_via !== 'project' && a.suspended_via !== 'user'" type="button" class="row-act" :aria-label="`Unsuspend ${a.name}`" @click="act(() => unsuspendApp(a.id), `${a.name} unsuspended.`, 'Couldn\'t unsuspend the app')">Unsuspend</button>
-                    <button v-if="a.status !== 'suspended'" type="button" class="row-act" :aria-label="`Suspend ${a.name}`" @click="askSuspendApp(a)">Suspend…</button>
-                    <button type="button" class="row-act row-act-danger" :aria-label="`Delete ${a.name}`" @click="askDeleteApp(a)">Delete</button>
+                    <button v-else-if="a.status !== 'suspended'" type="button" class="row-act" :aria-label="`Suspend ${a.name}`" @click="askSuspendApp(a)">Suspend…</button>
+                    <RowMenu :label="`More actions for ${a.name}`" :items="appMenu(a)" />
                   </div>
                 </td>
               </tr>
@@ -773,18 +783,6 @@ const overrideSummary = (a: AdminApp) => {
     </dialog>
 
     <SuspendDialog
-      :open="suspendTarget !== null"
-      :title="`Suspend ${suspendTarget?.email ?? ''}`"
-      message="They can't sign in. Their personal project and its apps stop, and any Kaisen run they started stops. Their team projects keep running for the other members. Data is kept; unsuspend to restore."
-      confirm-label="Suspend user"
-      hint="Saved in the audit log and shown to admins in Suspensions."
-      placeholder="Why?"
-      :busy="susBusy"
-      :error="susError"
-      @confirm="confirmSuspendUser"
-      @cancel="suspendTarget = null"
-    />
-    <SuspendDialog
       :open="suspendAppTarget !== null"
       :title="`Suspend ${suspendAppTarget?.name ?? ''}`"
       message="The app scales to 0 and shows the 503 page (up to 15 s). Data is kept; only Unsuspend brings it back. For several apps, suspend the project instead."
@@ -796,7 +794,8 @@ const overrideSummary = (a: AdminApp) => {
       @confirm="confirmSuspendApp"
       @cancel="suspendAppTarget = null"
     />
-    <SuspendAllDialog :user="killUser" @close="killUser = null" @changed="load" />
+    <UnsuspendUserDialog :target="unsTarget" @close="unsTarget = null" @done="onUnsuspended" @failed="(m: string) => (error = m)" />
+    <SuspendUserDialog :user="suspendTarget" @close="suspendTarget = null" @changed="onSuspended" />
     <UserKeysDialog :user="keysUser" @close="keysUser = null" @changed="refreshUsers" />
     <BackupAdminDialog :app="bkApp" @close="bkApp = null" />
     <ResourcesDialog :app="resApp" :error="resError" @save="saveResources" @cancel="resApp = null" />

@@ -104,8 +104,8 @@ export const disableUserApiKey = (userId: number, keyId: number, reason: string)
 export const enableUserApiKey = (userId: number, keyId: number) =>
   apiFetch<AdminApiKey>(`/admin/users/${userId}/api-keys/${keyId}/enable`, { method: 'POST' })
 // dryRun=true lists what would stop and changes nothing.
-export const suspendAll = (userId: number, reason: string, dryRun: boolean) =>
-  apiFetch<import('../types').SuspendAllResult>(`/admin/users/${userId}/suspend-all?dry_run=${dryRun}`, { method: 'POST', body: JSON.stringify({ reason }) })
+export const suspendAll = (userId: number, reason: string | undefined, dryRun: boolean) =>
+  apiFetch<import('../types').SuspendAllResult>(`/admin/users/${userId}/suspend-all?dry_run=${dryRun}`, { method: 'POST', body: JSON.stringify(reason === undefined ? {} : { reason }) })
 export const restoreAll = (userId: number) =>
   apiFetch<import('../types').RestoreAllResult>(`/admin/users/${userId}/restore-all`, { method: 'POST' })
 export const revokeUserApiKey = (userId: number, keyId: number) =>

@@ -17,6 +17,8 @@ const props = defineProps<{
   busy?: boolean
   busyLabel?: string
   confirmDisabled?: boolean // extra condition from the slot (e.g. a required reason is empty)
+  wide?: boolean // max-w-lg for dialogs that hold a list or a form
+  hideCancel?: boolean // result steps with one button
 }>()
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
@@ -41,7 +43,8 @@ function submit() {
     ref="dlg"
     :aria-labelledby="titleId"
     :aria-describedby="msgId"
-    class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-md border border-pico-border bg-pico-panel p-0 text-white shadow-lg backdrop:bg-black/70"
+    :class="wide ? 'max-w-lg' : 'max-w-sm'"
+    class="m-auto w-[calc(100%-2rem)] rounded-md border border-pico-border bg-pico-panel p-0 text-white shadow-lg backdrop:bg-black/70"
     @cancel="m.onNativeCancel"
     @click="m.onBackdrop"
   >
@@ -65,7 +68,7 @@ function submit() {
         />
       </div>
       <div class="mt-4 flex flex-col-reverse gap-2 border-t border-pico-border pt-3 sm:flex-row sm:justify-end">
-        <button type="button" class="btn-secondary" :data-autofocus="!requireText && danger ? '' : undefined" :disabled="busy" @click="emit('cancel')">
+        <button v-if="!hideCancel" type="button" class="btn-secondary" :data-autofocus="!requireText && danger ? '' : undefined" :disabled="busy" @click="emit('cancel')">
           {{ cancelLabel ?? 'Cancel' }}
         </button>
         <button

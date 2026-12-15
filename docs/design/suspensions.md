@@ -88,7 +88,7 @@ and the API. Nothing is deleted; everything is reversible.
 - Response returns counts: apps stopped, projects suspended, keys disabled, Kaisen runs signalled.
 
 ## UI (admin page, text actions only, existing suspend dialog pattern)
-- Users table row: "Suspend…" (existing) and **"Suspend everything…"** (dialog: reason, list of projects/apps/keys it will stop).
+- Users table row: one **"Suspend…"**; its dialog asks "This account" or "This account and everything they own" (second loads the preview of projects/apps/keys), plus a required reason. Rare actions live under "More…".
 - User detail keys list: **Disable… / Enable** per key next to Revoke.
 - Apps list: **Suspend… / Unsuspend** per app.
 - Suspensions tab: disabled API keys appear as rows (user, key prefix/name, reason, when, by whom, Enable).

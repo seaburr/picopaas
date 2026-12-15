@@ -110,33 +110,36 @@ async function confirmRevoke() {
       <p v-if="error" role="alert" class="alert-error mt-2">{{ error }}</p>
       <p v-if="loading" class="mt-2 text-sm text-zinc-400" role="status">Loading…</p>
       <p v-else-if="!error && keys.length === 0" class="mt-2 text-sm text-zinc-400">This user has no API keys.</p>
-      <div v-else-if="keys.length" class="mt-3 overflow-x-auto">
-        <table class="tbl min-w-[44rem]">
-          <colgroup><col /><col class="w-36" /><col class="w-16" /><col class="w-36" /><col class="w-36" /><col class="w-48" /><col class="w-40" /></colgroup>
+      <div v-else-if="keys.length" class="mt-3">
+        <table class="tbl tbl-stack">
+          <colgroup><col /><col class="w-16" /><col class="w-64" /><col class="w-40" /></colgroup>
           <thead>
-            <tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Grant</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+            <tr><th scope="col">Key</th><th scope="col">Grant</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
           </thead>
           <tbody>
-            <tr v-for="k in keys" :key="k.id">
-              <td class="truncate" :class="k.revoked_at ? 'text-zinc-400' : 'font-medium text-white'" :title="k.name || undefined">{{ k.name || '(unnamed)' }}</td>
-              <td class="mono truncate text-zinc-200">{{ k.prefix }}…</td>
-              <td class="mono">{{ k.scope }}</td>
-              <td class="mono text-zinc-300" :title="stampTitle(k.created_at)">{{ stamp(k.created_at) }}</td>
-              <td class="mono text-zinc-300" :title="k.last_used_at ? stampTitle(k.last_used_at) : undefined">{{ k.last_used_at ? stamp(k.last_used_at) : 'never' }}</td>
-              <td>
-                <span v-if="k.revoked_at" class="st tone-off" :title="stampTitle(k.revoked_at)"><span class="dot dot-off" aria-hidden="true" />Revoked {{ stamp(k.revoked_at) }}</span>
-                <template v-else-if="k.disabled_at">
-                  <span class="st tone-warn" :title="stampTitle(k.disabled_at)"><span class="dot dot-warn" aria-hidden="true" />Disabled {{ stamp(k.disabled_at) }}</span>
-                  <div v-if="k.disabled_reason" class="meta wrap-break-word">{{ k.disabled_reason }}</div>
-                </template>
-                <span v-else class="st tone-ok"><span class="dot dot-ok" aria-hidden="true" />Active</span>
+            <tr v-for="k in keys" :key="k.id" class="align-top">
+              <td class="wrap-break-word">
+                <span :class="k.revoked_at ? 'text-zinc-400' : 'font-medium text-white'">{{ k.name || '(unnamed)' }}</span>
+                <div class="meta"><span class="mono whitespace-nowrap">{{ k.prefix }}…</span> · created <span :title="stampTitle(k.created_at)">{{ stamp(k.created_at) }}</span> · last used <span :title="k.last_used_at ? stampTitle(k.last_used_at) : undefined">{{ k.last_used_at ? stamp(k.last_used_at) : 'never' }}</span></div>
               </td>
-              <td><div class="row-acts">
-                <template v-if="!k.revoked_at">
-                  <button v-if="k.disabled_at" type="button" class="row-act" :aria-label="`Enable ${keyName(k)}`" :disabled="busy" @click="enable(k)">Enable</button>
-                  <button v-else type="button" class="row-act" :aria-label="`Disable ${keyName(k)}`" @click="askDisable(k)">Disable…</button>
-                </template>
-                <button v-if="!k.revoked_at" type="button" class="row-act row-act-danger" :aria-label="`Revoke ${k.name || k.prefix + '…'}`" @click="pending = k">Revoke</button></div></td>
+              <td data-label="Grant" class="mono">{{ k.scope }}</td>
+              <td data-label="Status">
+                <div>
+                  <span v-if="k.revoked_at" class="st tone-off" :title="stampTitle(k.revoked_at)"><span class="dot dot-off" aria-hidden="true" />Revoked {{ stamp(k.revoked_at) }}</span>
+                  <span v-else-if="k.disabled_at" class="st tone-warn" :title="stampTitle(k.disabled_at)"><span class="dot dot-warn" aria-hidden="true" />Disabled {{ stamp(k.disabled_at) }}</span>
+                  <span v-else class="st tone-ok"><span class="dot dot-ok" aria-hidden="true" />Active</span>
+                  <div v-if="k.disabled_at && !k.revoked_at && k.disabled_reason" class="meta wrap-break-word text-zinc-300">Reason: {{ k.disabled_reason }}</div>
+                </div>
+              </td>
+              <td>
+                <div class="row-acts">
+                  <template v-if="!k.revoked_at">
+                    <button v-if="k.disabled_at" type="button" class="row-act" :aria-label="`Enable ${keyName(k)}`" :disabled="busy" @click="enable(k)">Enable</button>
+                    <button v-else type="button" class="row-act" :aria-label="`Disable ${keyName(k)}`" @click="askDisable(k)">Disable…</button>
+                    <button type="button" class="row-act row-act-danger" :aria-label="`Revoke ${keyName(k)}`" @click="pending = k">Revoke</button>
+                  </template>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>

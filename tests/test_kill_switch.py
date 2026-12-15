@@ -133,6 +133,27 @@ def test_admin_cannot_disable_their_own_key_even_on_web(w):
     assert r.status_code == 403 and _row(models.ApiKey, kid).disabled_at is None
 
 
+def test_dry_run_needs_no_reason_but_the_real_call_does(w):
+    for body in ({}, None):
+        r = w.admin.post(f"/admin/users/{w.aid}/suspend-all?dry_run=true", **({"json": body} if body is not None else {}))
+        assert r.status_code == 200 and r.json()["dry_run"] is True, r.text
+    assert _row(models.User, w.aid).status == "active"
+    for body in ({}, {"reason": "  "}):
+        assert w.admin.post(f"/admin/users/{w.aid}/suspend-all", json=body).status_code == 422
+    assert w.admin.post(f"/admin/users/{w.aid}/suspend-all").status_code == 422
+    assert _row(models.User, w.aid).status == "active"
+
+
+def test_suspensions_flags_users_stopped_by_suspend_all(w):
+    _key(w.a)
+    b_uid = _uid("b@example.com")
+    assert w.admin.post(f"/admin/users/{b_uid}/suspend", json={"reason": REASON}).status_code == 200
+    assert w.admin.post(f"/admin/users/{w.aid}/suspend-all", json={"reason": REASON}).status_code == 200
+    users = {r["id"]: r for r in w.admin.get("/admin/suspensions").json() if r["type"] == "user"}
+    assert users[w.aid]["suspend_all"] is True and users[b_uid]["suspend_all"] is False
+    assert w.admin.post(f"/admin/users/{w.aid}/restore-all").status_code == 200
+
+
 def test_disabled_key_shows_in_suspensions_list(w):
     kid, _ = _key(w.a)
     w.admin.post(f"/admin/users/{w.aid}/api-keys/{kid}/disable", json={"reason": REASON})

@@ -298,7 +298,7 @@ When something is on fire, stop it first and sort it out later. Nothing is delet
 
 Disabled keys show up as rows in **Admin > Suspensions** (`type: api_key`).
 
-Admin UI: the **Users** tab has **Suspend everything…** (reason, then a preview of what stops, then confirm); the keys dialog (**API keys** on a user row) has **Disable…** and **Enable**; the **Apps** tab has **Suspend…** and **Unsuspend**. In **Suspensions**, disabled keys appear as rows with **Enable**, and a suspended user has **Restore everything** next to **Unsuspend**.
+Admin UI: a user row on the **Users** tab has one **Suspend…**. Its dialog asks what to suspend: **This account** (login, keys, their personal project and Kaisen runs) or **This account and everything they own** (also their projects, team ones included, and their keys; it shows a preview first and flags shared projects that stop other members). Both need a reason. The rarely used actions (Make admin, Reset password, Delete) sit under **More…** on user and app rows. The keys dialog (**API keys** on a user row) has **Disable…**, **Enable** and **Revoke**; the **Apps** tab has **Suspend…** and **Unsuspend**. In **Suspensions**, disabled keys appear as rows with **Enable** (keys that suspend everything disabled nest under the user), and a user stopped by suspend everything has **Unsuspend…**, which offers **Restore everything this suspension stopped** or **Only the account**.
 
 #### API keys and the kill switch
 

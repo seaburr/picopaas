@@ -7,7 +7,7 @@ test.afterEach(async ({ page }) => {
   for (const id of doomed.splice(0)) await page.request.delete(`/admin/users/${id}`)
 })
 
-test('suspend everything previews first; a key can be disabled then enabled; the owner sees why', async ({ page, playwright }) => {
+test('one Suspend… dialog: everything previews first; a key can be disabled then enabled; the owner sees why', async ({ page, playwright }) => {
   const email = `e2e-kill-${Date.now().toString(36)}@example.com`
   const password = 'not-the-password-e2e-3'
   const base = test.info().project.use.baseURL
@@ -25,18 +25,28 @@ test('suspend everything previews first; a key can be disabled then enabled; the
   await page.goto('/admin')
   await page.getByPlaceholder('Search users').fill(email)
   const row = page.locator('tr', { hasText: email })
-  await row.getByRole('button', { name: `Suspend everything ${email} owns` }).click()
+  await row.getByRole('button', { name: `Suspend ${email}`, exact: true }).click()
   const dlg = page.getByRole('dialog')
+  const scope = dlg.getByRole('group', { name: 'What to suspend' })
+  await expect(scope.getByRole('radio', { name: /^This account$|^This account Login/ })).toBeChecked()
   await dlg.getByLabel('Reason (required)').fill('e2e check')
-  await dlg.getByRole('button', { name: 'Preview' }).click()
-  const preview = dlg.getByTestId('suspend-all-result')
+  await scope.getByRole('radio', { name: /everything they own/ }).check()
+  const preview = dlg.getByTestId('suspend-all-preview')
   await expect(preview).toContainText('Projects (1)')
   await expect(preview).toContainText('personal')
   await expect(preview).toContainText('API keys (1)')
   await expect(preview).toContainText('kill-e2e')
+  await expect(dlg.getByRole('button', { name: 'Suspend everything' })).toBeEnabled()
   await dlg.getByRole('button', { name: 'Cancel' }).click()
   // Dry run changed nothing.
   await expect(row.getByRole('button', { name: `Suspend ${email}`, exact: true })).toBeVisible()
+
+  // Rarely used actions sit behind one More… menu, reachable by keyboard.
+  await row.getByRole('button', { name: `More actions for ${email}` }).click()
+  const menu = page.getByRole('menu', { name: `More actions for ${email}` })
+  await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
 
   await row.getByRole('button', { name: `API keys of ${email}` }).click()
   const keys = page.getByRole('dialog').filter({ hasText: `API keys: ${email}` })
@@ -52,5 +62,24 @@ test('suspend everything previews first; a key can be disabled then enabled; the
   await keys.getByRole('button', { name: /^Enable / }).click()
   await expect(keys).not.toContainText('leaked in a gist')
   await expect(keys.getByRole('button', { name: /^Disable / })).toBeVisible()
+
+  await keys.getByRole('button', { name: 'Close' }).click()
+
+  // Suspend everything for real, then the Suspensions tab offers one Unsuspend… with the restore choice.
+  await row.getByRole('button', { name: `Suspend ${email}`, exact: true }).click()
+  const kill = page.getByRole('dialog')
+  await kill.getByLabel('Reason (required)').fill('e2e kill')
+  await kill.getByRole('radio', { name: /everything they own/ }).check()
+  await expect(kill.getByTestId('suspend-all-preview')).toContainText('API keys (1)')
+  await kill.getByRole('button', { name: 'Suspend everything' }).click()
+  await expect(kill.getByTestId('suspend-all-result')).toContainText('1 API key disabled')
+  await kill.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('tab', { name: /Suspensions/ }).click()
+  const srow = page.locator('tr', { hasText: email }).filter({ hasText: 'User' })
+  await srow.getByRole('button', { name: `Unsuspend ${email}` }).click()
+  const rest = page.getByRole('dialog')
+  await expect(rest.getByRole('radio', { name: /Restore everything this suspension stopped/ })).toBeChecked()
+  await rest.getByRole('button', { name: 'Restore everything' }).click()
+  await expect(page.locator('tr', { hasText: email }).filter({ hasText: 'User' })).toHaveCount(0)
   await anon.dispose()
 })

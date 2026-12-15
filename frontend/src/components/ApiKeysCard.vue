@@ -28,7 +28,8 @@ const copied = ref(false)
 const tab = ref<'env' | 'cli' | 'curl'>('env')
 
 const pendingRevoke = ref<ApiKey | null>(null)
-const active = computed(() => store.keys.filter((k) => !k.revoked_at))
+const active = computed(() => store.keys.filter((k) => !k.revoked_at && !k.disabled_at))
+const disabled = computed(() => store.keys.filter((k) => !k.revoked_at && k.disabled_at))
 const revoked = computed(() => store.keys.filter((k) => k.revoked_at))
 const origin = window.location.origin
 
@@ -219,6 +220,20 @@ const scopeLabel = (s?: ApiKeyScope) => (s === 'read' ? 'Read-only' : 'Full')
             <div v-if="key.disabled_at" class="st tone-warn text-xs wrap-break-word"><span class="dot dot-warn" aria-hidden="true" />Disabled by a platform admin<template v-if="key.disabled_reason">: {{ key.disabled_reason }}</template></div>
             <div class="meta">{{ scopeLabel(key.scope) }} · created <span class="mono">{{ stamp(key.created_at) }}</span> · used <span class="mono">{{ key.last_used_at ? stamp(key.last_used_at) : 'never' }}</span></div>
             <div class="row-acts !justify-start"><button type="button" class="row-act row-act-danger max-[759px]:!min-h-[44px]" aria-label="Revoke key" @click="pendingRevoke = key">Revoke</button></div>
+          </li>
+        </ul>
+      </template>
+
+      <template v-if="disabled.length">
+        <h3 class="label mt-4">Disabled by a platform admin <span class="meta font-normal">({{ disabled.length }})</span></h3>
+        <ul class="mt-1 divide-y divide-pico-border border-y border-pico-border">
+          <li v-for="key in disabled" :key="key.id" class="py-2">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <span class="min-w-0 font-medium text-white wrap-break-word"><span v-if="key.name">{{ key.name }}</span><span v-else class="font-normal text-zinc-400">(unnamed)</span> <code class="mono font-normal text-zinc-300">{{ key.prefix }}…</code></span>
+              <button type="button" class="row-act row-act-danger" aria-label="Revoke key" @click="pendingRevoke = key">Revoke</button>
+            </div>
+            <div class="st tone-warn text-xs wrap-break-word whitespace-normal"><span class="dot dot-warn shrink-0" aria-hidden="true" />Disabled {{ stamp(key.disabled_at!) }}<template v-if="key.disabled_reason">: {{ key.disabled_reason }}</template>. Requests with it get 401 until an admin enables it.</div>
+            <div class="meta">{{ scopeLabel(key.scope) }} · created <span class="mono">{{ stamp(key.created_at) }}</span> · used <span class="mono">{{ key.last_used_at ? stamp(key.last_used_at) : 'never' }}</span></div>
           </li>
         </ul>
       </template>

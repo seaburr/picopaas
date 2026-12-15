@@ -482,6 +482,7 @@ class SuspensionOut(BaseModel):
     user_id: Optional[int] = None  # api_key: the key's owner (id is the key id; name is its prefix, owner_email the owner)
     key_name: Optional[str] = None  # api_key
     key_scope: Optional[str] = None  # api_key
+    suspend_all: Optional[bool] = None  # user: "suspend everything" left something POST .../restore-all would lift (shared project or key)
 
 
 @router.get("/suspensions", response_model=List[SuspensionOut], dependencies=[Depends(require_admin_session)])
@@ -497,10 +498,16 @@ def list_suspensions(db: Session = Depends(get_db)):
             emails[uid] = _email_of(db, uid)
         return emails[uid]
 
+    kill_projects = {uid for (uid,) in db.query(models.Project.suspended_kill_user_id).filter(
+        models.Project.suspended_kill_user_id.is_not(None), models.Project.status == "suspended",
+        models.Project.deleted_at.is_(None)).distinct()}
+    kill_keys = {uid for (uid,) in db.query(models.ApiKey.user_id).filter(
+        models.ApiKey.disabled_via == "user", models.ApiKey.disabled_at.is_not(None),
+        models.ApiKey.revoked_at.is_(None)).distinct()}
     for u in db.query(models.User).filter(models.User.status == "suspended").all():
         out.append(SuspensionOut(type="user", id=u.id, name=u.email, reason=u.suspended_reason,
                                  suspended_at=u.suspended_at, suspended_by_id=u.suspended_by, suspended_by_email=email(u.suspended_by),
-                                 app_count=len(_live_apps(db, u.id))))
+                                 app_count=len(_live_apps(db, u.id)), suspend_all=u.id in kill_projects or u.id in kill_keys))
     pq = db.query(models.Project).filter(models.Project.deleted_at.is_(None), models.Project.status == "suspended",
                                          models.Project.suspended_by_user.is_(False))
     for p in pq.all():
@@ -692,11 +699,11 @@ def _kill_out(db: Session, user: models.User, plist, apps, keys, dry_run: bool, 
 
 
 @router.post("/users/{user_id}/suspend-all", response_model=SuspendAllOut)
-def suspend_all_for_user(user_id: int, payload: SuspendIn, request: Request, dry_run: bool = Query(False),
+def suspend_all_for_user(user_id: int, request: Request, payload: Optional[OptionalSuspendIn] = None, dry_run: bool = Query(False),
                          db: Session = Depends(get_db), admin: models.User = Depends(require_admin_stop)):
     """Kill switch: suspend the user, every project where they're an owner (shared ones too: co-members are stopped,
     the dry run lists member counts) and disable all their active API keys, with one reason. `?dry_run=true` changes
-    nothing and returns what would stop. Records what it did, so POST .../restore-all lifts exactly that and nothing
+    nothing, needs no reason and returns what would stop; the real call requires one. Records what it did, so POST .../restore-all lifts exactly that and nothing
     an admin suspended separately. Web login or a full-scope admin API key (never against an admin or yourself).
     Apps stop when the reconciler next runs (up to 15 s); keys and logins stop at once."""
     user = _get_user_or_404(db, user_id)
@@ -707,8 +714,10 @@ def suspend_all_for_user(user_id: int, payload: SuspendIn, request: Request, dry
     runs = _kaisen_runs_active(db, user.id, [p.id for p in plist if p.status != "suspended"])
     if dry_run:
         return _kill_out(db, user, plist, apps, keys, True, runs)
+    reason = payload.reason if payload else None
+    if not reason:
+        raise HTTPException(status_code=422, detail="Give a reason.")
     out = _kill_out(db, user, plist, apps, keys, False, runs)  # counts as of before the change
-    reason = payload.reason
     _apply_user_suspend(db, user, admin, reason)  # the personal project (by_user) and legacy apps
     for p in plist:
         if p.status != "suspended":  # not the personal one (the call above did it)
