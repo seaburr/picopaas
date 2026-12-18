@@ -25,7 +25,8 @@ def push_files(db: Session, b: KaisenBuild, out: Output, github_factory) -> Push
     """Push to the repo in the build's output settings; None if there is nothing to push. Raises github.GitHubError."""
     rows = [(r.path, r.content) for r in db.scalars(select(KaisenFile).where(KaisenFile.build_id == b.id))]
     skipped = sorted(p for p, _ in rows if paths.is_secret_file(p))  # K91: legacy .env / key files never leave the platform
-    files: list[tuple[str, str | bytes]] = [(p, c) for p, c in rows if not paths.is_secret_file(p)]
+    secrets = load_for_build(db, b).secret_values()  # K186: same masking as /download (a value saved after the file was written)
+    files: list[tuple[str, str | bytes]] = [(p, redact(c, secrets)) for p, c in rows if not paths.is_secret_file(p)]
     if not files:
         return None
     files += uploads.asset_blobs(db, b.id)  # uploaded images go as they are; references never leave the platform

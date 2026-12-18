@@ -166,6 +166,16 @@ WEB_RESOURCES_REFUSAL = ("This run used web access, so its preview can't have a 
                          "Start a new build without web access (an admin can change this in Settings).")
 
 
+WEB_SECRETS_REFUSAL = ("This build used web search or fetch, so it can't deploy with build secrets. "
+                       "Remove the secrets or start a new build without web access.")
+
+
+def check_web_secrets(db: Session, b: KaisenBuild) -> None:
+    """K185: build secrets and web use never mix, in either order. Not tied to the admin setting."""
+    if b.used_web and buildsecrets.values(db, b.id):
+        raise DeployError(WEB_SECRETS_REFUSAL, final=True, status=409)
+
+
 def check_web_resources(db: Session, b: KaisenBuild, want: Wanted) -> None:
     """Refuse a deploy that would give a preview a database, bucket or volume once any run of the build used the web
     (injected page text may have shaped kaisen.json and the code the deploy runs). Setting off = no check."""
@@ -309,6 +319,7 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
         raise DeployError(f"This project already has an app named {name}. Rename the build and deploy again.", final=True, status=409)
     want = wanted_resources(db, b)
     try:
+        check_web_secrets(db, b)
         check_web_resources(db, b, want)
         check_existing(existing, want)
     except DeployError:

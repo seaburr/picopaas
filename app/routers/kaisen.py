@@ -877,6 +877,9 @@ def put_secret(build_id: int, name: str, payload: SecretIn, db: Session = Depend
                user: models.User = Depends(get_active_user)):
     """Set or replace a secret. It reaches the preview app on the next deploy (press Deploy, or the builder deploys)."""
     b = get_build(db, build_id, user)
+    if b.used_web:  # K185: a build that used web search or fetch never holds build secrets
+        raise HTTPException(status_code=409, detail=
+            "This build used web search or fetch, so it can't take build secrets. Start a new build without web access.")
     _refuse_credential(db, user, "secret_name", name, b.id)  # names reach the model and the audit log; values are meant to be secret
     try:
         created = buildsecrets.put(db, b.id, name, payload.value, user.id)

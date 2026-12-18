@@ -1,6 +1,7 @@
 """Mask stored secret values in anything shown or logged."""
 import base64
 import json
+import re
 import urllib.parse
 from functools import lru_cache
 
@@ -9,7 +10,7 @@ from app import config
 MASK = "[REDACTED]"
 
 
-ENCODED_MIN = 8  # shortest secret whose encoded forms are masked (shorter ones would match ordinary text)
+ENCODED_MIN = 6  # shortest secret whose encoded forms are masked (shorter ones would match ordinary text)
 
 
 def _b64_forms(raw: bytes) -> set[str]:
@@ -27,6 +28,10 @@ def _b64_forms(raw: bytes) -> set[str]:
     return out
 
 
+def _lower_pct(q: str) -> str:
+    return re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), q)
+
+
 @lru_cache(maxsize=512)
 def variants(secret: str) -> tuple[str, ...]:
     """The encoded spellings of one secret a preview or tool could print instead of the value itself: base64 (standard
@@ -38,7 +43,7 @@ def variants(secret: str) -> tuple[str, ...]:
     forms = _b64_forms(raw)
     forms |= {raw.hex(), raw.hex().upper(), json.dumps(secret)[1:-1],
               "".join(f"\\u{ord(c):04x}" for c in secret), "".join(f"\\u{ord(c):04X}" for c in secret),
-              urllib.parse.quote(secret, safe=""), urllib.parse.quote_plus(secret), secret[::-1]}
+              urllib.parse.quote(secret, safe=""), _lower_pct(urllib.parse.quote(secret, safe="")), urllib.parse.quote_plus(secret), secret[::-1]}
     forms |= {f for f in (base64.b64encode(raw).decode(), base64.urlsafe_b64encode(raw).decode())}
     forms.discard(secret)
     return tuple(sorted((f for f in forms if len(f) >= ENCODED_MIN), key=len, reverse=True))
@@ -67,7 +72,7 @@ def transcript_lines(messages: list, secrets) -> list[tuple[str, str]]:
     for m in messages:
         content = m.get("content")
         if isinstance(content, str):
-            out.append((m["role"], redact(_clip(content), secrets)))
+            out.append((m["role"], _clip(redact(content, secrets))))
             continue
         for b in content or []:
             t = b.get("type")
@@ -84,5 +89,5 @@ def transcript_lines(messages: list, secrets) -> list[tuple[str, str]]:
                 txt = "[result] " + (c if isinstance(c, str) else json.dumps(c, default=str))
             else:
                 continue
-            out.append((m["role"], redact(_clip(txt), secrets)))
+            out.append((m["role"], _clip(redact(txt, secrets))))
     return out
