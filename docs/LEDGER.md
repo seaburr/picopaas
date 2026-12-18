@@ -5,6 +5,7 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-17 [scm-security] DONE: pushed e204b1f (fix(kaisen) K185/K186/K189) and d766b74 (docs); private log 10a79ba (K185-K190). gitleaks clean per commit; focused tests 155 passed, ruff clean. CI 50209329171 success, image 50209329275 success, deploy 50209574503 success; live: / 200, /docs-content/api anon 404. Pushed without security-reviewer sign-off on the fixes (Chas approved).
 - 2026-12-17 [scm-security] START: commit and push K185/K186/K189 fixes (Chas approved) plus private log K185-K190; focused tests, CI, deploy, live check.
 - 2026-12-14 [backend-dev] START: fix K185 (web-then-secrets), K186 (push redaction), K189 (redact edge cases).
 - 2026-12-14 [backend-dev] DONE: K185 deploy_build refuses used_web + build secrets (409, setting-independent) and put_secret refuses on used_web builds; K186 push_files redacts text files like /download; K189 transcript redacts before clip, lowercase %xx variant, ENCODED_MIN 8->6 (existing tests green); lru_cache left. Tests in tests/test_pentest_exfil.py, focused runs green. Docs impact: USER_GUIDE one sentence added. NEEDS-SECURITY-REVIEW (secrets/redaction).
