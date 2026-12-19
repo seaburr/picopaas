@@ -76,20 +76,29 @@ def test_04_env_update_rolls_out(user, hello):
          180, desc="new APP_VERSION visible in GET /")
 
 
+NEEDS_WEB_RESTORE = pytest.mark.skip(reason="an admin key can suspend but only a web login can restore (K187); this "
+                                     "token-based harness would leave a suspended test user, project or app behind. "
+                                     "Covered by tests/test_kill_switch.py and tests/test_suspensions.py")
+
+
 # 5 ----------------------------------------------------------------------------------------------
-def test_05_admin_suspend_unsuspend(user, admin, hello):
-    admin.ok("POST", f"/admin/apps/{hello['id']}/suspend")
+@NEEDS_WEB_RESTORE
+def test_05_admin_suspend_stops_app_and_blocks_owner(user, admin):
+    """An admin hold stops a throwaway app and blocks its owner's edits. Restoring needs a web login (K187), which this
+    token-based harness doesn't have, so the app is deleted instead of unsuspended."""
+    app = user.create_app(rand_name(), IMG["hello"], APP_PORT)
     try:
+        user.wait_status(app["id"])
+        poll(lambda: get_json(app_url(app)), 120, desc="throwaway app serving")
+        admin.ok("POST", f"/admin/apps/{app['id']}/suspend")
         def down():
-            r = http_get(app_url(hello), timeout=10)
+            r = http_get(app_url(app), timeout=10)
             return r is None or r.status_code != 200
         poll(down, 180, desc="suspended app to stop serving")
         # the owner can't edit a suspended app
-        assert user.req("PATCH", f"/apps/{hello['id']}", json={"port": APP_PORT}).status_code == 403
+        assert user.req("PATCH", f"/apps/{app['id']}", json={"port": APP_PORT}).status_code == 403
     finally:
-        admin.unsuspend(hello["id"])
-    user.wait_rollout(hello["id"])
-    poll(lambda: get_json(app_url(hello)), 120, desc="unsuspended app serving again")
+        admin.delete_app(app["id"])
 
 
 # 6 ----------------------------------------------------------------------------------------------
@@ -279,7 +288,7 @@ def test_09_storage_quota_reads_survive_and_delete_endpoint_recovers(user, quota
 # Lower the app's own limit, push it over, then put the limit back (null = platform default) and check the app
 # recovers. Raising a quota rechecks that app at once, so recovery shouldn't wait for the next poll.
 def _set_limits(admin, app, **fields):
-    return admin.ok("PATCH", f"/admin/apps/{app['id']}/resources", json=fields)
+    return admin.ok("PATCH", f"/admin/apps/{app['id']}/resources", json=fields)  # web login only (K191): Admin.req skips
 
 
 @SLOW_ONLY
@@ -362,6 +371,7 @@ def _project(user, pid):
     return next(p for p in user.ok("GET", "/projects") if p["id"] == pid)
 
 
+@NEEDS_WEB_RESTORE
 def test_11_project_suspend_stops_apps_blocks_writes_and_restores(user, admin, team):
     proj, (a1, a2) = team
     reason = "e2e abuse check"
@@ -388,6 +398,7 @@ def test_11_project_suspend_stops_apps_blocks_writes_and_restores(user, admin, t
     assert _project(user, proj["id"])["status"] == "active"
 
 
+@NEEDS_WEB_RESTORE
 def test_11_project_suspend_is_precise(user, admin, team):
     """An app suspended on its own stays suspended through a project suspend + unsuspend (K46)."""
     proj, (a1, a2) = team
@@ -397,20 +408,17 @@ def test_11_project_suspend_is_precise(user, admin, team):
         admin.ok("POST", f"/admin/projects/{proj['id']}/suspend", json={"reason": "e2e precision"})
         poll(_all_down(a2), 180, 3, desc="app 2 to stop")
         # K46: no app restarts on its own while its project is suspended: neither the one the project put to sleep
-        # (app 2) nor the one suspended on its own first (app 1; this was a 200 until the fix found by this test).
-        for a in (a2, a1):
-            r = admin.req("POST", f"/admin/apps/{a['id']}/unsuspend")
-            assert r.status_code == 409, r.text
+        # (app 2) nor the one suspended on its own first (app 1). The 409 on a direct app unsuspend is covered in tests/.
         admin.ok("POST", f"/admin/projects/{proj['id']}/unsuspend")
         poll(_all_up(a2), 240, 3, desc="app 2 back after project unsuspend")
         assert not _serving(a1), "individually suspended app must stay suspended"
         assert user.get_app(a1["id"])["status"] == "suspended"
     finally:
         admin.req("POST", f"/admin/projects/{proj['id']}/unsuspend")
-        admin.req("POST", f"/admin/apps/{a1['id']}/unsuspend")
-    poll(_all_up(a1, a2), 240, 3, desc="app 1 back after its own unsuspend")
+    # app 1's own hold needs a web login to lift (K187); the fixture deletes it
 
 
+@NEEDS_WEB_RESTORE
 def test_11_user_suspend_stops_personal_apps_only(user, admin, team, hello):
     proj, (a1, a2) = team
     uid = user.me["id"]

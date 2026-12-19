@@ -149,10 +149,13 @@ def wanted_from_manifest(data: dict) -> Wanted:
 
 
 def has_app_credentials(db: Session, b: KaisenBuild) -> bool:
-    """True when the build's preview has, or kaisen.json asks for, a database, bucket or volume (two cheap reads).
+    """True when the build's preview has, or kaisen.json asks for, a database, bucket or volume, or the live preview
+    holds a secret env var the user added (K190; kaisen.json can't declare secrets, build secrets are gated separately).
     Reads the raw manifest keys without validating, so a manifest the deploy would refuse still counts."""
     a = live_app(db, b)
     if a is not None and (a.want_db or a.want_storage or a.volume_size_gi is not None):
+        return True
+    if user_secret_names(db, b, a):
         return True
     row = db.scalars(select(KaisenFile).where(KaisenFile.build_id == b.id, KaisenFile.path == "kaisen.json")).first()
     try:
@@ -176,13 +179,29 @@ def check_web_secrets(db: Session, b: KaisenBuild) -> None:
         raise DeployError(WEB_SECRETS_REFUSAL, final=True, status=409)
 
 
-def check_web_resources(db: Session, b: KaisenBuild, want: Wanted) -> None:
-    """Refuse a deploy that would give a preview a database, bucket or volume once any run of the build used the web
-    (injected page text may have shaped kaisen.json and the code the deploy runs). Setting off = no check."""
-    if not b.used_web or not (want.database or want.bucket or want.volume_path):
+WEB_APP_SECRETS_REFUSAL = ("This run used web access, and its preview has secret environment variables, so it can't deploy. "
+                           "Remove those variables or start a new build without web access (an admin can change this in Settings).")
+
+
+def user_secret_names(db: Session, b: KaisenBuild, existing: models.App | None) -> list[str]:
+    """Secret env vars on the live preview that the user added: not Kaisen's own and not the build's secrets."""
+    if existing is None:
+        return []
+    bnames = set(buildsecrets.names(db, b.id))
+    return [k for k in user_env(existing)[1] if k not in bnames]
+
+
+def check_web_resources(db: Session, b: KaisenBuild, want: Wanted, existing: models.App | None = None) -> None:
+    """Refuse a deploy that would give a preview a database, bucket or volume, or that keeps user secret env vars on the
+    live preview, once any run of the build used the web (injected page text may have shaped kaisen.json and the code
+    the deploy runs). Setting off = no check."""
+    if not b.used_web:
+        return
+    if not (want.database or want.bucket or want.volume_path) and not user_secret_names(db, b, existing):
         return
     if platform_settings.get(db, "kaisen_web_blocked_with_app_credentials"):
-        raise DeployError(WEB_RESOURCES_REFUSAL, final=True, status=409)
+        refusal = WEB_RESOURCES_REFUSAL if (want.database or want.bucket or want.volume_path) else WEB_APP_SECRETS_REFUSAL
+        raise DeployError(refusal, final=True, status=409)
 
 
 def wanted_database(db: Session, b: KaisenBuild) -> str | None:
@@ -320,7 +339,7 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
     want = wanted_resources(db, b)
     try:
         check_web_secrets(db, b)
-        check_web_resources(db, b, want)
+        check_web_resources(db, b, want, existing)
         check_existing(existing, want)
     except DeployError:
         db.rollback()

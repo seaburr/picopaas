@@ -275,12 +275,13 @@ def test_full_scope_admin_key_gets_403_on_every_restore(keyed):
     w.admin.post(f"/admin/apps/{w.personal_app}/suspend", json={"reason": REASON})
     w.admin.post(f"/admin/users/{w.bid}/suspend", json={"reason": REASON})
     for path in (f"/admin/users/{w.aid}/api-keys/{kid}/enable", f"/admin/projects/{w.pid}/unsuspend",
-                 f"/admin/users/{w.bid}/unsuspend",  # app unsuspend is the documented key exception (e2e harness)
+                 f"/admin/users/{w.bid}/unsuspend", f"/admin/apps/{w.personal_app}/unsuspend",  # K187: no key exception
                  f"/admin/users/{w.bid}/restore-all"):
         r = w.anon.post(path, headers=w.full)
         assert r.status_code == 403, (path, r.status_code, r.text)
     assert _row(models.ApiKey, kid).disabled_at is not None and _row(models.Project, w.pid).status == "suspended"
     assert _row(models.User, w.bid).status == "suspended"
+    assert _row(models.App, w.personal_app).status == "suspended"
 
 
 def test_read_scope_admin_key_is_refused_every_stop(keyed):
@@ -318,3 +319,24 @@ def test_nobody_can_suspend_themselves_on_the_web_either(w):
     assert w.admin.post(f"/admin/users/{me}/suspend", json={"reason": REASON}).status_code in (400, 403, 409)
     assert w.admin.post(f"/admin/users/{me}/suspend-all", json={"reason": REASON}).status_code in (400, 409)
     assert _row(models.User, me).status == "active"
+
+
+def test_full_scope_admin_key_gets_403_on_app_delete_replicas_resources_and_user_patch_and_nothing_changes(keyed):
+    """K191: these four admin writes are web-login only; a key refusal leaves the rows and the audit log alone."""
+    w = keyed
+    before_limit = _row(models.User, w.aid).app_limit
+    before_replicas = _row(models.App, w.personal_app).replicas
+    n_audit = _db().query(models.AuditLog).count()
+    for method, path, body in (
+        ("DELETE", f"/admin/apps/{w.personal_app}", None),
+        ("PUT", f"/admin/apps/{w.personal_app}/replicas", {"replicas": 2}),
+        ("PATCH", f"/admin/apps/{w.personal_app}/resources", {"cpu_limit_m": 100}),
+        ("PATCH", f"/admin/users/{w.aid}", {"app_limit": 2}),
+    ):
+        for hdr in (w.full, w.read):
+            r = w.anon.request(method, path, json=body, headers=hdr)
+            assert r.status_code == 403, (method, path, r.status_code, r.text)
+    assert _row(models.App, w.personal_app) is not None
+    assert _row(models.App, w.personal_app).replicas == before_replicas
+    assert _row(models.User, w.aid).app_limit == before_limit
+    assert _db().query(models.AuditLog).count() == n_audit

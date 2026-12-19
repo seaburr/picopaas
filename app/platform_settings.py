@@ -121,10 +121,15 @@ REGISTRY: List[Setting] = [
     Setting("kaisen_uploads_enabled", "Kaisen file uploads (kill switch)", "Global switch for adding or replacing Kaisen uploads. "
             "Off blocks new uploads everywhere; listing and deleting stay available. A project also needs its own flag "
             "(Admin > Projects).", "Features", "bool", "", _c("KAISEN_UPLOADS_ENABLED")),
+    Setting("admin_key_stop_actions_per_hour", "Admin API key stop actions per hour",
+            "Most kill-switch stop actions (suspend a user, project or app, suspend everything, disable a key) one platform "
+            "admin API key can make per hour. Past it the key gets 429; a web login is never limited. 0 turns stops by "
+            "key off. Every stop made with a key also raises a security alert.", "Accounts and volumes", "int", "per hour",
+            _c("ADMIN_KEY_STOP_ACTIONS_PER_HOUR"), 0, 1000),
     Setting("kaisen_web_blocked_with_app_credentials", "Block Kaisen web access for builds with app credentials",
-            "When on, Kaisen builds whose preview has a database, bucket or volume get no web search or fetch, because "
+            "When on, Kaisen builds whose preview has a database, bucket, volume or secret environment variable get no web search or fetch, because "
             "injected web text could otherwise make the builder send those credentials out. A build whose runs used web "
-            "access also can't add a database, bucket or volume to its preview later. Build secrets always block "
+            "access also can't add a database, bucket or volume to its preview later, or deploy over secret environment variables. Build secrets always block "
             "web access, whatever this says.", "Features", "bool", "", _c("KAISEN_WEB_BLOCKED_WITH_APP_CREDENTIALS")),
 ]
 BY_KEY: Dict[str, Setting] = {s.key: s for s in REGISTRY}
@@ -165,7 +170,8 @@ _SINGLES = [  # (group, row id, row label, key, column)
     (G_BAK, "backup_held", "Backups kept per app", "backup_max_held_per_app", "default"),
     (G_BAK, "backup_manual", "On-demand backups per app per hour", "backup_manual_per_hour", "default"),
     (G_BAK, "backup_export", "Backup downloads per hour", "backup_export_max_per_hour", "default"),
-    (G_BAK, "backup_default_on", "Scheduled backups on for new apps", "backups_enabled_default", "default"),    (G_ACC, "kaisen", "Kaisen (Preview)", "kaisen_enabled", "default"),
+    (G_BAK, "backup_default_on", "Scheduled backups on for new apps", "backups_enabled_default", "default"),    (G_ACC, "admin_key_stops", "Admin API key stop actions per hour", "admin_key_stop_actions_per_hour", "default"),
+    (G_ACC, "kaisen", "Kaisen (Preview)", "kaisen_enabled", "default"),
     (G_ACC, "kaisen_uploads", "Kaisen file uploads (kill switch)", "kaisen_uploads_enabled", "default"),
     (G_ACC, "kaisen_web_block", "Block Kaisen web access for builds with app credentials", "kaisen_web_blocked_with_app_credentials", "default"),
 ]

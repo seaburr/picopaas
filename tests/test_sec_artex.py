@@ -179,17 +179,12 @@ def test_every_non_public_route_refuses_anonymous_and_bogus_bearer(world):
 ADMIN_KEY_WRITE_ALLOWLIST = {
     "POST /admin/backups/{run_id}/restore",  # CLI: picopaas backup restore (cli/picopaas.py)
     "POST /admin/apps/{app_id}/suspend",  # abuse response from the CLI/e2e harness; reversible, no identity effect
-    "POST /admin/apps/{app_id}/unsuspend",  # reverse of the above (the one restore a key may do: e2e harness)
     # Kill switch STOP actions (docs/design/suspensions.md): reversible, a key can't target itself or an admin, and every
-    # restore (user/project unsuspend, key enable, restore-all) stays web-login only.
+    # restore (user/project/app unsuspend, key enable, restore-all) stays web-login only.
     "POST /admin/projects/{project_id}/suspend",
     "POST /admin/users/{user_id}/suspend",
     "POST /admin/users/{user_id}/suspend-all",
     "POST /admin/users/{user_id}/api-keys/{key_id}/disable",
-    "DELETE /admin/apps/{app_id}",  # e2e harness cleanup of throwaway apps; removes an app, grants nothing
-    "PATCH /admin/apps/{app_id}/resources",  # operational resource override on one app
-    "PUT /admin/apps/{app_id}/replicas",  # operational scaling of one app
-    "PATCH /admin/users/{user_id}",  # only app_limit, capped by the platform maximum; used by the e2e harness
     "PUT /admin/apps/{app_id}/backups",  # abuse control on one app's backups (lock/ceiling); K149: consider web-only
     "DELETE /admin/kaisen/builds/{build_id}/uploads/{upload_id}",  # takedown: removes content, grants nothing
 }

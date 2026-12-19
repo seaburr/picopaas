@@ -860,6 +860,7 @@ SECURITY_ALERT_KAISEN_BASELINE_DAYS = 14
 SECURITY_ALERT_KAISEN_HOUR_USD = 5.0         # rule 6: any one clock hour (also a non-owner member's own hourly spend)
 SECURITY_ALERT_MASS_ACCOUNT_CHANGES = 20     # rule 7: approve/delete/reject ...
 SECURITY_ALERT_MASS_ACCOUNT_MINUTES = 60     # ... inside this many minutes
+ADMIN_KEY_STOP_ACTIONS_PER_HOUR = int(os.environ.get("ADMIN_KEY_STOP_ACTIONS_PER_HOUR", "10"))  # K188: stop actions per admin API key per hour; 0 = key stops off
 SECURITY_ALERT_MAX_AUDIT_ROWS = 20000        # hard cap on audit rows one rule loads per run (bounds memory under a flood)
 
 # Wiring diagram (GET /apps/{id}/wiring): newest CPU/memory samples returned as the small series on the app node.

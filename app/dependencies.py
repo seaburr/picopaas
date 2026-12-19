@@ -95,6 +95,7 @@ def _user_from_request(request: Request, db: Session) -> Optional[models.User]:
                 db.commit()
             request.state.auth_via = "api_key"
             request.state.api_scope = api_key.scope or "full"
+            request.state.api_key_id = api_key.id
             user = db.get(models.User, api_key.user_id)
             if user is not None and user.status not in ("deleted", "rejected"):
                 return user

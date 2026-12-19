@@ -46,6 +46,9 @@ def rand_name(prefix: str = "e2e") -> str:
     return f"{prefix}-{secrets.token_hex(4)}"
 
 
+_CLIENTS: List["Api"] = []  # every client; Admin.delete_app tries each as the app owner
+
+
 class Api:
     """Thin authenticated client (Bearer pp_sk_ key)."""
 
@@ -55,6 +58,7 @@ class Api:
             base_url=PICOPAAS_URL, headers={"Authorization": f"Bearer {token}"}, timeout=30
         )
         self.created: List[int] = []
+        _CLIENTS.append(self)
 
     def req(self, method: str, path: str, **kw) -> httpx.Response:
         return self.c.request(method, path, **kw)
@@ -114,13 +118,14 @@ class Admin(Api):
         return r
 
     def delete_app(self, app_id: int) -> None:
-        self.req("DELETE", f"/admin/apps/{app_id}")
+        """Throwaway-app cleanup as the owner (the admin delete route is web-login only since K191). Tries each test
+        user's token on the normal user route; an app suspended by the test may refuse the owner, and is then left."""
+        for owner in _CLIENTS:
+            if owner.c.request("DELETE", f"/apps/{app_id}").status_code in (200, 204):
+                return
 
     def suspend(self, app_id: int) -> httpx.Response:
         return self.req("POST", f"/admin/apps/{app_id}/suspend")
-
-    def unsuspend(self, app_id: int) -> httpx.Response:
-        return self.req("POST", f"/admin/apps/{app_id}/unsuspend")
 
 
 def app_url(app: dict, path: str = "/") -> str:
@@ -177,11 +182,12 @@ def user(admin):
     u = Api(USER_TOKEN, "user")
     me = u.me
     orig = me["app_limit"]  # (admin user reads need a browser session, so use the user's own /auth/me)
-    admin.ok("PATCH", f"/admin/users/{me['id']}", json={"app_limit": 5})  # the live hard max is 5; anything larger is rejected (422)
+    # PATCH /admin/users is web-login only (K191): best effort with the key, the user's existing limit applies if refused
+    Api.req(admin, "PATCH", f"/admin/users/{me['id']}", json={"app_limit": 5})
     yield u
     for app_id in u.created:
         admin.delete_app(app_id)
-    admin.req("PATCH", f"/admin/users/{me['id']}", json={"app_limit": orig})
+    Api.req(admin, "PATCH", f"/admin/users/{me['id']}", json={"app_limit": orig})
 
 
 @pytest.fixture(scope="session")
@@ -195,7 +201,7 @@ def second_user(admin):
         uid = r.json()["id"]
         try:
             admin.ok("POST", f"/admin/users/{uid}/approve")
-            admin.ok("PATCH", f"/admin/users/{uid}", json={"app_limit": 4})
+            Api.req(admin, "PATCH", f"/admin/users/{uid}", json={"app_limit": 4})  # web-login only (K191)
             key = c.post("/api/keys")  # session cookie from register
             assert key.status_code == 201, f"create key: {key.status_code} {key.text[:200]}"
             u = Api(key.json()["key"], "second_user")
