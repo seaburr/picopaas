@@ -155,26 +155,31 @@ def test_throttle_rows_survive_audit_flood(tmp_path, monkeypatch):
 # live databases (skipped unless a server is configured) -----------------------------------------------------------
 @pytest.mark.postgres
 def test_postgres_migrations_and_signin(tmp_path):
-    url = os.environ.get("POSTGRES_ADMIN_URL")
-    if not url:
-        pytest.skip("POSTGRES_ADMIN_URL not set")
+    root = os.environ.get("POSTGRES_TEST_ROOT_URL")
+    ca_file = os.environ.get("POSTGRES_TEST_CA_FILE")
+    if not (root and ca_file):
+        pytest.skip("POSTGRES_TEST_ROOT_URL / POSTGRES_TEST_CA_FILE not set")
     from sqlalchemy import create_engine, text
-    admin = create_engine(url.replace("postgresql://", "postgresql+psycopg://").replace("postgres://", "postgresql+psycopg://"), isolation_level="AUTOCOMMIT")
+    from sqlalchemy.engine import make_url
+    u = make_url(root).set(drivername="postgresql+psycopg", database="postgres")
+    admin = create_engine(u, isolation_level="AUTOCOMMIT", connect_args={"sslmode": "require"})
     with admin.connect() as c:
         c.execute(text("DROP DATABASE IF EXISTS fd_test"))
         c.execute(text("CREATE DATABASE fd_test"))
-    from sqlalchemy.engine import make_url
-    app, fd = make_app(tmp_path, config={"database_url": make_url(url).set(database="fd_test").render_as_string(hide_password=False)},
-                       env={"DB_TLS": "off"})
+    # like a real app: DB_* variables and the CA text, so the verify-full path (K199) is the one exercised
+    env = {"DB_HOST": u.host, "DB_PORT": str(u.port), "DB_NAME": "fd_test", "DB_USER": u.username, "DB_PASSWORD": u.password,
+           "DB_CA_CERT": open(ca_file).read()}
+    app, fd = make_app(tmp_path, config={"database_engine": "postgres"}, env=env)
     assert sign_in(client(app), "admin", ADMIN_PW).status_code == 303
     assert fd.db.dialect == "postgresql"
 
 
 @pytest.mark.mysql
 def test_mysql_migrations_and_signin(tmp_path):
-    url = os.environ.get("MYSQL_ADMIN_URL")
+    url = os.environ.get("MYSQL_TEST_ROOT_URL") or os.environ.get("MYSQL_ADMIN_URL")
     if not url:
         pytest.skip("MYSQL_ADMIN_URL not set")
+    import ssl
     from sqlalchemy import create_engine, text
     from sqlalchemy.engine import make_url
     u = make_url(url).set(drivername="mysql+pymysql")
@@ -182,5 +187,10 @@ def test_mysql_migrations_and_signin(tmp_path):
     with admin.begin() as c:
         c.execute(text("DROP DATABASE IF EXISTS fd_test"))
         c.execute(text("CREATE DATABASE fd_test"))
-    app, fd = make_app(tmp_path, config={"database_url": u.set(database="fd_test").render_as_string(hide_password=False)})
+    # the service container's cert is self-signed with no CA on the host: the test supplies its own engine and owns TLS
+    # (the documented `engine=` option); the library itself has no switch to turn verification off
+    ctx = ssl.create_default_context()
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    engine = create_engine(u.set(database="fd_test"), connect_args={"ssl": ctx})
+    app, fd = make_app(tmp_path, engine=engine)
     assert sign_in(client(app), "admin", ADMIN_PW).status_code == 303

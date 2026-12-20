@@ -28,8 +28,10 @@ if [ ! -f "$DIR/postgres.env" ]; then
     -keyout "$DIR/ca.key" -out "$DIR/ca.crt" 2>/dev/null
   openssl req -newkey rsa:2048 -nodes -subj "/CN=picopaas-dev-postgres" \
     -keyout "$DIR/tls.key" -out "$DIR/tls.csr" 2>/dev/null
+  # SAN so verify-full to 127.0.0.1 or localhost works (the foundation's PostgreSQL path); sslmode=require is unaffected
+  printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\n' >"$DIR/san.ext"
   openssl x509 -req -days 30 -in "$DIR/tls.csr" -CA "$DIR/ca.crt" -CAkey "$DIR/ca.key" -CAcreateserial \
-    -out "$DIR/tls.crt" 2>/dev/null
+    -extfile "$DIR/san.ext" -out "$DIR/tls.crt" 2>/dev/null
   cat >"$DIR/pg_hba.conf" <<'HBA'
 local all all trust
 hostssl all all all scram-sha-256

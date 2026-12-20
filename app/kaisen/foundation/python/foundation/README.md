@@ -32,7 +32,8 @@ def editor(user=Depends(require_role("editor"))):  # admin always passes; other 
 - Database: `DATABASE_URL` (`mysql://` or `postgres://`) or `DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD`, with TLS
   verified against `DB_CA_CERT` (PEM text; PostgreSQL uses `verify-full`, `DB_TLS=off` is honored for PostgreSQL only). With separate `DB_*` parts and no `DATABASE_URL`, set `database_engine` (`mysql` or `postgres`) in the config. Migrations run at start under a
   database lock (a `fd_foundation_schema` table); the foundation's tables all start with `fd_`.
-  `fd.db.engine` is a SQLAlchemy Engine you may use for your own tables; `fd.db.table("notes")` reflects one. Names starting
+  Advanced: `Foundation(app, config, engine=my_engine)` uses an engine you built yourself instead of the environment; your code
+  then owns the connection and its TLS (there is no setting to switch verification off). `fd.db.engine` is a SQLAlchemy Engine you may use for your own tables; `fd.db.table("notes")` reflects one. Names starting
   with `fd_` are refused.
 - Environment: `FOUNDATION_ADMIN_PASSWORD` (wins) or `KAISEN_ADMIN_PASSWORD` creates the first account `admin` (role admin,
   must change the password at first sign-in) only when the foundation tables are empty and it has never run; it is
