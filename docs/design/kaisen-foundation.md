@@ -1,6 +1,6 @@
 # Kaisen app foundation: sign-in, admin portal and telemetry out of the box (design, 2026-12-19)
 
-Status: **design reviewed 2026-12-19 (APPROVE WITH CHANGES). Section 10 is binding: where it and sections 3-7 disagree, section 10 wins.** Chas (2026-12-19): "the next thing to add into Kaisen is the ability
+Status: **F1 (library) shipped in 3e1ba12; F2 (wiring into builds) built, uncommitted, review fixes K205/K206/K208 done; F3 (telemetry, data browser) not started.** Design reviewed 2026-12-19 (APPROVE WITH CHANGES). Section 10 is binding: where it and sections 3-7 disagree, section 10 wins.** Chas (2026-12-19): "the next thing to add into Kaisen is the ability
 to support telemetry, authentication (login), admin portal, etc. out of the box ... I want people to be able to build
 larger apps on Kaisen."
 
@@ -375,3 +375,28 @@ env (section 10.1), lazy `dummy_hash`, `verify_password` refusing stronger-than-
 - K203: `trusted_proxies` can be set from `FOUNDATION_TRUSTED_PROXIES`; F2 must still set it to 1 (assert in the F2 deploy test).
 - K204: failed sign-in rows are evicted first; last-admin guard uses the locking read first in its transaction. Remaining: add the
   `@pytest.mark.mysql` two-session test required by K174 for the guard if not present (tenant library, not the platform suite).
+
+### 10.7 F2 code review (security-reviewer, 2026-12-19)
+
+**Verdict: APPROVE. No must-fix.** The 134 foundation tests pass. Logged as K205 to K208 (all LOW, private log).
+
+- **Reserved paths (K195):** verified closed. The only file writers are the builder tools (write, edit, delete, all through
+  `_guard`), `snapshots.restore` and `fork_build` (both through `admit_files` plus `sync`). There is no GitHub import,
+  rename or other route that stores files. Hashes come from the platform copy loaded at import, never from the build.
+  Re-adding the key after removing it makes `sync` overwrite library files and delete other reserved paths (case
+  variants, `foundation.py`), so a tree prepared while the key was off cannot survive. A broken manifest keeps the lock
+  file, so the paths stay protected.
+- **Passwords:** stored as reserved `KAISEN_` secret rows; `buildsecrets.rows` hides them from list, describe, names,
+  cap and delete; the name check keeps the human from setting them; they are in `load_for_build` (download, push, logs,
+  transcripts) and in the rollback-safe deploy transaction.
+- **Reveal route:** creator only, membership 404, read keys refused, disabled keys handled by the auth dependency, audit
+  row, `no-store`. Gap: see K206.
+- **as_admin:** host from `live_app`, fixed path, no redirects, one attempt per step (set before the request), reviewer
+  excluded by type, session and CSRF cookie values added to the step redaction set, Origin only for the builder.
+  Accepted limit: a CSRF token printed in page HTML (not a cookie) is not masked; it is useless without the session.
+- **Web gate:** foundation requires a database or volume, so with the gate on a web-used build never deploys. With the
+  gate off it still receives the admin password. Decision: leave it; it is the same class as `DATABASE_URL`, which that
+  setting already admits (K207 records it as accepted).
+- **Deleting clashing files:** acceptable, but see K208.
+- **Without `foundation`:** the diff is a no-op for those builds (guards read the manifest, `sync` returns early, secrets
+  query only adds a name filter); the identity tests pass.

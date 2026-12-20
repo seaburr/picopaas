@@ -922,6 +922,20 @@ The app then opens from its icon without the browser bar. iOS can't use SVG icon
 
 A new deploy reaches an installed copy the next time it's opened online; close and reopen it once more to see the new version. To remove it, delete it like any other app on the device (long press the icon).
 
+### Accounts and admin pages
+
+For apps that need sign-in, Kaisen can build on the app foundation: a platform-maintained library with login, sessions, password hashing, CSRF checks, roles, an admin page for users and invites, and an audit log. Your app gets `/login`, `/account` and `/admin` without Kaisen writing them from scratch, and Kaisen can't edit the library's files.
+
+The builder turns it on when your brief needs accounts or an admin area. You can also ask for it ("use the app foundation"). It needs the Python runtime and a database or volume.
+
+- **App foundation card.** The build page shows the version, the sign-up policy, the roles and the admin URL. The person who created the build can press **Reveal** for the first admin password (username `admin`). It isn't stored in the page and an API key can't fetch it.
+- **First sign-in.** Sign in at `/login` as `admin`. You must change the password right away.
+- **Sign-up policy.** `closed` (default): an admin creates users. `invite`: an admin sends one-time invite links. `open`: anyone can sign up. Ask for the one you want in your brief.
+- **Locked out.** Set `FOUNDATION_ADMIN_RESET=1` and a new `FOUNDATION_ADMIN_PASSWORD` (16+ characters) as build secrets, deploy, sign in, then remove both.
+- **Exported apps.** A download or GitHub push leaves the platform's passwords behind. Set `FOUNDATION_ADMIN_PASSWORD` (16+ characters) and a database before the first start; `FOUNDATION-DEPLOY.md` in the export says how.
+
+What it doesn't do: it protects your app's visitors from common mistakes, but it can't stop code that Kaisen itself writes from misbehaving, because that code runs in the same process with the same database. Reviewing what a build does is still your job. Passwords are reset by an admin handing over a link, since there's no email. Telemetry isn't available yet.
+
 ### Confirm the plan first
 
 Tick **Confirm the plan first** on New build (it starts from the project default, which owners set under **Plan first** in Kaisen settings; off by default) and the builder writes PLAN.md, then asks one question holding the whole plan and waits. The build page shows it as **Plan to confirm**: press **Build it** (sends "Go."), or say what to change in the box below (**Send changes**); the build then continues in the same run. Until you answer, the builder can't write other files, deploy or finish. It adds one model turn and one wait, and Stop while waiting also lifts the hold. A change request on the finished build is never held back. A fork doesn't copy the setting.
