@@ -16,7 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import audit, config, crypto, models, platform_settings, projects
-from . import browsererrors, buildsecrets, export, paths, testresults, uploads
+from . import appfoundation, browsererrors, buildsecrets, export, paths, testresults, uploads
 from .models import KaisenBuild, KaisenBundle, KaisenFile, KaisenInbox
 from .redact import redact
 
@@ -88,6 +88,7 @@ BUCKET_ENV = {
     "S3_ENDPOINT": "${{ storage.endpoint }}", "S3_REGION": "${{ storage.region }}", "S3_BUCKET": "${{ storage.bucket }}",
     "S3_ACCESS_KEY": "${{ storage.access_key }}", "S3_SECRET_KEY": "${{ storage.secret_key }}",
 }
+FOUNDATION_PROXIES_ENV = "FOUNDATION_TRUSTED_PROXIES"  # Traefik is one trusted proxy: without it every visitor shares one address (K203)
 DATABASES = tuple(config.KAISEN_DATABASES)
 MANIFEST_RESOURCE_KEYS = ("database", "bucket", "volume")
 
@@ -229,13 +230,13 @@ def check_existing(existing: models.App | None, want: Wanted) -> None:
 
 def owned_key(key: str) -> bool:
     """Env keys a Kaisen deploy owns and rewrites; everything else on the app is the user's and is preserved."""
-    return key.startswith(config.KAISEN_RESERVED_ENV_PREFIXES) or key in ("DATABASE_URL", *BUCKET_ENV)
+    return key.startswith(config.KAISEN_RESERVED_ENV_PREFIXES) or key in ("DATABASE_URL", *BUCKET_ENV, FOUNDATION_PROXIES_ENV)
 
 
 def spec_yaml(name: str, image: str, sha: str, project_slug: str, database: str | None = None,
               keep_env: dict[str, str] | None = None, keep_secrets: list[str] | None = None, *,
               bucket: bool = False, volume_path: str | None = None, build_secrets: list[str] | None = None,
-              browser_errors: bool = False) -> str:
+              browser_errors: bool = False, foundation: bool = False) -> str:
     """The bundle URL is a bearer capability, so it goes in as a spec secret (KAISEN_BUNDLE_URL), never in the YAML.
     keep_env / keep_secrets carry the user's own variables (names only for secrets) through the deploy; build_secrets are
     the names of the build's own secrets (values travel in the deploy request, never in the YAML)."""
@@ -254,6 +255,7 @@ def spec_yaml(name: str, image: str, sha: str, project_slug: str, database: str 
            "KAISEN_TEST_OUTPUT_BYTES": str(config.KAISEN_TEST_OUTPUT_BYTES), **(DB_ENV if database else {}),
            **(PG_EXTRA_ENV if database and config.KAISEN_DATABASES[database] == "pg" else {}),
            **(BUCKET_ENV if bucket else {}), **({"KAISEN_BROWSER_ERRORS": "1"} if browser_errors else {}),
+           **({FOUNDATION_PROXIES_ENV: str(config.KAISEN_FOUNDATION_TRUSTED_PROXIES)} if foundation else {}),
            **(keep_env or {})}
     out += "env:\n" + "".join(f"  {q(k)}: {q(v)}\n" for k, v in env.items())
     names = ["KAISEN_BUNDLE_URL", *([config.KAISEN_BROWSER_ERRORS_TOKEN_ENV] if browser_errors else []),
@@ -330,6 +332,7 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
         raise DeployError("This project was suspended by an administrator, so nothing can be deployed.", final=True, status=403)
     projects.lock_project(db, project.id)  # serialise the name-clash check and the deploy with other creators
     existing = live_app(db, b)
+    b._foundation_notes = appfoundation.sync(db, b.id)  # the bundle always carries the platform's own copy of foundation/ (or none)
     name = existing.name if existing is not None else b.name
     clash = (db.query(models.App).filter(models.App.project_id == project.id, models.App.name == name,
                                          models.App.deleted_at.is_(None)).first())
@@ -345,6 +348,8 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
         db.rollback()
         raise
     bsecrets = buildsecrets.values(db, b.id)
+    fsecrets = appfoundation.ensure_secrets(db, b)  # generated once per build; no test account once the build used the web
+    bsecrets = {**bsecrets, **fsecrets}  # both travel as app secrets (the names are reserved, the human can't set them)
     be = browsererrors.active(db, b)
     # An app deployed before the URL became a secret still holds it as a visible plain variable: never reuse that
     # one, mint a fresh URL (the old one stops working) so the redeploy stores it as a secret.
@@ -360,7 +365,8 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
     keep_env = {k: v for k, v in keep_env.items() if k not in bsecrets}  # the build's own secrets win
     keep_secrets = [k for k in keep_secrets if k not in bsecrets]
     yaml_text = spec_yaml(name, config.KAISEN_RUNTIME_IMAGE, sha, project.slug, want.database, keep_env, keep_secrets,
-                          bucket=want.bucket, volume_path=want.volume_path, build_secrets=list(bsecrets), browser_errors=be)
+                          bucket=want.bucket, volume_path=want.volume_path, build_secrets=list(bsecrets), browser_errors=be,
+                          foundation=appfoundation.enabled(db, b.id))
     be_secret = {config.KAISEN_BROWSER_ERRORS_TOKEN_ENV: secrets.token_urlsafe(32)} if be else {}  # fresh per deploy
     try:
         out = deploy_spec(SpecDeploy(spec=yaml_text, secrets={"KAISEN_BUNDLE_URL": url, **bsecrets, **be_secret}), db=db,
@@ -371,6 +377,8 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
     app = db.get(models.App, out.id)
     app.kaisen_build_id = b.id
     b.app_id = app.id
+    if b._foundation_notes:  # the builder must hear about files the writer removed
+        db.add(KaisenInbox(build_id=b.id, kind="deploy", status="closed", text=" ".join(b._foundation_notes)))
     testresults.reset(db, b)  # the new bundle's tests have not run yet
     close_deploy_notices(db, b)
     db.commit()

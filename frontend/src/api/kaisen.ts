@@ -1,4 +1,4 @@
-import type { KaisenDiff, KaisenRestoreResult, KaisenSnapshot, KaisenBuild, KaisenBuildSecret, KaisenMembers, KaisenSecretsResult, KaisenBuildDetail, KaisenFile, KaisenOutputPayload, KaisenSettings, KaisenSettingsPayload, KaisenSpend, KaisenTestResult } from '../types'
+import type { KaisenFoundationAdmin, KaisenDiff, KaisenRestoreResult, KaisenSnapshot, KaisenBuild, KaisenBuildSecret, KaisenMembers, KaisenSecretsResult, KaisenBuildDetail, KaisenFile, KaisenOutputPayload, KaisenSettings, KaisenSettingsPayload, KaisenSpend, KaisenTestResult } from '../types'
 import { apiFetch } from './client'
 
 // Matches docs/design/kaisen-ui.md section 9 (app/kaisen routers).
@@ -78,3 +78,4 @@ export const describeUpload = (id: number, uid: number, description: string) =>
   apiFetch<import('../types').KaisenUpload>(`/kaisen/builds/${id}/uploads/${uid}`, { method: 'PATCH', body: JSON.stringify({ description }) })
 export const deleteUpload = (id: number, uid: number) => apiFetch<void>(`/kaisen/builds/${id}/uploads/${uid}`, { method: 'DELETE' })
 export const uploadContentUrl = (id: number, uid: number, version: number) => `/kaisen/builds/${id}/uploads/${uid}/content?v=${version}`
+export const revealFoundationAdmin = (id: number) => apiFetch<KaisenFoundationAdmin>(`/kaisen/builds/${id}/foundation-admin`)

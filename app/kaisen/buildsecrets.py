@@ -11,6 +11,9 @@ from app.env_refs import ENV_KEY_RE
 from .models import KaisenSecret
 
 
+PLATFORM_NAMES = (config.KAISEN_FOUNDATION_ADMIN_SECRET, config.KAISEN_FOUNDATION_TEST_SECRET)
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -35,7 +38,10 @@ def validate_value(value: str) -> None:
 
 
 def rows(s: Session, build_id: int) -> list[KaisenSecret]:
-    return list(s.scalars(select(KaisenSecret).where(KaisenSecret.build_id == build_id).order_by(KaisenSecret.name)))
+    """The human's build secrets. The platform's own rows (app foundation passwords, reserved KAISEN_ names) are not
+    among them: they never show in a list, never count toward the cap and never reach the model (appfoundation.py)."""
+    return list(s.scalars(select(KaisenSecret).where(KaisenSecret.build_id == build_id,
+                                                     KaisenSecret.name.not_in(PLATFORM_NAMES)).order_by(KaisenSecret.name)))
 
 
 def names(s: Session, build_id: int) -> list[str]:

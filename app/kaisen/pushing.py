@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import config
 
-from . import paths, uploads
+from . import appfoundation, paths, uploads
 from .github import GitHubError, PushResult
 from .models import KaisenBuild, KaisenFile, KaisenInbox, KaisenPush
 from .redact import redact
@@ -29,6 +29,8 @@ def push_files(db: Session, b: KaisenBuild, out: Output, github_factory) -> Push
     files: list[tuple[str, str | bytes]] = [(p, redact(c, secrets)) for p, c in rows if not paths.is_secret_file(p)]
     if not files:
         return None
+    if appfoundation.enabled(db, b.id):  # K196: the test account and the generated passwords never leave; say what to set
+        files.append((appfoundation.NOTICE_PATH, appfoundation.export_notice(b.slug)))
     files += uploads.asset_blobs(db, b.id)  # uploaded images go as they are; references never leave the platform
     res = github_factory(out.token).push(
         out.repo, files, b.slug, out.branch or None, f"Kaisen: {b.name}", out.open_pr)

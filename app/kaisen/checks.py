@@ -6,12 +6,12 @@ import re
 from re import _constants as _c, _parser
 
 
-from . import deploy
+from . import appfoundation, deploy
 
 RUNTIMES = ("static", "python", "node")
 PWA_SHORT_NAME_MAX = 12
 PWA_DISPLAYS = ("standalone", "fullscreen", "minimal-ui")
-MANIFEST_KEYS = ("runtime", "start", "health", "database", "bucket", "volume", "test")
+MANIFEST_KEYS = ("runtime", "start", "health", "database", "bucket", "volume", "test", "foundation")
 
 
 def _manifest_problems(data) -> list[str]:
@@ -36,6 +36,7 @@ def _manifest_problems(data) -> list[str]:
         deploy.wanted_from_manifest(data)  # database / bucket / volume / test: the same rules the deploy applies
     except deploy.DeployError as e:
         out.append(str(e))
+    out += appfoundation.manifest_problems(data)
     return out
 
 
@@ -74,9 +75,10 @@ def _sw_problems(content: str) -> list[str]:
     return out
 
 
-def check(path: str, content: str) -> str:
-    """"" when the file looks fine, else one "\\nWARNING: ..." line per problem."""
-    problems: list[str] = []
+def check(path: str, content: str, foundation: bool = False) -> str:
+    """"" when the file looks fine, else one "\\nWARNING: ..." line per problem. `foundation`: the build uses the app
+    foundation, so root modules that shadow imports and requirements.txt sources are checked too (design 10.2 item 5)."""
+    problems: list[str] = appfoundation.check_problems(path, content) if foundation else []
     if path.endswith(".py"):
         try:
             ast.parse(content)

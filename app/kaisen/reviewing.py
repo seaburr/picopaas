@@ -243,7 +243,7 @@ def review(S, run_id: int, client, lease, requester=None, attempt: int | None = 
             for u in uses:
                 try:
                     out, err = _tool(s, b, sec, u.get("name"), u.get("input"),
-                                     (lambda i: http(s, run, i)) if http else None), False
+                                     (lambda i: http(s, run, httptool.ReviewerInput(i))) if http else None), False
                 except ToolError as e:
                     out, err = f"Error: {e}", True
                 r = {"type": "tool_result", "tool_use_id": u["id"], "content": out}

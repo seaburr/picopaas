@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import config, db_locking, platform_settings
 from app import models as app_models
-from . import browsererrors, buildsecrets, checks, deploy, httptool, members, packages, reviewing, secretscan, snapshots, uploads, watchdog
+from . import appfoundation, browsererrors, buildsecrets, checks, deploy, httptool, members, packages, reviewing, secretscan, snapshots, uploads, watchdog
 from .llm import ModelError, ModelTimeout, parse_suggestions, web_supported
 from .models import KaisenBuild, KaisenEvent, KaisenFile, KaisenInbox, KaisenRun
 from .paths import ToolError, check_write_name, is_reserved_upload_path, normalize_path
@@ -52,10 +52,10 @@ class Workspace:
             raise ToolError("file not found")
         return row.content
 
-    @staticmethod
-    def _guard(path):
+    def _guard(self, path):
         if is_reserved_upload_path(path):
             raise ToolError("uploads/ and references/ belong to the human's uploaded files; you cannot write, edit or delete there")
+        appfoundation.check_path(self.s, self.bid, path, appfoundation.MODEL)  # K195: foundation/ is the platform's
 
     def write(self, path, content) -> str:
         path = normalize_path(path)
@@ -159,6 +159,14 @@ def _str_arg(inp, name):
     return v
 
 
+def _foundation_notes(ws: Workspace, path: str) -> str:
+    """A change to kaisen.json may turn the app foundation on, change its version or take it out: the platform writer runs
+    and says what it did, in the tool result (the builder never writes foundation/ itself)."""
+    if path != "kaisen.json":
+        return ""
+    return "".join(f"\nNOTE: {n}" for n in appfoundation.sync(ws.s, ws.bid))
+
+
 def exec_tool(ws: Workspace, name: str, inp) -> str:
     if name == "list_files":
         lines = [f"{p} ({n} bytes)" for p, n in ws.list()]
@@ -170,16 +178,20 @@ def exec_tool(ws: Workspace, name: str, inp) -> str:
         _str_arg(inp, "path")
         if not isinstance(inp.get("content"), str):
             raise ToolError("'content' must be a string")
-        return ws.write(inp["path"], inp["content"]) + checks.check(normalize_path(inp["path"]), inp["content"])
+        path = normalize_path(inp["path"])
+        out = ws.write(inp["path"], inp["content"])
+        return out + _foundation_notes(ws, path) + checks.check(path, inp["content"], foundation=appfoundation.protected(ws.s, ws.bid))
     if name == "edit_file":
         _str_arg(inp, "path")
+        path = normalize_path(inp["path"])
         out = ws.edit(inp["path"], inp.get("old_str"), inp.get("new_str"))
-        return out + checks.check(normalize_path(inp["path"]), ws.read(inp["path"]))
+        return out + _foundation_notes(ws, path) + checks.check(path, ws.read(inp["path"]), foundation=appfoundation.protected(ws.s, ws.bid))
     if name == "search_files":
         _str_arg(inp, "pattern")
         return ws.search(inp["pattern"], bool(inp.get("regex", False)), inp.get("path_prefix"))
     if name == "delete_file":
-        return ws.delete(_str_arg(inp, "path"))
+        path = normalize_path(_str_arg(inp, "path"))
+        return ws.delete(path) + _foundation_notes(ws, path)
     if name == "read_reference":
         return uploads.read_reference(ws.s, ws.bid, inp.get("name") if isinstance(inp, dict) else None,
                                       inp.get("offset", 0) if isinstance(inp, dict) else 0)
@@ -786,7 +798,7 @@ def run_step(S, run_id: int, client, lease, clock=time.monotonic, deployer=None,
                 _stop(s, run, "stopped", "budget", capped)
                 s.commit()
                 return "stopped"
-            if (steps_in_run(run.messages) < config.KAISEN_MAX_STEPS_PER_RUN and clock() - started <= config.KAISEN_STEP_SECONDS
+            if (steps_in_run(run.messages) < appfoundation.max_steps(s, run.build_id) and clock() - started <= config.KAISEN_STEP_SECONDS
                     and rs.model in config.KAISEN_PRICES and rs.anthropic_api_key):
                 # keep the transcript, start the next step in a fresh context; the worker's next tick picks it up
                 run.messages = list(run.messages) + [continue_message(s, s.get(KaisenBuild, run.build_id), run)]
@@ -875,6 +887,7 @@ def note_web_use(s: Session, run: KaisenRun, content) -> None:
         build = s.get(KaisenBuild, run.build_id)
         if build is not None and not build.used_web:
             build.used_web = True
+            appfoundation.drop_test_secret(s, build.id)  # K206
 
 
 def _handle_response(s: Session, run: KaisenRun, resp, recent: list, deployer=None, review: bool = False,

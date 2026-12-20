@@ -14,6 +14,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import config
+from . import appfoundation
 from .paths import ToolError, normalize_path
 from .models import KaisenFile, KaisenRun, KaisenSnapshot
 from .redact import redact
@@ -125,10 +126,13 @@ def restore(s: Session, build_id: int, snap: KaisenSnapshot) -> tuple[int, int |
     nothing to keep; the existing newest one when the files are unchanged since). Caller checks no run is active."""
     files = load(snap)  # validate first: a damaged blob must not cost the current files or add a snapshot
     before, _ = take(s, build_id, "before_restore")
+    floor = appfoundation.installed_version(s, build_id)  # the foundation never goes down on a restore
+    files = appfoundation.admit_files(files, appfoundation.MODEL)  # K195: a stored tree can't carry its own foundation/
     s.execute(delete(KaisenFile).where(KaisenFile.build_id == build_id))
     for path, content in sorted(files.items()):
         s.add(KaisenFile(build_id=build_id, path=path, content=content, size=len(content.encode())))
     s.flush()
+    appfoundation.sync(s, build_id, floor)  # the platform's own copy, from its own hashes
     return len(files), before.id if before else None
 
 

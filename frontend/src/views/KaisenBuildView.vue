@@ -9,6 +9,7 @@ import BuildConversation from '../components/BuildConversation.vue'
 import BuildOutputFields from '../components/BuildOutputFields.vue'
 import BuildLastDeployment from '../components/BuildLastDeployment.vue'
 import BuildBrowserErrors from '../components/BuildBrowserErrors.vue'
+import BuildFoundation from '../components/BuildFoundation.vue'
 import BuildSecrets from '../components/BuildSecrets.vue'
 import BuildRestorePoints from '../components/BuildRestorePoints.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
@@ -633,6 +634,8 @@ async function doDelete() {
                   <p class="meta mt-2">Last 30 days, project <span class="mono">{{ fmtUsd(build.spend.last30_usd) }}</span></p>
                 </div>
               </details>
+
+              <BuildFoundation v-if="build.foundation" :key="build.id" :build-id="build.id" :foundation="build.foundation" :hostname="build.app_hostname" :is-creator="you" />
 
               <BuildSecrets :build-id="build.id" :secrets="build.secrets ?? []" :can-edit="canRun" :can-deploy="canRun && !!build.app_id && !active" :deploying="busy === 'deploy'" @changed="(sec) => { if (build) build = { ...build, secrets: sec } }" @deploy="deployAgain" />
 

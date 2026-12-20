@@ -139,7 +139,9 @@ def load_for_build(db: Session, b: KaisenBuild) -> RuntimeSettings:
     rs = load(db, b.project_id)
     rs.build_token = _build_token(b)
     from . import buildsecrets  # late: keeps this module free of the models/crypto import order
-    rs.build_secrets = list(buildsecrets.values(db, b.id).values())
+    from . import appfoundation
+    # the platform's own generated passwords (app foundation) are masked everywhere the build's secrets are (K186/K189)
+    rs.build_secrets = [*buildsecrets.values(db, b.id).values(), *appfoundation.platform_values(db, b.id).values()]
     return rs
 
 

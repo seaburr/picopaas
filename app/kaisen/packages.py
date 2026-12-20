@@ -18,7 +18,7 @@ import re
 
 
 from app import config
-from . import builder, pkgindex, reviewing, watchdog
+from . import appfoundation, builder, pkgindex, reviewing, watchdog
 from .llm import ModelError, ModelTimeout
 from .models import KaisenBuild, KaisenRun
 from .paths import ToolError
@@ -97,15 +97,20 @@ def allowed_name(blob: str | None, name: str) -> bool:
 def scan(ws: builder.Workspace) -> dict[str, list[str]]:
     """{"manifests": [paths with dependencies], "locks": [lockfile paths], "cdn": [html paths with versioned CDN tags]}."""
     out: dict[str, list[str]] = {"manifests": [], "locks": [], "cdn": []}
+    fd_on = appfoundation.enabled(ws.s, ws.bid)  # the platform's own library is not the builder's to upgrade
     for path, size in ws.list():
         low = path.lower()
-        if low.startswith(_SKIP_PREFIXES) or size > config.KAISEN_MAX_FILE_BYTES:
+        if low.startswith(_SKIP_PREFIXES) or size > config.KAISEN_MAX_FILE_BYTES or (fd_on and appfoundation.is_reserved(path)):
             continue
         base = low.rsplit("/", 1)[-1]
         if base in _LOCKFILES:
             out["locks"].append(path)
         elif base == "package.json" or _REQ_FILE.match(base) or base == "pyproject.toml":
-            if _has_deps(path, ws.read(path)):
+            content = ws.read(path)
+            if fd_on and _REQ_FILE.match(base):  # the foundation's own pins don't count as the builder's dependencies
+                own = {appfoundation.requirement_name(ln) for ln in appfoundation.library_requirements()}
+                content = "\n".join(ln for ln in content.splitlines() if appfoundation.requirement_name(ln) not in own)
+            if _has_deps(path, content):
                 out["manifests"].append(path)
         elif base.endswith((".html", ".htm")) and _cdn_refs(ws.read(path)):
             out["cdn"].append(path)
@@ -234,7 +239,15 @@ def _line(kind: str, eco: str, name: str, current: str, res: dict, requested: bo
     return f"{name} is declared as '{current or 'no version'}' ({eco}): pin exactly {target}{extra}"
 
 
-def build_findings(inp, looked: dict, request: str = "") -> tuple[list[str], list[str]]:
+def foundation_owned(s, build_id: int) -> frozenset[str]:
+    """Names of the pinned PyPI dependencies the app foundation brings: platform-owned, bumped with the foundation version,
+    never a finding for the builder."""
+    if not appfoundation.enabled(s, build_id):
+        return frozenset()
+    return frozenset(n for n in map(appfoundation.requirement_name, appfoundation.library_requirements()) if n)
+
+
+def build_findings(inp, looked: dict, request: str = "", owned: frozenset = frozenset()) -> tuple[list[str], list[str]]:
     """(findings the builder must fix, packages kept because the request names that exact version). Both are written here
     from registry data; only an `outdated` finding can be a requested one."""
     raw = inp.get("findings") if isinstance(inp, dict) and isinstance(inp.get("findings"), list) else []
@@ -248,6 +261,8 @@ def build_findings(inp, looked: dict, request: str = "") -> tuple[list[str], lis
         name = pkgindex.valid_name(eco, f.get("name")) if eco in pkgindex.ECOSYSTEMS else None
         if kind not in ("outdated", "unpinned", "unknown") or name is None or (eco, name) not in looked:
             continue  # only packages the steward really looked up
+        if eco == "pypi" and re.sub(r"[-_.]+", "-", name.lower()) in owned:
+            continue  # the foundation's own pins
         current = _clean_current(f.get("current"))
         if kind == "outdated" and _ver(current) is None:
             kind = "unpinned"
@@ -294,6 +309,7 @@ def check(S, run_id: int, client, lease, index, attempt: int | None = None) -> t
             return "ok", None
         blob = name_blob(ws0, found)
         request = request_text(b.brief, run)
+        owned = foundation_owned(s, b.id)
         rs = load_settings(s, pid)
         model = rs.reviewer_model
         if model not in config.KAISEN_PRICES:
@@ -347,7 +363,7 @@ def check(S, run_id: int, client, lease, index, attempt: int | None = None) -> t
             uses = [x for x in resp.content if x.get("type") == "tool_use"]
             submit = next((u for u in uses if u.get("name") == "submit_package_report"), None)
             if submit is not None:
-                return "ok", _verdict(model, submit.get("input"), looked, request)
+                return "ok", _verdict(model, submit.get("input"), looked, request, owned)
             if not uses:
                 msgs.append({"role": "user", "content": "Call submit_package_report with your verdict."})
                 continue
@@ -410,13 +426,13 @@ def _batch(inp, reserved: set, blob: str | None = None) -> list:
     return items
 
 
-def _verdict(model: str, inp, looked: dict, request: str = "") -> dict:
+def _verdict(model: str, inp, looked: dict, request: str = "", owned: frozenset = frozenset()) -> dict:
     statuses = [r.get("status") for r in looked.values()]
     if not looked:
         return _skipped(model, "the steward looked nothing up")
     if "ok" not in statuses and "unknown" not in statuses:
         return _skipped(model, "the package registries could not be reached")
-    findings, requested = build_findings(inp, looked, request)
+    findings, requested = build_findings(inp, looked, request, owned)
     n_unavail = statuses.count("unavailable")
     note = f"{n_unavail} package(s) could not be checked: registry unavailable." if n_unavail else None
     checked = len(statuses) - n_unavail

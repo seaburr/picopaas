@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app import audit, config, image_history, models, platform_settings, projects, ratelimit
 from app.db import get_db
 from app.dependencies import get_active_user, get_registry
-from app.kaisen import browsererrors, builder, buildsecrets, secretscan, uploads as kuploads, deploy as deploy_mod, members as kmembers, export, pushing, packages, reviewing, settings as ksettings, snapshots, testresults, watchdog
+from app.kaisen import appfoundation, browsererrors, builder, buildsecrets, secretscan, uploads as kuploads, deploy as deploy_mod, members as kmembers, export, pushing, packages, reviewing, settings as ksettings, snapshots, testresults, watchdog
 from app.kaisen.github import GitHubError, RealGitHub
 from app.kaisen.llm import AnthropicClient, ModelError, ModelTimeout
 from app.kaisen.models import (KaisenBuild, KaisenBundle, KaisenEvent, KaisenFile, KaisenInbox, KaisenPush, KaisenRun, KaisenSecret, KaisenSnapshot)
@@ -344,6 +344,17 @@ def _forked_from(db: Session, b: KaisenBuild) -> Optional[dict]:
             "secret_names": buildsecrets.names(db, src.id) if live else []}
 
 
+def _foundation_view(db: Session, b: KaisenBuild) -> Optional[dict]:
+    """null for a build without the app foundation; else what the build page needs (never the password itself)."""
+    state, cfg = appfoundation.parse(appfoundation._manifest(db, b.id))
+    if state == "off":
+        return None
+    return {"enabled": state == "on", "version": (cfg or {}).get("version"), "signup": (cfg or {}).get("signup"),
+            "roles": (cfg or {}).get("roles", []), "admin_username": config.KAISEN_FOUNDATION_ADMIN_USERNAME,
+            "password_ready": appfoundation.platform_secret(db, b.id, config.KAISEN_FOUNDATION_ADMIN_SECRET) is not None,
+            "reveal_path": f"/kaisen/builds/{b.id}/foundation-admin"}
+
+
 def _detail(db: Session, b: KaisenBuild, request: Request) -> dict:
     out = _list_item(db, b)
     sec = _secrets(db, b)
@@ -394,6 +405,7 @@ def _detail(db: Session, b: KaisenBuild, request: Request) -> dict:
         "snapshots_kept": config.KAISEN_SNAPSHOTS_KEPT,
         "uploads": {**kuploads.build_summary(db, b), **kuploads.availability(db, b.project_id)},
         "browser_errors": browsererrors.availability(db, b),
+        "foundation": _foundation_view(db, b),
         "can_run": getattr(request.state, "api_scope", "full") != "read",
     })
     return out
@@ -643,8 +655,10 @@ def fork_build(build_id: int, payload: ForkIn, request: Request, db: Session = D
                     forked_from_id=src.id, forked_from_snapshot_id=payload.snapshot_id, used_web=bool(src.used_web))
     db.add(b)
     db.flush()
-    for path, content in sorted(files.items()):
+    for path, content in sorted(appfoundation.admit_files(files, appfoundation.MODEL).items()):  # K195
         db.add(KaisenFile(build_id=b.id, path=path, content=content, size=len(content.encode())))
+    db.flush()
+    appfoundation.sync(db, b.id)  # the platform's own copy of the foundation, when kaisen.json asks for it
     db.commit()
     audit.record(db, user, "kaisen.fork", "kaisen_build", b.id, f"from={src.id} snapshot={payload.snapshot_id or '-'}")
     return _detail(db, b, request)
@@ -825,6 +839,8 @@ def download(build_id: int, db: Session = Depends(get_db), user: models.User = D
     secrets_ = _secrets(db, b)
     files = [(p, redact(t, secrets_)) for p, t in files if p != export.CONVERSATION_FILE]  # a value saved after the file was written
     files.append((export.CONVERSATION_FILE, export.build_conversation(b.name, b.brief, runs, secrets_)))
+    if appfoundation.enabled(db, b.id):  # the platform's passwords and test account stay behind; say what to set instead
+        files.append((appfoundation.NOTICE_PATH, appfoundation.export_notice(b.slug)))
     return Response(export.build_tarball(b.slug, files, export.build_mtime(db, b), binaries=kuploads.asset_blobs(db, b.id)),
                     media_type="application/gzip", headers={
         "Content-Disposition": f'attachment; filename="{b.slug}.tar.gz"', "Cache-Control": "no-store"})
@@ -872,6 +888,26 @@ def list_secrets(build_id: int, db: Session = Depends(get_db), user: models.User
     return buildsecrets.describe(db, get_build(db, build_id, user).id)
 
 
+@router.get("/kaisen/builds/{build_id}/foundation-admin")
+def foundation_admin(build_id: int, request: Request, response: Response, db: Session = Depends(get_db),
+                     user: models.User = Depends(get_active_user)):
+    """The first sign-in of an app built on the foundation: {username, password}. The build's creator only (a member who
+    isn't the creator gets 403), on a web login only (any API key gets 403). 404 when the
+    build doesn't use the foundation or hasn't been deployed yet. The only place the password is ever returned."""
+    b = get_build(db, build_id, user)
+    if b.created_by != user.id:
+        raise HTTPException(status_code=403, detail="Only the person who created this build can see its admin password.")
+    if getattr(request.state, "auth_via", None) != "cookie":  # K205: a leaked key must not read the admin password
+        raise HTTPException(status_code=403, detail="Showing the admin password needs a web login, not an API key.")
+    value = appfoundation.platform_secret(db, b.id, config.KAISEN_FOUNDATION_ADMIN_SECRET) if appfoundation.enabled(db, b.id) else None
+    if value is None:
+        raise HTTPException(status_code=404, detail="This build has no foundation admin password yet. Deploy the preview first.")
+    audit.record(db, user, "kaisen.foundation_admin_reveal", "kaisen_build", b.id,
+                 "via=web")
+    response.headers["Cache-Control"] = "no-store"
+    return {"username": config.KAISEN_FOUNDATION_ADMIN_USERNAME, "password": value}
+
+
 @router.put("/kaisen/builds/{build_id}/secrets/{name}")
 def put_secret(build_id: int, name: str, payload: SecretIn, db: Session = Depends(get_db),
                user: models.User = Depends(get_active_user)):
@@ -894,7 +930,8 @@ def put_secret(build_id: int, name: str, payload: SecretIn, db: Session = Depend
 @router.delete("/kaisen/builds/{build_id}/secrets/{name}")
 def delete_secret(build_id: int, name: str, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
     b = get_build(db, build_id, user)
-    row = db.scalar(select(KaisenSecret).where(KaisenSecret.build_id == b.id, KaisenSecret.name == name))
+    row = db.scalar(select(KaisenSecret).where(KaisenSecret.build_id == b.id, KaisenSecret.name == name,
+                                               KaisenSecret.name.not_in(buildsecrets.PLATFORM_NAMES)))
     if row is None:
         raise HTTPException(status_code=404, detail="We can't find that secret.")
     db.delete(row)

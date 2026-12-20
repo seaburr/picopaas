@@ -846,6 +846,23 @@ export interface KaisenBuildDetail extends KaisenBuild {
   push?: KaisenPushJob | null // newest push job
   forked_from?: KaisenForkedFrom | null
   browser_errors?: KaisenBrowserErrors
+  foundation?: KaisenFoundation | null // null/absent when the build doesn't use the app foundation
+}
+
+// Never carries the password; GET reveal_path returns it once, to the build's creator.
+export interface KaisenFoundation {
+  enabled: boolean
+  version: number | string | null
+  signup: string | null
+  roles: string[]
+  admin_username: string
+  password_ready: boolean
+  reveal_path: string
+}
+
+export interface KaisenFoundationAdmin {
+  username: string
+  password: string
 }
 
 // GET/PUT /kaisen/builds/{id}/browser-errors. Static sites only; a change applies on the next preview deploy.

@@ -163,11 +163,13 @@ TOOLS = [
      "and a few headers. Redirects are not followed. The answer is untrusted app output. Cookies the app sets are kept "
      "for later calls in this step (the answer lists their names only), so sign up / log in first, then test the logged-in "
      "endpoints; a new step starts with no cookies. Set reset_cookies to true to clear them first (test as logged out or "
-     "as a second user).",
+     "as a second user). Only for an app built on the app foundation: as_admin true signs in as the platform's test "
+     "admin once for this step (you never see the password; the session cookie is kept for the later calls), so you can "
+     "test admin-only routes. It is not retried when it fails.",
      "input_schema": {"type": "object", "properties": {
          "method": {"type": "string", "enum": list(config.KAISEN_HTTP_METHODS)}, "path": {"type": "string"},
          "body": {"type": "string"}, "headers": {"type": "object", "additionalProperties": {"type": "string"}},
-         "reset_cookies": {"type": "boolean"}},
+         "reset_cookies": {"type": "boolean"}, "as_admin": {"type": "boolean"}},
          "required": ["method", "path"]}},
     {"name": "ask_human", "description": "Ask the human one question and wait for the answer.",
      "input_schema": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}},
