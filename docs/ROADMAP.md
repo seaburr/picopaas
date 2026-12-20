@@ -146,6 +146,12 @@ Next: re-pin the runtime image so generated tests report; run-level undo and dif
 - Database name isolation on shared servers (pentest F3, Chas 2026-10-25: test/enhance later). Tenants can see other
   apps' database and role *names* via shared PostgreSQL catalogs (no data, no hashes). Test on a throwaway database how
   much DO lets us revoke; the only full seal is a dedicated instance per app (~$15/mo each).
+- **`/.env` canary on the platform domain (idea, Chas 2026-12-19: backlog).** Instead of only blocking, answer
+  `/.env` on the platform host at once with a small plausible file holding one or two canary credentials (e.g. a free
+  Thinkst Canarytokens AWS key) that alert when someone tries them. Fixed response, no held connections, no extra
+  bandwidth; tenant apps keep the plain edge path block. Rejected alternative: tarpitting plus a large file of fake
+  keys (costs us connections and egress, scanners time out, real-format fake keys trip third-party secret scanners).
+  Needs a short design note and a security review before building.
 
 - **Sign in with Google (planned, not built).** Optional alongside email and password; accounts still need admin approval. Design:
   docs/design/google-signin.md (effort M); waiting on a Google Cloud OAuth client from Chas (see docs/QUESTIONS.md).

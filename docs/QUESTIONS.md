@@ -7,6 +7,11 @@ background on each item if you want it.
 
 ## Open questions
 
+- **Kaisen app foundation (2026-12-19), design in `docs/design/kaisen-foundation.md`.** Sign-in, admin portal and telemetry as a platform-maintained library a build opts into. My defaults, which I'll build with unless you say otherwise:
+  1. Default sign-up policy: `closed` (admin creates accounts). Alternatives: `invite`, `open`.
+  2. Who can reveal a build's admin password: only the build's creator (security review recommends this over project owners too).
+  3. Node version: only if the eval shows builders need it; Python/FastAPI first.
+
 - **Security review follow-ups (2026-12-14), details in the private log K187, K188, K190.** **Chas 2026-12-17: yes to all three; being built.** K185, K186 and K189 fixed.
   1. **K187:** an admin API key can still lift an app suspension (kept for the live e2e harness). Make it web-login only and give the harness its own route? I recommend yes.
   2. **K188:** a stolen full-scope admin key can stop users and apps in bulk (only a web admin can undo it). Add a security alert and a low hourly cap on stop actions made with a key, and protect projects/apps an admin co-owns? I recommend yes.
