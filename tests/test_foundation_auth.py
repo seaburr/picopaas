@@ -218,6 +218,24 @@ def test_successful_signin_does_not_use_up_address_budget(env):
     assert fd.throttle.count("addr", "testclient") == 0
 
 
+def test_signin_across_a_minute_boundary_leaves_no_count(env, monkeypatch):
+    """The undo hits the bucket the attempt went into, even when the minute rolls over during the sign-in."""
+    from foundation import auth as fauth
+    app, fd = env
+    t = (fd.now() // 60) * 60 + 59
+    fd.now = lambda: t
+    real_verify = fauth.verify_password
+
+    def verify_then_roll(*a, **k):
+        ok = real_verify(*a, **k)
+        fd.now = lambda: t + 2  # next minute bucket
+        return ok
+
+    monkeypatch.setattr(fauth, "verify_password", verify_then_roll)
+    assert sign_in(client(app), "admin", ADMIN_PW).status_code == 303
+    assert fd.throttle.count("addr", "testclient") == 0
+
+
 def test_hash_slot_timeout_answers_503(env, monkeypatch):
     from foundation import passwords
     app, fd = env

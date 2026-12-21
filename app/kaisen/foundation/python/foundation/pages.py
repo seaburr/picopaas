@@ -79,4 +79,32 @@ button.danger{background:var(--fd-danger)}
 .fd-error{color:var(--fd-danger)}.fd-muted{color:var(--fd-muted)}.fd-scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid var(--fd-border);white-space:nowrap}
 code{word-break:break-all}
+.fd-chart{width:100%;max-width:40rem;height:auto;display:block;margin:.5rem 0}
+.fd-bar{fill:var(--fd-accent)}.fd-bar-err{fill:var(--fd-danger)}.fd-chart text{fill:var(--fd-muted)}
+pre{overflow-x:auto;background:#f5f6f8;padding:.5rem;border-radius:var(--fd-radius)}
+textarea{display:block;width:100%;max-width:40rem;min-height:6rem;margin-top:.25rem;padding:.5rem;border:1px solid var(--fd-border);border-radius:var(--fd-radius);font:inherit}
 """
+
+
+def bar_chart(title: str, items: "list[tuple[str, float]]", errors: "list[float] | None" = None) -> Safe:
+    """A server-rendered bar chart as inline SVG. Every label and number goes through the escaping tag builder;
+    colours come from the stylesheet classes (the portal CSP forbids inline style attributes)."""
+    width, height, pad, foot = 640, 150, 4, 18
+    peak = max([float(v) for _, v in items] or [0.0]) or 1.0
+    slot = (width - 2 * pad) / max(len(items), 1)
+    plot = height - foot - pad
+    parts: list[object] = [tag("title", title)]
+    for i, (label, value) in enumerate(items):
+        h = plot * float(value) / peak
+        x = pad + i * slot
+        parts.append(tag("rect", tag("title", f"{label}: {value:g}"), x=f"{x + 1:.1f}", y=f"{height - foot - h:.1f}",
+                         width=f"{max(slot - 2, 1):.1f}", height=f"{h:.1f}", class_="fd-bar"))
+        if errors and errors[i]:
+            eh = plot * float(errors[i]) / peak
+            parts.append(tag("rect", x=f"{x + 1:.1f}", y=f"{height - foot - eh:.1f}", width=f"{max(slot - 2, 1):.1f}",
+                             height=f"{eh:.1f}", class_="fd-bar-err"))
+    if items:
+        parts.append(tag("text", items[0][0], x=str(pad), y=str(height - 4), font_size="11"))
+        parts.append(tag("text", items[-1][0], x=str(width - pad), y=str(height - 4), font_size="11", text_anchor="end"))
+        parts.append(tag("text", f"max {peak:g}", x=str(width - pad), y="12", font_size="11", text_anchor="end"))
+    return tag("svg", *parts, viewBox=f"0 0 {width} {height}", role="img", aria_label=title, class_="fd-chart")

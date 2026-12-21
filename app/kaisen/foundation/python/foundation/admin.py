@@ -23,8 +23,7 @@ def build_router(fd) -> APIRouter:
     roles = fd.cfg.valid_roles
 
     def nav() -> list[tuple[str, str]]:
-        return [("Users", "/admin"), ("Invites", "/admin/invites"), ("Audit", "/admin/audit"), *fd.admin_nav,
-                ("Account", "/account")]
+        return fd.portal_nav()
 
     def page(title: str, body: object, status: int = 200) -> Response:
         return fd.page(title, body if isinstance(body, Safe) else tag("div", body), status=status, nav=nav(), no_referrer=True)

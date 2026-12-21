@@ -98,41 +98,47 @@ class Throttle(_Budgeted):
     def _bucket(self) -> int:
         return self.fd.now() // 60
 
-    def hit(self, scope: str, ident: str) -> None:
+    def hit(self, scope: str, ident: str) -> int:
+        """Count one attempt in the current minute bucket; returns the bucket so an undo hits the same one."""
+        b = self._bucket()
         try:
             T = D.throttle
-            b = self._bucket()
             cond = (T.c.scope == scope, T.c.ident == ident, T.c.bucket == b)
             with self.fd.db.engine.begin() as conn:
                 if conn.execute(update(T).where(*cond).values(n=T.c.n + 1)).rowcount:
-                    return
+                    return b
             try:
                 with self.fd.db.engine.begin() as conn:
                     conn.execute(T.insert().values(scope=scope, ident=ident, bucket=b, n=1))
             except IntegrityError:
                 with self.fd.db.engine.begin() as conn:
                     conn.execute(update(T).where(*cond).values(n=T.c.n + 1))
-                return
+                return b
             self._note_new_row()
         except Exception:
             log.warning("foundation: throttle write failed", exc_info=True)
+        return b
 
-    def unhit(self, scope: str, ident: str) -> None:
+    def unhit(self, scope: str, ident: str, bucket: "int | None") -> None:
+        """Undo one attempt in the bucket `hit`/`reserve` returned (not the current one: the minute may have rolled)."""
+        if bucket is None:
+            return
         try:
             T = D.throttle
             with self.fd.db.engine.begin() as conn:
-                conn.execute(update(T).where(T.c.scope == scope, T.c.ident == ident, T.c.bucket == self._bucket(),
+                conn.execute(update(T).where(T.c.scope == scope, T.c.ident == ident, T.c.bucket == bucket,
                                              T.c.n > 0).values(n=T.c.n - 1))
         except Exception:
             log.warning("foundation: throttle undo failed", exc_info=True)
 
-    def reserve(self, scope: str, ident: str, limit: int) -> bool:
-        """Count this attempt first, then compare: parallel bursts can't all pass a check made before any is recorded."""
-        self.hit(scope, ident)
+    def reserve(self, scope: str, ident: str, limit: int) -> "int | None":
+        """Count this attempt first, then compare: parallel bursts can't all pass a check made before any is recorded.
+        Returns the bucket holding the attempt (pass it to `unhit`), or None when over the limit."""
+        b = self.hit(scope, ident)
         if self.count(scope, ident) > limit:
-            self.unhit(scope, ident)
-            return False
-        return True
+            self.unhit(scope, ident, b)
+            return None
+        return b
 
     def count(self, scope: str, ident: str) -> int:
         T = D.throttle

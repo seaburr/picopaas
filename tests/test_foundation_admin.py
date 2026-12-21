@@ -407,9 +407,9 @@ def test_sessions_per_account_capped(tmp_path):
 
 def test_migrations_recorded_and_idempotent(tmp_path):
     app, fd = make_app(tmp_path)
-    assert [r.version for r in rows(fd, D.schema_table)] == [1]
+    assert [r.version for r in rows(fd, D.schema_table)] == [1, 2]
     app2, fd2 = make_app(tmp_path)
-    assert [r.version for r in rows(fd2, D.schema_table)] == [1]
+    assert [r.version for r in rows(fd2, D.schema_table)] == [1, 2]
     assert all(t.startswith("fd_") for t in D.metadata.tables)
 
 

@@ -5,6 +5,7 @@ Platform-maintained and read-only to the builder. Needs Python 3.11+, FastAPI an
 from __future__ import annotations
 
 import time
+from contextlib import asynccontextmanager
 from typing import Any, Mapping
 
 from fastapi import FastAPI
@@ -13,6 +14,9 @@ from starlette.responses import HTMLResponse
 
 from . import admin as _admin
 from . import auth as _auth
+from . import databrowser as _databrowser
+from . import telemetry as _telemetry
+from . import telemetry_admin as _telemetry_admin
 from .audit import Audit, Throttle
 from .auth import AuthRequired, current_user, require_role, require_user
 from .config import VERSION, FoundationConfig, FoundationConfigError
@@ -40,18 +44,41 @@ class Foundation:
         self.now = lambda: int(time.time())  # tests may replace it
         self.layout = default_layout
         self.admin_nav: list[tuple[str, str]] = []  # extension point: (label, path) links in the portal nav
-        self.telemetry = None  # extension point (F3)
+        self.env = env
         self.db = Db(self.cfg, env, engine)
         self.db.migrate()
         self.audit = Audit(self)
         self.throttle = Throttle(self)
         self.auth = AuthService(self)
         self.auth.bootstrap()
+        self.telemetry = _telemetry.Telemetry(self, enabled=self.cfg.telemetry)  # fd.telemetry.track(...)
+        self.admin = _databrowser.DataBrowser(self)  # fd.admin.register(...)
         app.state.foundation = self
         app.add_exception_handler(AuthRequired, _auth.auth_required_handler)
         app.add_middleware(CsrfMiddleware, fd=self)
         app.include_router(_auth.build_router(self))
         app.include_router(_admin.build_router(self))
+        app.include_router(_telemetry_admin.build_router(self))
+        app.include_router(_databrowser.build_router(self))
+        if self.cfg.telemetry:
+            app.add_middleware(_telemetry.TelemetryMiddleware, tel=self.telemetry)  # added last = outermost
+            inner = app.router.lifespan_context
+
+            @asynccontextmanager
+            async def lifespan(a):
+                async with inner(a) as state:
+                    yield state
+                self.telemetry.shutdown()
+            app.router.lifespan_context = lifespan
+
+    def portal_nav(self) -> list[tuple[str, str]]:
+        """The admin portal's links: the foundation's pages, then the app's own (admin_nav)."""
+        nav = [("Users", "/admin"), ("Invites", "/admin/invites"), ("Audit", "/admin/audit")]
+        if self.telemetry.enabled:
+            nav.append(("Telemetry", "/admin/telemetry"))
+        if self.admin.tables:
+            nav.append(("Data", "/admin/data"))
+        return [*nav, *self.admin_nav, ("Account", "/account")]
 
     def set_layout(self, layout) -> None:
         """Replace the page chrome: layout(title, body_html, nav) -> Safe. Handlers stay the foundation's."""

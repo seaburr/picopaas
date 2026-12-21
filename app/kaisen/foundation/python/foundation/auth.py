@@ -160,7 +160,8 @@ def build_router(fd) -> APIRouter:
         nxt = safe_next(data.get("next"))
         th = fd.throttle
         # the attempt is counted before any hashing, so a parallel burst can't all pass the check
-        if not th.reserve("addr", addr, C.ADDRESS_FAIL_LIMIT):
+        ab = th.reserve("addr", addr, C.ADDRESS_FAIL_LIMIT)
+        if ab is None:
             fd.audit.record("signin_blocked", addr=addr)
             return fd.page("Sign in", login_body(nxt, "Too many attempts. Try again later."), status=429)
         raw_name = str(data.get("username", ""))[:64]
@@ -171,21 +172,21 @@ def build_router(fd) -> APIRouter:
                 row = fd.auth.get_by_name(conn, name)
         key = sha256_hex(name or raw_name)[:32]
         exempt = bool(row and row.is_test)  # the platform test account: no account lock, still address-limited
-        if not exempt and not th.reserve("acct", key, C.ACCOUNT_FAIL_LIMIT):
-            th.unhit("addr", addr)
+        kb = None if exempt else th.reserve("acct", key, C.ACCOUNT_FAIL_LIMIT)
+        if not exempt and kb is None:
+            th.unhit("addr", addr, ab)
             fd.audit.record("signin_blocked", target="h:" + key[:12], addr=addr)
             return fd.page("Sign in", login_body(nxt, "Too many attempts. Try again later."), status=429)
         try:
             ok = verify_password(str(data.get("password", "")), row.pw_hash if row else dummy_hash())
         except Busy:
-            th.unhit("addr", addr)
-            if not exempt:
-                th.unhit("acct", key)
+            th.unhit("addr", addr, ab)
+            th.unhit("acct", key, kb)
             raise
         if not (ok and row is not None and not row.disabled):
             fd.audit.record("signin_failed", target="h:" + key[:12], addr=addr)
             return fd.page("Sign in", login_body(nxt, "Wrong username or password."), status=401)
-        th.unhit("addr", addr)  # a success doesn't count against the address
+        th.unhit("addr", addr, ab)  # a success doesn't count against the address
         if not exempt:
             th.clear("acct", key)
         with fd.db.engine.begin() as conn:

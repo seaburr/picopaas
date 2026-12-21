@@ -160,24 +160,24 @@ class AuthService:
     def stepup_ok(self, user: User, password: str, addr: str) -> bool:
         key = sha256_hex(user.username)[:32]
         th = self.fd.throttle
-        if not th.reserve("addr", addr, C.ADDRESS_FAIL_LIMIT):  # attempts are counted before hashing
+        ab = th.reserve("addr", addr, C.ADDRESS_FAIL_LIMIT)  # attempts are counted before hashing
+        if ab is None:
             return False
-        if not user.is_test and not th.reserve("acct", key, C.ACCOUNT_FAIL_LIMIT):
-            th.unhit("addr", addr)
+        kb = None if user.is_test else th.reserve("acct", key, C.ACCOUNT_FAIL_LIMIT)
+        if not user.is_test and kb is None:
+            th.unhit("addr", addr, ab)
             return False
         with self.fd.db.engine.connect() as conn:
             row = conn.execute(select(D.users.c.pw_hash).where(D.users.c.id == user.id)).first()
         try:
             ok = bool(row) and verify_password(password or "", row.pw_hash)
         except Busy:
-            th.unhit("addr", addr)
-            if not user.is_test:
-                th.unhit("acct", key)
+            th.unhit("addr", addr, ab)
+            th.unhit("acct", key, kb)
             raise
         if ok:
-            th.unhit("addr", addr)
-            if not user.is_test:
-                th.unhit("acct", key)
+            th.unhit("addr", addr, ab)
+            th.unhit("acct", key, kb)
         else:
             self.fd.audit.record("stepup_failed", actor=user.username, addr=addr)
         return ok

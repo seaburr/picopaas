@@ -50,6 +50,55 @@ AUDIT_FAILED_RETENTION_S = 14 * 86400
 AUDIT_PAGE_SIZE = 100
 ADMIN_PAGE_SIZE = 100
 
+# Telemetry (all tables fd_tel_*): byte budgets, enforced on write; with audit and throttle the total stays under 5 MB.
+TEL_REQUESTS_BUDGET_BYTES = 700_000
+TEL_REQUESTS_ROW_BYTES = 110
+TEL_ERRORS_BUDGET_BYTES = 800_000
+TEL_ERRORS_ROW_BYTES = 250  # plus the stored frames text
+TEL_EVENTS_BUDGET_BYTES = 500_000
+TEL_EVENTS_ROW_BYTES = 120  # plus name and properties text
+TEL_EVENT_DAYS_BUDGET_BYTES = 200_000
+TEL_EVENT_DAYS_ROW_BYTES = 40
+TEL_DAU_BUDGET_BYTES = 200_000
+TEL_DAU_ROW_BYTES = 24
+TEL_MAX_ROUTES = 200  # distinct route templates; the rest count as "other"
+TEL_OTHER_ROUTE = "other"
+TEL_ROUTE_CHARS = 200
+TEL_REQUESTS_RETENTION_S = 7 * 86400
+TEL_ROLLUP_AFTER_S = 2 * 3600  # per-minute rows older than this are merged into per-hour rows
+TEL_ROLLUP_EVERY_S = 600
+TEL_LATENCY_EDGES_MS = (10, 50, 100, 250, 500, 1000, 2500)  # upper bounds; one more bucket above the last
+TEL_MAX_ERROR_GROUPS = 500
+TEL_ERROR_RETENTION_S = 30 * 86400
+TEL_ERROR_FRAMES = 20
+TEL_FRAME_FILE_CHARS = 100
+TEL_FRAME_FUNC_CHARS = 60
+TEL_ERROR_TYPE_CHARS = 128
+TEL_EVENT_RAW_RETENTION_S = 7 * 86400
+TEL_EVENT_DAYS_RETENTION_S = 90 * 86400
+TEL_EVENT_NAME_RE = re.compile(r"^[a-z0-9_.]{1,64}\Z")
+TEL_EVENT_PROP_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}\Z")
+TEL_EVENT_MAX_PROPS = 8
+TEL_EVENT_PROP_CHARS = 200
+TEL_MAX_EVENT_NAMES = 100  # distinct names; more count as "other"
+TEL_DAU_RETENTION_S = 30 * 86400
+TEL_REDACT_MIN_CHARS = 8  # shorter secret values are not redacted (they would shred ordinary text)
+TEL_REDACT_ENV_RE = re.compile(r"^(KAISEN_.+|FOUNDATION_.+|DB_PASSWORD|DATABASE_URL|S3_SECRET_KEY)$")
+TEL_REDACTED = "[redacted]"
+TEL_CHART_DAYS = 14
+
+AUDIT_TARGET_CHARS = 64
+DATA_PAGE_SIZE = 50
+DATA_JSON_MAX_DEPTH = 32
+DATA_CELL_CHARS = 80
+DATA_VALUE_CHARS = 2000
+DATA_TEXT_INPUT_CHARS = 10_000
+DATA_MAX_TABLES = 50
+DATA_MAX_SEARCH_CHARS = 64
+DATA_TABLE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}\Z")
+DATA_RESERVED_PREFIX = "fd_"
+DATA_SENSITIVE_COLUMN_RE = re.compile(r"pass|hash|secret|token|salt|key|otp|credential", re.I)  # never shown by default
+
 MAX_FORM_BYTES = 32 * 1024
 
 TEST_ACCOUNT_NAME = "fd-platform-test"
@@ -76,6 +125,7 @@ class FoundationConfig:
     admin_reset: bool = False
     database_engine: str | None = None
     test_password: str | None = None
+    telemetry: bool = True
 
     @property
     def valid_roles(self) -> list[str]:
@@ -111,6 +161,9 @@ class FoundationConfig:
             for prot in PROTECTED_PATHS:
                 if pre.startswith(prot + "/") or (prot + "/").startswith(pre):
                     raise FoundationConfigError(f"csrf_exempt_prefixes may not overlap {prot}")
+        telemetry = data.get("telemetry", True)
+        if not isinstance(telemetry, bool):
+            raise FoundationConfigError("telemetry must be true or false")
         admin_pw = env.get("FOUNDATION_ADMIN_PASSWORD") or env.get("KAISEN_ADMIN_PASSWORD") or None
         return cls(
             signup=signup,
@@ -123,4 +176,5 @@ class FoundationConfig:
             admin_reset=env.get(ADMIN_RESET_ENV) == "1",
             database_engine=data.get("database_engine"),
             test_password=env.get("KAISEN_FOUNDATION_TEST_PASSWORD") or None,
+            telemetry=telemetry,
         )

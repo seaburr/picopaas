@@ -17,6 +17,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Table,
+    Text,
     create_engine,
     event,
     select,
@@ -93,6 +94,52 @@ meta = Table(
     Column("set_at", BigInteger, nullable=False),
 )
 
+# Telemetry (F3); migration 2 creates them for databases that already ran version 1.
+tel_requests = Table(
+    "fd_tel_requests", metadata,
+    Column("bucket", BigInteger, primary_key=True),  # start of the minute (span 60) or hour (span 3600)
+    Column("route", String(200), primary_key=True),
+    Column("span", Integer, primary_key=True, autoincrement=False),
+    Column("n", Integer, nullable=False, default=0),
+    Column("s2", Integer, nullable=False, default=0),
+    Column("s3", Integer, nullable=False, default=0),
+    Column("s4", Integer, nullable=False, default=0),
+    Column("s5", Integer, nullable=False, default=0),
+    *[Column(f"l{i}", Integer, nullable=False, default=0) for i in range(8)],
+    Column("ms_sum", BigInteger, nullable=False, default=0),
+)
+tel_errors = Table(
+    "fd_tel_errors", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("hash", String(32), nullable=False, unique=True),
+    Column("etype", String(128), nullable=False),
+    Column("route", String(200), nullable=False),
+    Column("frames", Text, nullable=False),  # JSON [[file, line, function], ...]; never exception text
+    Column("first_seen", BigInteger, nullable=False),
+    Column("last_seen", BigInteger, nullable=False, index=True),
+    Column("n", Integer, nullable=False, default=1),
+    Column("size", Integer, nullable=False, default=0),
+)
+tel_events = Table(
+    "fd_tel_events", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("ts", BigInteger, nullable=False, index=True),
+    Column("name", String(64), nullable=False),
+    Column("props", Text, nullable=False),
+    Column("size", Integer, nullable=False, default=0),
+)
+tel_event_days = Table(
+    "fd_tel_event_days", metadata,
+    Column("day", BigInteger, primary_key=True),
+    Column("name", String(64), primary_key=True),
+    Column("n", Integer, nullable=False, default=0),
+)
+tel_dau = Table(
+    "fd_tel_dau", metadata,
+    Column("day", BigInteger, primary_key=True),
+    Column("user_id", Integer, primary_key=True, autoincrement=False),
+)
+
 Migration = Callable[[Connection], None]
 
 
@@ -100,7 +147,7 @@ def _m1_create_tables(conn: Connection) -> None:
     metadata.create_all(conn)  # checkfirst; later migrations must be idempotent too
 
 
-MIGRATIONS: dict[int, Migration] = {1: _m1_create_tables}
+MIGRATIONS: dict[int, Migration] = {1: _m1_create_tables, 2: _m1_create_tables}  # 2: the fd_tel_* tables
 EXTENSION_MIGRATION_MIN = 100  # F3 (telemetry, data browser) registers numbers >= 100
 
 
