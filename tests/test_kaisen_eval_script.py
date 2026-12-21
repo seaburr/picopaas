@@ -44,7 +44,7 @@ GOOD = {"name": "x", "brief": "do it", "checks": [{"method": "GET", "path": "/",
 # ---- brief loading
 def test_shipped_briefs_are_valid_and_complete():
     briefs = ke.load_briefs()
-    assert len(briefs) == 9
+    assert len(briefs) == 10
     by = {b['name']: b for b in briefs}
     assert by['Small CRM']['database'] == 'postgres' and by['Small CRM']['version'] == 1 and by['Small CRM']['flow']
     assert by['Kanban board']['version'] == 2 and '/api/signup' in by['Kanban board']['brief'] and '/api/login' in by['Kanban board']['brief']
@@ -803,3 +803,51 @@ def test_posts_are_never_retried():
     ev, _ = make_eval(boom)
     row = ev.run_brief(GOOD)
     assert seen == ["POST"] and row["status"] == "error"
+
+
+# ---- foundation metrics (F4)
+def test_members_brief_is_shipped_and_checks_anonymous_access():
+    b = ke.load_briefs(names=["members-only-notes"])[0]
+    assert b["name"] == "Members-only notes" and b["version"] == 1
+    assert "foundation" not in b["brief"].lower()
+    paths = {c["path"]: c["expect_status"] for c in b["checks"]}
+    assert paths["/login"] == 200 and paths["/__foundation/health"] == 200
+    assert 200 not in paths["/api/notes"] and 200 not in paths["/admin"]
+
+
+def test_analyze_tarball_foundation_and_own_auth():
+    tar = make_tar({"kaisen.json": '{"foundation": {"version": 1}}', "app.py": "import fd",
+                    "foundation/auth.py": "import hashlib\nhashlib.scrypt(b'x')"})
+    c = ke.analyze_tarball(tar)
+    assert c["foundation"] == 1 and c["own_auth"] == []  # foundation/ itself is not counted
+    own = ke.analyze_tarball(make_tar({"kaisen.json": '{"port": 8000}',
+                                       "app.py": "import bcrypt", "db.sql": "CREATE TABLE IF NOT EXISTS sessions (id int)"}))
+    assert own["foundation"] is None and sorted(own["own_auth"]) == ["app.py", "db.sql"]
+    flag = ke.analyze_tarball(make_tar({"kaisen.json": '{"foundation": true}'}))
+    assert flag["foundation"] is True
+
+
+def test_anon_protected_counts_protected_and_leaked():
+    recs = [{"anonymous": True, "expect_status": [401, 303], "status": 401},
+            {"anonymous": True, "expect_status": [401, 303], "status": 303},
+            {"anonymous": True, "expect_status": [401, 303], "status": 200},
+            {"anonymous": True, "expect_status": 200, "status": 200},
+            {"anonymous": False, "expect_status": [401], "status": 200}]
+    assert ke.anon_protected(recs) == {"protected": 2, "leaked": 1, "total": 3}
+
+
+def test_run_all_records_anon_protected_and_table_shows_metrics():
+    def handler(req):
+        return httpx.Response(401 if req.url.path == "/api/notes" else 200, json=[])
+    chk = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=False)
+    ev = ke.Evaluator(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404))), chk,
+                      project_id=1, max_usd=1)
+    row = ke.new_row(GOOD)
+    recs = ev._run_checks(row, [{"method": "GET", "path": "/api/notes", "expect_status": [401, 303]},
+                                {"method": "GET", "path": "/login", "expect_status": 200}], "http://x")
+    row["anon_protected"] = ke.anon_protected(recs)
+    assert row["anon_protected"] == {"protected": 1, "leaked": 0, "total": 1}
+    row["metrics"] = ke.analyze_transcripts([])
+    row["code"] = ke.analyze_tarball(make_tar({"kaisen.json": '{"foundation": {"version": 1}}', "a.py": "import passlib"}))
+    t = ke.render_table([row])
+    assert "yes (v1)" in t and "yes: a.py" in t and "1/1 protected" in t

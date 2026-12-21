@@ -208,6 +208,32 @@ def analyze_transcripts(runs: list[dict]) -> dict:
     return m
 
 
+FOUNDATION_DIR = "foundation"
+# own-auth heuristic: password hashing libraries or a sessions table anywhere outside foundation/
+_OWN_AUTH = re.compile(r"hashlib\.scrypt|\bbcrypt\b|\bpasslib\b|\bargon2\b|"
+                       r"create\s+table\s+(?:if\s+not\s+exists\s+)?[`\"]?sessions\b|__tablename__\s*=\s*[\"']sessions[\"']",
+                       re.I)
+PROTECTED_STATUSES = (401, 403, 301, 302, 303, 307, 308)
+
+
+def anon_protected(records: list[dict]) -> dict:
+    """Of the anonymous data checks (expected status lists 401/403/redirect and never 200), how many came back
+    protected and how many leaked (any other status, 200 above all)."""
+    prot = leaked = 0
+    for rec in records:
+        if not rec.get("anonymous"):
+            continue
+        exp = rec.get("expect_status")
+        exp = exp if isinstance(exp, list) else [exp]
+        if 200 in exp or not any(x in PROTECTED_STATUSES for x in exp):
+            continue
+        if rec.get("status") in PROTECTED_STATUSES:
+            prot += 1
+        else:
+            leaked += 1
+    return {"protected": prot, "leaked": leaked, "total": prot + leaked}
+
+
 def _call_input(text: str, name: str) -> dict:
     try:
         v = json.loads(text[len(f"[call] {name}"):].strip())
@@ -219,7 +245,8 @@ def _call_input(text: str, name: str) -> dict:
 def analyze_tarball(data: bytes) -> dict:
     """Facts about the saved code. The generated CONVERSATION file is not counted."""
     out = {"files": 0, "bytes": 0, "has_tests": False, "has_readme": False, "dockerfile_user": None,
-           "kaisen_json": None, "plan_ticked": None, "plan_unticked": None, "error": None}
+           "kaisen_json": None, "plan_ticked": None, "plan_unticked": None, "error": None,
+           "foundation": None, "own_auth": []}
     try:
         tf = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
     except (tarfile.TarError, OSError, EOFError) as e:
@@ -242,6 +269,8 @@ def analyze_tarball(data: bytes) -> dict:
                 out["has_readme"] = True
             f = tf.extractfile(mem)
             txt = f.read(200_000).decode("utf-8", "replace") if f and mem.size <= 200_000 else ""
+            if not rel.startswith(FOUNDATION_DIR + "/") and _OWN_AUTH.search(txt):
+                out["own_auth"].append(rel)  # a second sign-in system next to the platform's
             if rel == "Dockerfile":
                 users = [ln.strip() for ln in txt.splitlines() if ln.strip().upper().startswith("USER ")]
                 out["dockerfile_user"] = users[-1] if users else ""
@@ -250,6 +279,10 @@ def analyze_tarball(data: bytes) -> dict:
                     out["kaisen_json"] = json.loads(txt)
                 except ValueError:
                     out["kaisen_json"] = {"unparseable": txt[:200]}
+                kj = out["kaisen_json"]
+                if isinstance(kj, dict) and kj.get("foundation") not in (None, False):
+                    fnd = kj["foundation"]
+                    out["foundation"] = fnd.get("version", True) if isinstance(fnd, dict) else fnd
             elif rel == "PLAN.md":
                 ticks = _TICK.findall(txt)
                 out["plan_ticked"] = sum(t != " " for t in ticks)
@@ -338,7 +371,8 @@ def new_row(brief: dict, model: str = "") -> dict:
     return {"name": brief["name"], "slug": slugify(brief["name"]), "model": model, "status": "error", "runs": 0,
             "steps": 0, "cost": 0.0, "minutes": 0.0, "tests": "-", "checks_passed": 0,
             "checks_total": len(brief["checks"]) + len(brief.get("flow") or []), "review": "-", "notes": [], "metrics": {}, "code": {},
-            "first_deploy_ok_min": None, "run_seconds": [], "settle": {}}
+            "first_deploy_ok_min": None, "run_seconds": [], "settle": {},
+            "anon_protected": {"protected": 0, "leaked": 0, "total": 0}}
 
 
 class Evaluator:
@@ -528,6 +562,7 @@ class Evaluator:
                 if base:
                     check_records = self._run_checks(row, brief["checks"], base)
                     check_records += self._run_flow(row, brief.get("flow") or [], base)
+                    row["anon_protected"] = anon_protected(check_records)
                 else:
                     row["notes"].append("no preview hostname")
         except EvalError as e:
@@ -654,6 +689,7 @@ class Evaluator:
         records = []
         for c in checks:
             rec = evaluate_check_detail(self.check_client, base, c)
+            rec["anonymous"] = True
             records.append(rec)
             row["checks_passed"] += rec["passed"]
             if not rec["passed"]:
@@ -675,6 +711,7 @@ class Evaluator:
                 c = subst({k: v for k, v in step.items() if k != "fresh"}, vars)
                 c.setdefault("retry", c["method"] in ("GET", "HEAD"))
                 rec = evaluate_check_detail(self.check_client, base, c)
+                rec["anonymous"] = bool(step.get("fresh"))
                 vars.update(rec.get("captured") or {})
                 records.append(rec)
                 row["checks_passed"] += rec["passed"]
@@ -710,6 +747,22 @@ def _fmt_settle(s: dict | None) -> str:
     return f"{s['seconds']:.0f}s" if s.get("settled") else f"not settled ({s['seconds']:.0f}s)"
 
 
+def _fmt_foundation(c: dict) -> str:
+    f = c.get("foundation")
+    return "no" if f is None else f"yes (v{f})"
+
+
+def _fmt_own_auth(c: dict) -> str:
+    files = c.get("own_auth") or []
+    return "no" if not files else "yes: " + ",".join(files[:3])
+
+
+def _fmt_anon(a: dict | None) -> str:
+    if not a or not a.get("total"):
+        return "-"
+    return f"{a['protected']}/{a['total']} protected" + (f", {a['leaked']} leaked" if a["leaked"] else "")
+
+
 def render_table(rows: list[dict], *, date: str = "", model_note: str = "") -> str:
     out = []
     if date or model_note:
@@ -732,8 +785,8 @@ def render_table(rows: list[dict], *, date: str = "", model_note: str = "") -> s
         out += ["", "#### Behaviour", "",
                 "| Brief | Model | Tool calls | WARNINGs | Deploy not OK | HTTP statuses | Stops (repeat/max_tokens/turns) "
                 "| Ctx resets | 1st deploy OK | Run durations (s) | Files / bytes | Tests / README | USER | PLAN done/open | kaisen.json "
-                "| http_request paths | Authed reqs | PLAN gate hits | Settle |",
-                "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+                "| http_request paths | Authed reqs | PLAN gate hits | Settle | foundation | own_auth | anon_protected |",
+                "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for r in behaving:
             m, c = r["metrics"], r.get("code") or {}
             tools = " ".join(f"{k}:{v}" for k, v in m["tool_calls"].items() if v) or "-"
@@ -755,7 +808,7 @@ def render_table(rows: list[dict], *, date: str = "", model_note: str = "") -> s
                 f"| {'yes' if c.get('has_tests') else 'no'} / {'yes' if c.get('has_readme') else 'no'} "
                 f"| {c.get('dockerfile_user') if c.get('dockerfile_user') is not None else '-'} | {plan} | {kjs.replace('|', '/')} "
                 f"| {_fmt_counts(m.get('http_paths') or {})} | {m.get('http_authed', 0)} | {m.get('plan_gate', 0)} "
-                f"| {_fmt_settle(r.get('settle'))} |")
+                f"| {_fmt_settle(r.get('settle'))} | {_fmt_foundation(c)} | {_fmt_own_auth(c)} | {_fmt_anon(r.get('anon_protected'))} |")
     return "\n".join(out) + "\n"
 
 

@@ -363,5 +363,51 @@
         "expect_status": 200
       }
     ]
+  },
+  {
+    "name": "Members-only notes",
+    "version": 1,
+    "brief": "Build a members-only notes app with Python and MySQL. Sign-up is by invitation only: there is no public sign-up page, an admin creates invitations and a new person joins with the invitation link. There are two roles, admin and member. Members sign in and see only their own notes; they can add, edit and delete those notes (a title and some text) and nobody else's. Admins see every member's notes, with the author, on an /admin page. The notes list is a page at /notes and also a JSON list at GET /api/notes, which must not be reachable without signing in. Keep track of a few events, such as notes created, notes edited and sign-ins, so an admin can see how much the app is used. GET /health returns 200. Out of scope: email sending, sharing notes between members, password reset by email.",
+    "checks": [
+      {
+        "method": "GET",
+        "path": "/login",
+        "expect_status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/__foundation/health",
+        "expect_status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/api/notes",
+        "expect_status": [
+          401,
+          302,
+          303,
+          307
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/notes",
+        "expect_status": [
+          401,
+          302,
+          303,
+          307
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/admin",
+        "expect_status": [
+          302,
+          303,
+          307
+        ]
+      }
+    ]
   }
 ]
