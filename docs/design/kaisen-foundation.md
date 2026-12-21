@@ -193,12 +193,31 @@ organisations, file storage helpers beyond the existing bucket.
 | F0 | This design, security review | — | security-reviewer |
 | F1 | `foundation` library v1 (auth, admin users, audit, health), its own test suite in this repo (`app/kaisen/foundation/`), SQLite + MySQL + PostgreSQL | platform image (files only, not used yet) | backend-dev |
 | F2 | Builder integration: manifest key and checks, write the files and lock, reserved paths, deploy secret, `http_request(as_admin)`, prompt and reviewer sections, build page admin-password reveal, docs | platform image | backend-dev, frontend-dev, security-reviewer, tech-writer |
-| F3 | Telemetry and admin data browser; boot-time hash check | platform image + runtime re-pin (Chas approval) | backend-dev, security-reviewer |
+| F3 | Telemetry and admin data browser; boot-time hash check (boot check built 2026-12-20, awaits runtime re-pin) | platform image + runtime re-pin (Chas approval) | backend-dev, security-reviewer |
 | F4 | Eval on the two larger briefs plus a new "members-only app" brief, then Node port if warranted | — | eval spend approval |
 
 Each phase is a separate push. Nothing changes for existing builds: only a `kaisen.json` with `foundation` gets the new
 files, so outputs of builds that don't opt in stay exactly as they are (the Go rewrite spec's parity baseline still
 holds for them; the spec gets a short section on the foundation once F2 ships).
+
+### F4 eval plan
+
+Not run yet (spends money; waits for Chas's approval and a valid eval key). Prepared 2026-12-20.
+
+- Briefs: Kanban board (v2), Small CRM (v1), Members-only notes (v1, new, the foundation is not named in the text).
+  The first two keep their wording so runs stay comparable.
+- Command (see KAISEN_OPS s7): `python scripts/kaisen_eval.py --project-id 37 --briefs "Kanban board,Small CRM,Members-only notes" --model haiku --max-usd 1.00`
+  (test user project 37 only; model Haiku; the evaluator restores the project's settings afterwards).
+- Baselines in `eval-data/`: the only saved Kanban board and Small CRM runs are from October 2026
+  (`2026-10-30/eval2/sonnet`, `2026-10-31/haiku`, `2026-10-31/haiku-rerun2`, older harness and briefs; Kanban is
+  version 2 now). The December dirs (`20261129-*` to `20261219-*`) hold Habit tracker only. Compare cost, steps and
+  checks against `2026-10-31/haiku-rerun2`, noting the harness has changed since; this run is the new baseline.
+- Metrics to read in the Behaviour table: `foundation` (did the builder add the `kaisen.json` key unprompted, which
+  version), `own_auth` (files outside `foundation/` with scrypt/bcrypt/passlib/argon2 or a sessions table: a second
+  sign-in system means the builder ignored the library), `anon_protected` (anonymous data checks that came back
+  401/redirect vs leaked; any leak is a finding), plus cost, steps, runs, first-deploy-OK minutes, checks passed and
+  the PLAN/test columns against the baseline. The admin password is hidden by design, so admin-only pages are only
+  checked anonymously.
 
 ## 9. Open questions (also in QUESTIONS.md)
 
@@ -411,3 +430,19 @@ What holds: request cardinality (matched templates only, 404 and unmatched go to
 Fixed in the working tree (with tests): default `list_columns` skipped nothing, so a table registered without `list_columns` showed password-hash-like columns in its first six (K209); `$` in the event, property and table name patterns accepted a trailing newline (now `\Z`, K211).
 
 Open: delete works on any registered table, including view-only ones (K210); string primary keys are not URL-quoted in links (K212); small items K213 (sync DB calls on the event loop for first-request route load and `track()`, rollup race between two flushers, `json.loads` RecursionError on admin input, `before_foundation` snapshots can rotate out restore points).
+
+### 10.9 Boot check review (security-reviewer, 2026-12-20)
+
+Verdict: approve. Per 10.1 this is drift defence, and it does that job.
+
+- The expected hash comes from the platform (`appfoundation.lock_sha256`, from the platform's HASHES) and travels as the
+  reserved `KAISEN_FOUNDATION_SHA256` env. User env and build secrets with `KAISEN_` names are filtered or rejected, so
+  neither can set or override it. Non-foundation specs are unchanged (tested).
+- The check runs right after extraction and the upload check, before install, tests and start. Symlinked files or
+  directories, unlisted files, missing files and a case variant of `foundation/` are refused. Messages carry names, not content.
+- Hard links add nothing: content is hashed, not inodes. Unset env with a lock present only warns, which is fine for
+  an older platform (the runtime pin and the platform ship separately).
+- Residuals: K214 (shadowing variants beyond `foundation.py`), K215 (no re-check after install/tests, same uid), K216
+  (the hash comes from the installed lock version, so a stale lock file in a build fails the boot until sync runs).
+
+Lead follow-up (2026-12-20): K214 fixed in boot.py with tests. K216 is mitigated on the deploy path: `deploy_build` calls `appfoundation.sync` before bundling and `sync` compares contents, so a library change under the same version is written into the build (and its lock) before the bundle and `KAISEN_FOUNDATION_SHA256` are computed.

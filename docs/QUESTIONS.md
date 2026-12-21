@@ -17,7 +17,7 @@ background on each item if you want it.
   2. **K188:** a stolen full-scope admin key can stop users and apps in bulk (only a web admin can undo it). Add a security alert and a low hourly cap on stop actions made with a key, and protect projects/apps an admin co-owns? I recommend yes.
   3. **K190:** secret env vars a user adds to the preview app itself don't count as "app credentials" for the Kaisen web gate. Count them too (blocks web or deploy for those builds)? I recommend yes.
 
-- **Kaisen eval key (2026-11-29):** the Anthropic key for the test user's project 37 ("Kaisen eval") is rejected (401), and so is `ANT_API_KEY` in ~/.picopaas-e2e.env. QA replaced the project's stored key with `ANT_API_KEY` while testing, so both are now the same invalid key. Please put a valid key in the env file, or set it on project 37.
+- **Kaisen eval key (2026-11-29; still 401 on 2026-12-20, now blocks the foundation eval F4 that Chas approved):** the Anthropic key for the test user's project 37 ("Kaisen eval") is rejected (401), and so is `ANT_API_KEY` in ~/.picopaas-e2e.env. QA replaced the project's stored key with `ANT_API_KEY` while testing, so both are now the same invalid key. Please put a valid key in the env file, or set it on project 37.
 - **Browser-errors probes 3-6 (2026-11-29):** the project flag can only be set from a browser admin session; an API key gets 403 by design. To finish the probes, enable browser errors on project 37 in Admin → Projects (QA turns it back off afterwards), or say to skip them.
 
 - **API key cap (K159): answered 2026-11-18, Chas: "25 should be enough."** `MAX_ACTIVE_API_KEYS_PER_USER` default is now 25.
