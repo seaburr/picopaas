@@ -67,6 +67,11 @@ def lock_text(version: int = VERSION) -> str:
     return json.dumps({"version": version, "files": dict(sorted(HASHES.items()))}, indent=2, sort_keys=True) + "\n"
 
 
+def lock_sha256(version: int = VERSION) -> str:
+    """What boot.py checks `.kaisen-foundation.json` against: the platform's own copy, not the bundle's."""
+    return hashlib.sha256(lock_text(version).encode()).hexdigest()
+
+
 # ---------------------------------------------------------------- reserved paths
 
 

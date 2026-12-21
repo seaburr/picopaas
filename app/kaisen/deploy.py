@@ -236,7 +236,8 @@ def owned_key(key: str) -> bool:
 def spec_yaml(name: str, image: str, sha: str, project_slug: str, database: str | None = None,
               keep_env: dict[str, str] | None = None, keep_secrets: list[str] | None = None, *,
               bucket: bool = False, volume_path: str | None = None, build_secrets: list[str] | None = None,
-              browser_errors: bool = False, foundation: bool = False) -> str:
+              browser_errors: bool = False, foundation: bool = False,
+              foundation_lock_sha256: str | None = None) -> str:
     """The bundle URL is a bearer capability, so it goes in as a spec secret (KAISEN_BUNDLE_URL), never in the YAML.
     keep_env / keep_secrets carry the user's own variables (names only for secrets) through the deploy; build_secrets are
     the names of the build's own secrets (values travel in the deploy request, never in the YAML)."""
@@ -256,6 +257,7 @@ def spec_yaml(name: str, image: str, sha: str, project_slug: str, database: str 
            **(PG_EXTRA_ENV if database and config.KAISEN_DATABASES[database] == "pg" else {}),
            **(BUCKET_ENV if bucket else {}), **({"KAISEN_BROWSER_ERRORS": "1"} if browser_errors else {}),
            **({FOUNDATION_PROXIES_ENV: str(config.KAISEN_FOUNDATION_TRUSTED_PROXIES)} if foundation else {}),
+           **({"KAISEN_FOUNDATION_SHA256": foundation_lock_sha256} if foundation and foundation_lock_sha256 else {}),
            **(keep_env or {})}
     out += "env:\n" + "".join(f"  {q(k)}: {q(v)}\n" for k, v in env.items())
     names = ["KAISEN_BUNDLE_URL", *([config.KAISEN_BROWSER_ERRORS_TOKEN_ENV] if browser_errors else []),
@@ -366,7 +368,9 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
     keep_secrets = [k for k in keep_secrets if k not in bsecrets]
     yaml_text = spec_yaml(name, config.KAISEN_RUNTIME_IMAGE, sha, project.slug, want.database, keep_env, keep_secrets,
                           bucket=want.bucket, volume_path=want.volume_path, build_secrets=list(bsecrets), browser_errors=be,
-                          foundation=appfoundation.enabled(db, b.id))
+                          foundation=appfoundation.enabled(db, b.id),
+                          foundation_lock_sha256=(appfoundation.lock_sha256(appfoundation.installed_version(db, b.id) or appfoundation.VERSION)
+                                                  if appfoundation.enabled(db, b.id) else None))
     be_secret = {config.KAISEN_BROWSER_ERRORS_TOKEN_ENV: secrets.token_urlsafe(32)} if be else {}  # fresh per deploy
     try:
         out = deploy_spec(SpecDeploy(spec=yaml_text, secrets={"KAISEN_BUNDLE_URL": url, **bsecrets, **be_secret}), db=db,

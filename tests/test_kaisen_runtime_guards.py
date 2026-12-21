@@ -109,3 +109,68 @@ def test_is_sensitive_unit(boot):
     assert not boot.is_sensitive([".well-known", "acme-challenge", "x"], True)
     assert boot.is_sensitive(["x", ".well-known"], True)
     assert not boot.is_sensitive(["."], False)
+
+
+# ---- F3: boot-time foundation check against the platform's hash
+def _fd_tree(root: Path):
+    import hashlib
+    import json
+    files = {"foundation/__init__.py": "x = 1\n", "foundation/sub/a.py": "y = 2\n"}
+    for rel, c in files.items():
+        f = root / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(c)
+    lock = json.dumps({"version": 1, "files": {k: hashlib.sha256(v.encode()).hexdigest() for k, v in files.items()}}) + "\n"
+    (root / ".kaisen-foundation.json").write_text(lock)
+    return hashlib.sha256(lock.encode()).hexdigest()
+
+
+def test_foundation_check_accepts_the_platform_files(boot, tmp_path):
+    want = _fd_tree(tmp_path)
+    assert boot.verify_foundation(str(tmp_path), want) == 2
+
+
+@pytest.mark.parametrize("breakage", ["lock", "file", "size", "missing", "extra", "case_dir", "root_module", "no_lock"])
+def test_foundation_check_refuses(boot, tmp_path, breakage):
+    want = _fd_tree(tmp_path)
+    if breakage == "lock":
+        want = "0" * 64  # the bundle's lock was rewritten: it no longer matches what the platform sent
+    elif breakage == "file":
+        (tmp_path / "foundation/__init__.py").write_text("x = 2\n")
+    elif breakage == "size":
+        (tmp_path / "foundation/sub/a.py").write_text("y = 2\n# more\n")
+    elif breakage == "missing":
+        (tmp_path / "foundation/sub/a.py").unlink()
+    elif breakage == "extra":
+        (tmp_path / "foundation/sub/evil.py").write_text("pass\n")
+    elif breakage == "case_dir":
+        if (tmp_path / "Foundation").exists():
+            pytest.skip("case-insensitive filesystem cannot hold both spellings")
+        (tmp_path / "Foundation").mkdir()
+        (tmp_path / "Foundation/x.py").write_text("pass\n")
+    elif breakage == "root_module":
+        (tmp_path / "foundation.py").write_text("pass\n")
+    elif breakage == "no_lock":
+        (tmp_path / ".kaisen-foundation.json").unlink()
+    with pytest.raises(boot.BootError) as e:
+        boot.verify_foundation(str(tmp_path), want)
+    assert "\n" not in str(e.value) and "x = " not in str(e.value)
+
+
+@pytest.mark.parametrize("name", ["foundation.pyc", "foundation.pyw", "foundation.cpython-311-x86_64-linux-gnu.so",
+                                  "foundation.abi3.so", "FOUNDATION.PYC"])
+def test_foundation_check_refuses_compiled_root_modules(boot, tmp_path, name):
+    """K214: a sourceless or compiled module named foundation at the root would be imported instead of the package."""
+    want = _fd_tree(tmp_path)
+    (tmp_path / name).write_bytes(b"\x00")
+    with pytest.raises(boot.BootError):
+        boot.verify_foundation(str(tmp_path), want)
+
+
+def test_foundation_check_warns_when_the_platform_sent_no_hash(boot, tmp_path, caplog):
+    _fd_tree(tmp_path)
+    (tmp_path / "foundation/__init__.py").write_text("tampered\n")
+    with caplog.at_level("INFO"):
+        assert boot.verify_foundation(str(tmp_path), None) == 0
+    assert "not verified" in caplog.text
+    assert boot.verify_foundation(str(tmp_path / "nope"), None) == 0

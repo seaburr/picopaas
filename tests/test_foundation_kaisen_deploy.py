@@ -287,3 +287,22 @@ def test_the_deploy_path_tells_the_builder_what_the_writer_removed(team, sent):
     _deployed(a, bid)
     r = a.get(f"/kaisen/builds/{bid}").json()
     assert any("clashed with the foundation" in i["text"] for i in r["inbox"])
+
+
+def test_the_deploy_sets_the_platform_lock_hash_for_the_runtime_boot_check(team, sent):
+    _, a, _, _, pid = team
+    bid = fd_build(a, pid)
+    app_id = _deployed(a, bid)
+    env = yaml.safe_load(sent[-1].spec)["env"]
+    lock = db().query(KaisenFile).filter_by(build_id=bid, path=appfoundation.LOCK_PATH).one().content
+    import hashlib
+    assert env["KAISEN_FOUNDATION_SHA256"] == hashlib.sha256(lock.encode()).hexdigest() == appfoundation.lock_sha256()
+    assert app_env(app_id)["KAISEN_FOUNDATION_SHA256"] == (env["KAISEN_FOUNDATION_SHA256"], False)
+
+
+def test_no_foundation_env_without_a_foundation_build(team, sent):
+    _, a, _, _, pid = team
+    bid = _new_build(a, pid)
+    _deployed(a, bid)
+    assert "KAISEN_FOUNDATION_SHA256" not in yaml.safe_load(sent[-1].spec)["env"]
+    assert "KAISEN_FOUNDATION_SHA256" not in deploy_mod.spec_yaml("n", "img", "ab", "p")

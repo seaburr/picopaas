@@ -377,6 +377,57 @@ def verify_uploads(root: str) -> int:
     return len(seen)
 
 
+FOUNDATION_LOCK = ".kaisen-foundation.json"
+
+
+def verify_foundation(root: str, want: str | None) -> int:
+    """F3: the app foundation must be exactly what the platform wrote. `want` is KAISEN_FOUNDATION_SHA256, the sha256 of
+    the lock the platform generated from its own copy. Unset + lock present = older platform: warn and go on. Returns files checked."""
+    lock = os.path.join(root, FOUNDATION_LOCK)
+    if not want:
+        if os.path.lexists(lock):
+            log(f"warning: {FOUNDATION_LOCK} is present but the platform sent no KAISEN_FOUNDATION_SHA256; foundation not verified")
+        return 0
+    if not os.path.isfile(lock) or os.path.islink(lock):
+        raise BootError(f"{FOUNDATION_LOCK} is missing from the bundle")
+    with open(lock, "rb") as f:
+        raw = f.read()
+    if hashlib.sha256(raw).hexdigest() != want.strip().lower():
+        raise BootError(f"{FOUNDATION_LOCK} does not match the platform's hash")
+    try:
+        listed = json.loads(raw)["files"]
+        if not isinstance(listed, dict):
+            raise ValueError("files is not an object")
+    except (ValueError, KeyError, TypeError) as e:
+        raise BootError(f"{FOUNDATION_LOCK} is not a valid lock: {type(e).__name__}")
+    for rel, sha in listed.items():
+        full = os.path.join(root, *str(rel).split("/"))
+        if os.path.islink(full) or not os.path.isfile(full):
+            raise BootError(f"{rel} is listed in {FOUNDATION_LOCK} but missing from the bundle")
+        h = hashlib.sha256()
+        with open(full, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        if h.hexdigest() != sha:
+            raise BootError(f"{rel} does not match {FOUNDATION_LOCK}")
+    for name in os.listdir(root):
+        low = name.lower()  # K214: any importable module named foundation (.py/.pyc/.pyw/.pyd, foundation*.so) shadows it
+        if low in ("foundation.py", "foundation.pyc", "foundation.pyw", "foundation.pyd") or (
+                low.startswith("foundation.") and low.endswith((".so", ".pyd"))):
+            raise BootError(f"{name} would shadow the foundation package")
+        if name.lower() == "foundation" and name != "foundation":
+            raise BootError(f"{name}/ is a case variant of the foundation directory")
+    base = os.path.join(root, "foundation")
+    if os.path.lexists(base) and (os.path.islink(base) or not os.path.isdir(base)):
+        raise BootError("foundation is not a plain directory")
+    for dirpath, dirs, files in os.walk(base):
+        for name in files + [d for d in dirs if os.path.islink(os.path.join(dirpath, d))]:
+            rel = os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/")
+            if rel not in listed:
+                raise BootError(f"{rel} is not listed in {FOUNDATION_LOCK}")
+    return len(listed)
+
+
 # ---- sensitive-path guard (docs/design/kaisen.md 16.10). Scanners probe /.env, /.git/config, /backup.zip, /wp-config.php ...
 # and users drop such files into their repo by accident. These names are never served, whatever the app is.
 BLOCK_EXT = {  # keys, certificates stores, databases, dumps, editor/backup leftovers, logs, server-side source
@@ -783,6 +834,9 @@ def main() -> int:
     n_up = verify_uploads(project_root(SRC))
     if n_up:
         log(f"verified {n_up} uploaded files against {UPLOADS_MANIFEST}")
+    n_fd = verify_foundation(root, os.environ.get("KAISEN_FOUNDATION_SHA256"))
+    if n_fd:
+        log(f"verified {n_fd} foundation files against the platform's hash")
     log(f"bundle sha={want.strip().lower()[:12]}")  # lets the platform tell this pod's logs from a previous pod's
 
     mf_path = os.path.join(root, "kaisen.json")
