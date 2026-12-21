@@ -400,3 +400,14 @@ env (section 10.1), lazy `dummy_hash`, `verify_password` refusing stronger-than-
 - **Deleting clashing files:** acceptable, but see K208.
 - **Without `foundation`:** the diff is a no-op for those builds (guards read the manifest, `sync` returns early, secrets
   query only adds a name filter); the identity tests pass.
+
+### 10.8 F3 review (security-reviewer, 2026-12-20)
+
+Code review only (no suite run). Scope: telemetry, telemetry pages, data browser, throttle-bucket fix, F2 follow-ups K205, K206, K208.
+Verdict: approve with two must-fix items (K209, K210). Findings in the private log as K209-K213.
+
+What holds: request cardinality (matched templates only, 404 and unmatched go to `other`, method is not part of the key, 200-route cap, minute rows merged to hourly, row-count trim); error groups keep type and frames only (no message, no locals, no source lines; hash over type, route and frames; 500-group cap plus byte trim); `track()` validation and byte-budgeted trims; SVG and HTML built only through the escaping `tag()`; data browser identifiers only from `register()`, `fd_` refused by name (case-insensitive), `editable` is an allow-list and the primary key is never updated, DB errors are not echoed; middleware wraps all of its work in try/except; counters guarded by a lock. The throttle fix is correct (undo targets the bucket the hit went into, `None` is a no-op) and the regression test covers it. K205, K206, K208 are implemented as described.
+
+Fixed in the working tree (with tests): default `list_columns` skipped nothing, so a table registered without `list_columns` showed password-hash-like columns in its first six (K209); `$` in the event, property and table name patterns accepted a trailing newline (now `\Z`, K211).
+
+Open: delete works on any registered table, including view-only ones (K210); string primary keys are not URL-quoted in links (K212); small items K213 (sync DB calls on the event loop for first-request route load and `track()`, rollup race between two flushers, `json.loads` RecursionError on admin input, `before_foundation` snapshots can rotate out restore points).
