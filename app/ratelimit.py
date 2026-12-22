@@ -239,6 +239,40 @@ def check_improve_brief(db: Session, request: Request, user_id: int) -> None:
     _safe(db, "check_improve_brief", run)
 
 
+def check_notify_test(db: Session, user_id: int) -> None:
+    """Count a notification "send test" against the user; 429 past NOTIFY_TEST_PER_HOUR."""
+    if not config.RATE_LIMIT_ENABLED:
+        return
+
+    def run():
+        w, n = config.NOTIFY_TEST_WINDOW_SECONDS, config.NOTIFY_TEST_PER_HOUR
+        key = _key("notify-test-user", str(user_id))
+        wait = _remaining(db, key, n, w)
+        if wait:
+            raise _deny(wait)
+        _prune(db)
+        _bump(db, key, w)
+
+    _safe(db, "check_notify_test", run)
+
+
+def check_sleep_wake(db: Session, app_id: int) -> None:
+    """Count a sleep or wake call against the app; 429 past SLEEP_WAKE_PER_HOUR (each one forces a re-render)."""
+    if not config.RATE_LIMIT_ENABLED:
+        return
+
+    def run():
+        w, n = config.SLEEP_WAKE_WINDOW_SECONDS, config.SLEEP_WAKE_PER_HOUR
+        key = _key("sleep-wake-app", str(app_id))
+        wait = _remaining(db, key, n, w)
+        if wait:
+            raise _deny(wait)
+        _prune(db)
+        _bump(db, key, w)
+
+    _safe(db, "check_sleep_wake", run)
+
+
 def check_upload(db: Session, request: Request, user_id: int, project_id: int) -> None:
     """Count a Kaisen upload attempt (rejected ones too) against the user, the project and the client IP; 429 past the cap."""
     if not config.RATE_LIMIT_ENABLED:
@@ -384,3 +418,49 @@ def invalid_api_keys_last(db: Session, minutes: int) -> int:
     names = [_invalid_key_bucket(now - timedelta(minutes=i)) for i in range(max(1, minutes))]
     rows = db.query(models.AuthThrottle).filter(models.AuthThrottle.key.in_(names)).all()
     return sum(r.count for r in rows)
+
+
+def check_deploy_hook_ip(db: Session, request: Request) -> None:
+    """Count a call to the public deploy hook (valid token or not) against the client IP; 429 past the cap. A client IP
+    that already presented too many unknown tokens is refused here too, before any token lookup."""
+    if not config.RATE_LIMIT_ENABLED:
+        return
+
+    def run():
+        ip = client_ip(request)
+        key = _key("deploy-hook-ip", ip)
+        bad_key = _key("deploy-hook-invalid-ip", ip)
+        wait = max(
+            _remaining(db, key, config.DEPLOY_HOOK_IP_MAX, config.DEPLOY_HOOK_IP_WINDOW_SECONDS),
+            _remaining(db, bad_key, config.DEPLOY_HOOK_INVALID_MAX, config.DEPLOY_HOOK_INVALID_WINDOW_SECONDS),
+        )
+        if wait:
+            raise _deny(wait)
+        _prune(db)
+        _bump(db, key, config.DEPLOY_HOOK_IP_WINDOW_SECONDS)
+
+    _safe(db, "check_deploy_hook_ip", run)
+
+
+def record_deploy_hook_invalid(db: Session, request: Request) -> None:
+    """Count an unknown deploy-hook token against the client IP (guessing)."""
+    if not config.RATE_LIMIT_ENABLED:
+        return
+    _safe(db, "record_deploy_hook_invalid",
+          lambda: _bump(db, _key("deploy-hook-invalid-ip", client_ip(request)), config.DEPLOY_HOOK_INVALID_WINDOW_SECONDS))
+
+
+def check_deploy_hook_token(db: Session, app_id: int) -> None:
+    """Count a call carrying a valid token against that hook, whatever the client IP; 429 past the cap."""
+    if not config.RATE_LIMIT_ENABLED:
+        return
+
+    def run():
+        w, n = config.DEPLOY_HOOK_TOKEN_WINDOW_SECONDS, config.DEPLOY_HOOK_TOKEN_MAX
+        key = _key("deploy-hook-app", str(app_id))
+        wait = _remaining(db, key, n, w)
+        if wait:
+            raise _deny(wait)
+        _bump(db, key, w)
+
+    _safe(db, "check_deploy_hook_token", run)

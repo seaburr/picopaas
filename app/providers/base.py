@@ -130,6 +130,34 @@ class KubeProvider(ABC):
         """Delete one Ingress (no error if absent). Used so suspended apps fall through to the catch-all."""
         raise NotImplementedError
 
+    # --- cron jobs and one-off runs (app/jobs.py). Job summaries are plain dicts: name, kind ("cron" | "run"),
+    # ref_id (AppJob.id / AppRun.id), created_at, started_at, finished_at (aware datetimes or None),
+    # phase ("pending" | "running" | "succeeded" | "failed"), reason (short text for a failure, or None).
+    @abstractmethod
+    def list_cronjobs(self, namespace: str) -> list[dict[str, Any]]:
+        """CronJobs in an app namespace: dicts with name, ref_id, suspend."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def delete_cronjob(self, namespace: str, name: str) -> None:
+        """Delete one CronJob (no error if absent); its Jobs and pods go with it."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def list_jobs(self, namespace: str) -> list[dict[str, Any]]:
+        """Platform Jobs (cron firings and one-off runs) in an app namespace, newest first; see the dict shape above."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def delete_job(self, namespace: str, name: str) -> None:
+        """Delete one Job and its pods (no error if absent)."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def job_logs(self, namespace: str, job: str, tail: int) -> list[str]:
+        """The last `tail` log lines of the Job's newest pod (empty while it has no log). LookupError when the Job is unknown."""
+        raise NotImplementedError
+
     def delete_network_policy(self, namespace: str, name: str) -> None:
         """Delete one NetworkPolicy (no error if absent). Targeted prune only (allow-same-namespace on scale-down)."""
         return None
@@ -458,3 +486,18 @@ class ImageProcessor(ABC):
     def process(self, data: bytes, hint: str) -> ProcessedImage:
         """Decode and re-encode (raster) or sanitize (SVG) `data`. `hint` is "raster" or "svg" and only chooses the
         code path; the unit verifies the content itself. Raises ImageProcessError."""
+
+
+class NotifyError(Exception):
+    """A notification could not be delivered. `message` is short, fixed and safe to store and show (never the URL)."""
+
+    def __init__(self, message: str, *, retryable: bool = True):
+        super().__init__(message)
+        self.message, self.retryable = message, retryable
+
+
+class Notifier(ABC):
+    @abstractmethod
+    def post(self, url: str, body: bytes, headers: dict[str, str]) -> int:
+        """POST `body` to `url` once and return the HTTP status. Must refuse non-public destinations at connect time,
+        follow no redirects, and use a short timeout. Raises NotifyError."""

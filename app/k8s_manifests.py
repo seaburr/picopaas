@@ -161,7 +161,7 @@ def backup_pod_resources(resources: dict[str, int] | None = None) -> dict[str, i
 def resource_quota_manifest(
     app_id: int, resources: dict[str, int] | None = None, used_limits: dict[str, int] | None = None,
     custom_domain: bool = False, replicas: int = 1, volume: dict[str, Any] | None = None,
-    backup_pod: dict[str, int] | None = None,
+    backup_pod: dict[str, int] | None = None, job_pod: bool = False,
 ) -> dict[str, Any]:
     """Quota = max((replicas + 1) x new limits, limits already used by existing pods + new limits): the surge pod of a rollout
     runs the NEW limits while the old pod still consumes its own (possibly bigger) limits. `used_limits`
@@ -172,7 +172,11 @@ def resource_quota_manifest(
     otherwise be rejected by the services=1 / pods=2 caps. NodePort/LoadBalancer services stay forbidden.
 
     `backup_pod` (backup_pod_resources(), only for an app with a volume while volume backups are on) adds exactly one backup
-    pod's worth of pods / CPU / memory / scratch on top, so a backup Job fits next to the app and its rollout surge pod."""
+    pod's worth of pods / CPU / memory / scratch on top, so a backup Job fits next to the app and its rollout surge pod.
+
+    `job_pod` (cron and one-off run pods, app/jobs.py) adds one app-sized pod on top the same way: one job pod runs next to the
+    app and its surge pod, and a second one at the same time fails with "exceeded quota" (shown as the run's reason) instead of
+    squeezing the app."""
     e = _res(resources)
     used = used_limits or {}
     slots = max(1, int(replicas)) + 1  # steady replicas + one rolling-update surge pod
@@ -189,6 +193,11 @@ def resource_quota_manifest(
         cpu_total += backup_pod["cpu_limit_m"]
         mem_total += backup_pod["mem_limit_mi"]
         eph_total += backup_pod["eph_limit_mi"]
+        pods_total += 1
+    if job_pod:
+        cpu_total += e["cpu_limit_m"]
+        mem_total += e["mem_limit_mi"]
+        eph_total += eph
         pods_total += 1
     # With a volume: exactly one PVC and exactly its size, so nothing in the namespace can claim more storage.
     volume_quota = (
@@ -596,6 +605,68 @@ def db_ca_secret_manifest(app_id: int, ca_pem: str) -> dict[str, Any]:
     }
 
 
+def app_pod_spec(
+    app_id: int,
+    image: str,
+    e: dict[str, int],
+    *,
+    run_as_uid: int | None = None,
+    volume: dict[str, Any] | None = None,
+    db_ca: bool = False,
+    container_extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The pod spec every pod of an app shares (Deployment, cron and one-off run pods): pinned image, resource caps (`e` =
+    the effective resources), the app's Secret as env, non-root and no privilege escalation, seccomp, all capabilities
+    dropped, no service-account token, no service-link env, the database CA mount and (Deployment only) the volume.
+    `container_extra` adds container keys (ports/probes/command/PORT env); a pod's namespace NetworkPolicies and quota apply to it."""
+    pod_volumes: list[dict[str, Any]] = []
+    volume_mounts: list[dict[str, Any]] = []
+    if volume:
+        pod_volumes.append({"name": "data", "persistentVolumeClaim": {"claimName": pvc_name(app_id)}})
+        volume_mounts.append({"name": "data", "mountPath": volume["mount_path"]})
+    if db_ca:  # directory mount (no subPath) so a rotated CA propagates into running pods
+        pod_volumes.append({"name": "db-ca", "secret": {"secretName": db_ca_secret_name(app_id), "defaultMode": 0o444}})
+        volume_mounts.append({"name": "db-ca", "mountPath": config.DB_CA_MOUNT_DIR, "readOnly": True})
+    return {
+        "automountServiceAccountToken": False,
+        # Don't inject the {SVCNAME}_SERVICE_HOST/_PORT env vars for every Service in the namespace.
+        # Nothing in the app needs them, and they leak the namespace's service topology into the
+        # tenant's process env (CIS/pod-hardening best practice). The kubelet still injects the
+        # KUBERNETES_* vars for the API server, but there's no token to use them and egress to the
+        # API server's (private) IP is denied by the default-deny NetworkPolicy.
+        "enableServiceLinks": False,
+        "securityContext": {
+            "runAsNonRoot": RUN_AS_NON_ROOT,
+            "seccompProfile": {"type": "RuntimeDefault"},
+            # Lets the non-root UID write a fresh volume; OnRootMismatch skips the slow recursive chown on reattach.
+            **({"fsGroup": VOLUME_FS_GROUP, "fsGroupChangePolicy": "OnRootMismatch"} if volume else {}),
+        },
+        **({"volumes": pod_volumes} if pod_volumes else {}),
+        "containers": [
+            {
+                "name": "app",
+                "image": image,
+                "resources": {
+                    "requests": {"cpu": f"{e['cpu_request_m']}m", "memory": f"{e['mem_request_mi']}Mi",
+                                 "ephemeral-storage": LIMIT_RANGE_DEFAULT_REQUEST_EPHEMERAL},
+                    "limits": {"cpu": f"{e['cpu_limit_m']}m", "memory": f"{e['mem_limit_mi']}Mi",
+                               "ephemeral-storage": f"{_eph(e)}Mi"},
+                },
+                "envFrom": [{"secretRef": {"name": _secret_name(app_id)}}],
+                "securityContext": {
+                    "runAsNonRoot": RUN_AS_NON_ROOT,
+                    "allowPrivilegeEscalation": False,
+                    "capabilities": {"drop": ["ALL"]},
+                    "seccompProfile": {"type": "RuntimeDefault"},
+                    **({"runAsUser": run_as_uid, "runAsGroup": run_as_uid} if run_as_uid is not None else {}),
+                },
+                **({"volumeMounts": volume_mounts} if volume_mounts else {}),
+                **(container_extra or {}),
+            }
+        ],
+    }
+
+
 def deployment_manifest(
     app_id: int,
     image: str,
@@ -658,14 +729,6 @@ def deployment_manifest(
     port_env: dict[str, Any] = (
         {} if "PORT" in (user_env or {}) else {"env": [{"name": "PORT", "value": str(port)}]}
     )
-    pod_volumes: list[dict[str, Any]] = []
-    volume_mounts: list[dict[str, Any]] = []
-    if volume:
-        pod_volumes.append({"name": "data", "persistentVolumeClaim": {"claimName": pvc_name(app_id)}})
-        volume_mounts.append({"name": "data", "mountPath": volume["mount_path"]})
-    if db_ca:  # directory mount (no subPath) so a rotated CA propagates into running pods
-        pod_volumes.append({"name": "db-ca", "secret": {"secretName": db_ca_secret_name(app_id), "defaultMode": 0o444}})
-        volume_mounts.append({"name": "db-ca", "mountPath": config.DB_CA_MOUNT_DIR, "readOnly": True})
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
@@ -686,50 +749,10 @@ def deployment_manifest(
             "selector": {"matchLabels": pod_labels},
             "template": {
                 "metadata": {"labels": pod_labels, "annotations": pod_annotations},
-                "spec": {
-                    "automountServiceAccountToken": False,
-                    # Don't inject the {SVCNAME}_SERVICE_HOST/_PORT env vars for every Service in the namespace.
-                    # Nothing in the app needs them, and they leak the namespace's service topology into the
-                    # tenant's process env (CIS/pod-hardening best practice). The kubelet still injects the
-                    # KUBERNETES_* vars for the API server, but there's no token to use them and egress to the
-                    # API server's (private) IP is denied by the default-deny NetworkPolicy.
-                    "enableServiceLinks": False,
-                    "securityContext": {
-                        "runAsNonRoot": RUN_AS_NON_ROOT,
-                        "seccompProfile": {"type": "RuntimeDefault"},
-                        # Lets the non-root UID write a fresh volume; OnRootMismatch skips the slow recursive chown on reattach.
-                        **({"fsGroup": VOLUME_FS_GROUP, "fsGroupChangePolicy": "OnRootMismatch"} if volume else {}),
-                    },
-                    **({"volumes": pod_volumes} if pod_volumes else {}),
-                    "containers": [
-                        {
-                            "name": "app",
-                            "image": image,
-                            "ports": [{"containerPort": port}],
-                            "resources": {
-                                "requests": {"cpu": f"{e['cpu_request_m']}m", "memory": f"{e['mem_request_mi']}Mi",
-                                             "ephemeral-storage": LIMIT_RANGE_DEFAULT_REQUEST_EPHEMERAL},
-                                "limits": {"cpu": f"{e['cpu_limit_m']}m", "memory": f"{e['mem_limit_mi']}Mi",
-                                           "ephemeral-storage": f"{_eph(e)}Mi"},
-                            },
-                            "envFrom": [{"secretRef": {"name": _secret_name(app_id)}}],
-                            "securityContext": {
-                                "runAsNonRoot": RUN_AS_NON_ROOT,
-                                "allowPrivilegeEscalation": False,
-                                "capabilities": {"drop": ["ALL"]},
-                                "seccompProfile": {"type": "RuntimeDefault"},
-                                **(
-                                    {"runAsUser": run_as_uid, "runAsGroup": run_as_uid}
-                                    if run_as_uid is not None
-                                    else {}
-                                ),
-                            },
-                            **({"volumeMounts": volume_mounts} if volume_mounts else {}),
-                            **port_env,
-                            **probes,
-                        }
-                    ],
-                },
+                "spec": app_pod_spec(
+                    app_id, image, e, run_as_uid=run_as_uid, volume=volume, db_ca=db_ca,
+                    container_extra={"ports": [{"containerPort": port}], **port_env, **probes},
+                ),
             },
         },
     }
@@ -856,6 +879,93 @@ def custom_domain_ingress_manifest(app_id: int, custom_host: str, port: int, all
     }
 
 
+JOB_POD_LABEL = "picopaas.io/job"  # on every cron / one-off run pod ("cron" or "run"); the app's own pods never have it
+JOB_ID_LABEL = "picopaas.io/job-id"
+JOB_ID_ANNOTATION = "picopaas.io/job-ref"
+
+
+def cronjob_name(job_id: int) -> str:
+    return f"pp-cron-{int(job_id)}"
+
+
+def run_job_name(run_id: int) -> str:
+    return f"pp-run-{int(run_id)}"
+
+
+def job_pod_template(
+    app_id: int, image: str, e: dict[str, int], command: list[str], kind: str, ref_id: int, *,
+    port: int, user_env: dict[str, str] | None = None, run_as_uid: int | None = None, db_ca: bool = False,
+) -> dict[str, Any]:
+    """Pod template of a cron / one-off run Job: the app's pod spec (app_pod_spec) with `command` as the entrypoint, never
+    restarted, no volume (a ReadWriteOnce volume belongs to the app pod). The pod carries picopaas.io/job instead of the
+    `app` label, so the app's Service never routes to it and the app's status ignores it, while the namespace's
+    default-deny and allow-* NetworkPolicies (empty podSelector) and the ResourceQuota apply to it exactly as to the app."""
+    port_env: dict[str, Any] = {} if "PORT" in (user_env or {}) else {"env": [{"name": "PORT", "value": str(port)}]}
+    # Small fixed requests (limits stay the app's): a job pod must not reserve an app's worth of the node's memory.
+    e = {**e, "cpu_request_m": min(config.JOB_POD_REQUEST_CPU_M, e["cpu_limit_m"]),
+         "mem_request_mi": min(config.JOB_POD_REQUEST_MEMORY_MI, e["mem_limit_mi"])}
+    spec = app_pod_spec(app_id, image, e, run_as_uid=run_as_uid, db_ca=db_ca,
+                        container_extra={"command": list(command), **port_env})
+    spec["restartPolicy"] = "Never"
+    spec["priorityClassName"] = config.JOB_PRIORITY_CLASS
+    return {
+        "metadata": {
+            "labels": {JOB_POD_LABEL: kind, JOB_ID_LABEL: str(int(ref_id))},
+            "annotations": {"kubernetes.io/egress-bandwidth": f"{e.get('egress_mbit') or EGRESS_BANDWIDTH_MBIT}M"},
+        },
+        "spec": spec,
+    }
+
+
+def _job_spec(template: dict[str, Any], deadline_seconds: int) -> dict[str, Any]:
+    return {
+        "backoffLimit": config.JOB_BACKOFF_LIMIT,
+        "activeDeadlineSeconds": int(deadline_seconds),
+        "ttlSecondsAfterFinished": config.JOB_TTL_SECONDS,
+        "template": template,
+    }
+
+
+def cronjob_manifest(
+    app_id: int, job_id: int, name: str, schedule: str, template: dict[str, Any], *, suspend: bool = False,
+    deadline_seconds: int | None = None,
+) -> dict[str, Any]:
+    return {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "metadata": {
+            "name": cronjob_name(job_id), "namespace": namespace_name(app_id),
+            "labels": {JOB_POD_LABEL: "cron", JOB_ID_LABEL: str(int(job_id))},
+            "annotations": {JOB_ID_ANNOTATION: name},
+        },
+        "spec": {
+            "schedule": schedule,
+            "timeZone": "UTC",
+            "suspend": bool(suspend),
+            "concurrencyPolicy": "Forbid",
+            "startingDeadlineSeconds": config.JOB_STARTING_DEADLINE_SECONDS,
+            "successfulJobsHistoryLimit": config.JOB_HISTORY_SUCCESS,
+            "failedJobsHistoryLimit": config.JOB_HISTORY_FAILED,
+            "jobTemplate": {
+                "metadata": {"labels": {JOB_POD_LABEL: "cron", JOB_ID_LABEL: str(int(job_id))}},
+                "spec": _job_spec(template, deadline_seconds or config.JOB_DEADLINE_SECONDS),
+            },
+        },
+    }
+
+
+def run_job_manifest(app_id: int, run_id: int, template: dict[str, Any], deadline_seconds: int | None = None) -> dict[str, Any]:
+    return {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "metadata": {
+            "name": run_job_name(run_id), "namespace": namespace_name(app_id),
+            "labels": {JOB_POD_LABEL: "run", JOB_ID_LABEL: str(int(run_id))},
+        },
+        "spec": _job_spec(template, deadline_seconds or config.JOB_DEADLINE_SECONDS),
+    }
+
+
 def render_app_manifests(
     app_id: int,
     hostname: str,
@@ -884,6 +994,7 @@ def render_app_manifests(
     db_peer: dict[str, Any] | None = None,
     storage_peer: dict[str, Any] | None = None,
     allow_sensitive_paths: bool = False,
+    job_pod: bool = False,
 ) -> dict[str, Any]:
     """Render every manifest for one app (ingress is None when include_ingress is False, e.g. suspended). Pure: takes already-resolved data, returns dicts. `custom_host` adds a second Ingress (+ cert) for a verified custom domain."""
     return {
@@ -891,7 +1002,8 @@ def render_app_manifests(
         "role_binding": role_binding_manifest(app_id),
         "resource_quota": resource_quota_manifest(app_id, resources, used_limits, custom_domain=bool(custom_host),
                                                   replicas=replicas, volume=volume,
-                                                  backup_pod=volume_backup["pod"] if volume_backup else None),
+                                                  backup_pod=volume_backup["pod"] if volume_backup else None,
+                                                  job_pod=job_pod),
         "limit_range": limit_range_manifest(app_id, resources),
         "network_policies": network_policies(app_id, port, mysql_cidr, mysql_port, storage_ips,
                                               custom_domain=bool(custom_host), replicas=replicas,

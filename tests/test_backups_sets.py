@@ -211,6 +211,7 @@ def test_migration_groups_existing_runs_into_sets(tmp_path):
     sets = con.execute("SELECT id, app_id, trigger, created_at FROM backup_sets ORDER BY id").fetchall()
     assert sorted((s[1], s[2]) for s in sets) == [(1, "manual"), (1, "scheduled"), (1, "scheduled"), (2, "final")]
     by_run = {r[0]: r[1] for r in con.execute("SELECT id, set_id FROM backup_runs")}
+    con.close()
     assert by_run[1] == by_run[2] and by_run[3] != by_run[1] and by_run[4] not in (by_run[1], by_run[3])
     assert by_run[5] not in (by_run[1], by_run[3], by_run[4])
     assert by_run[6] is None and by_run[7] is None
@@ -686,7 +687,7 @@ def test_reconciler_without_the_gate_renders_nothing_extra(on, vols, user, db_se
     kube = FakeKubeProvider()
     _sweep_apply(db_session, kube)
     assert "allow-egress-backup" not in {m["metadata"]["name"] for m in _applied(kube, aid, "NetworkPolicy")}
-    assert int(_applied(kube, aid, "ResourceQuota")[-1]["spec"]["hard"]["pods"]) == 2
+    assert int(_applied(kube, aid, "ResourceQuota")[-1]["spec"]["hard"]["pods"]) == 2  # app + surge; no jobs, no headroom (K228)
 
 
 # --- RBAC -------------------------------------------------------------------------------------
@@ -696,7 +697,7 @@ def test_platform_sa_can_run_jobs_only_inside_app_namespaces():
     docs = [d for d in yaml.safe_load_all((Path(__file__).resolve().parent.parent / "deploy/platform/rbac.yaml").read_text()) if d]
     roles = {d["metadata"]["name"]: d["rules"] for d in docs if d["kind"] == "ClusterRole"}
     jobs = [r for r in roles["picopaas-app-ns"] if "jobs" in r.get("resources", [])]
-    assert len(jobs) == 1 and jobs[0]["apiGroups"] == ["batch"] and set(jobs[0]["verbs"]) == {"get", "list", "create", "delete"}
+    assert len(jobs) == 1 and jobs[0]["apiGroups"] == ["batch"] and set(jobs[0]["verbs"]) == {"get", "list", "create", "patch", "delete"}
     assert not any("jobs" in r.get("resources", []) for r in roles["picopaas-reconciler"])  # never cluster-wide
     secrets = [r for r in roles["picopaas-app-ns"] if "secrets" in r.get("resources", [])]
     assert secrets and {"create", "delete", "list"} <= set(secrets[0]["verbs"])

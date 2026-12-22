@@ -24,6 +24,7 @@ _VERBOSE = False
 _PROJECT: Optional[str] = None  # --project / PICOPAAS_PROJECT: slug, name or id of the project to work in
 _POLL_S = 3  # seconds between checks while a backup download is being prepared
 _DOWNLOAD_WAIT_S = 20 * 60
+_RUN_GRACE_S = 120  # how long past the run's own time limit the CLI keeps waiting for its status
 # What the UI calls these states (the API keeps the raw values).
 _STATUS_WORDS = {"error": "failed", "pending": "queued"}
 
@@ -340,6 +341,92 @@ def cmd_logs(c, args) -> None:
         print(f"note: {len(r['pods'])} pods; pick one with --pod ({', '.join(r['pods'])}).", file=sys.stderr)
 
 
+def _argv(raw: List[str]) -> List[str]:
+    """The command after `--` (argparse leaves the separator in a REMAINDER)."""
+    argv = list(raw)
+    if argv and argv[0] == "--":
+        argv = argv[1:]
+    if not argv:
+        raise CliError("Give a command after --, for example: picopaas run myapp -- python manage.py migrate")
+    return argv
+
+
+def _run_logs(c, a: dict, run_id: int) -> None:
+    body = _request(c, "GET", f"/apps/{a['id']}/runs/{run_id}/logs", params={"tail": 1000}).json()
+    if body.get("truncated"):
+        print("(output shortened: showing the last lines)", file=sys.stderr)
+    for line in body.get("lines") or []:
+        print(line)
+    if body.get("note") and not body.get("lines"):
+        print(f"note: {body['note']}", file=sys.stderr)
+
+
+def cmd_run(c, args) -> Optional[int]:
+    """Start a command once in the app's environment, wait for it and print its output. Exit 0 only if it succeeded."""
+    a = _find_app(c, args.name)
+    body: dict = {"command": _argv(args.cmd)}
+    if args.timeout:
+        body["timeout_seconds"] = args.timeout
+    run = _request(c, "POST", f"/apps/{a['id']}/runs", json=body).json()
+    print(f"Started run {run['id']} on {a['name']} (stops after {run['timeout_seconds']}s).", file=sys.stderr)
+    deadline = time.monotonic() + run["timeout_seconds"] + _RUN_GRACE_S
+    while run["status"] in ("pending", "running"):
+        if time.monotonic() > deadline:
+            raise CliError(f"The run is taking too long to report back. Check it with: picopaas logs {a['name']} or "
+                           f"GET /apps/{a['id']}/runs/{run['id']}.")
+        time.sleep(_POLL_S)
+        run = _request(c, "GET", f"/apps/{a['id']}/runs/{run['id']}").json()
+    _run_logs(c, a, run["id"])
+    if run["status"] == "succeeded":
+        return 0
+    why = f" ({run['reason']})" if run.get("reason") else ""
+    print(f"The run {_STATUS_WORDS.get(run['status'], run['status'])}{why}.", file=sys.stderr)
+    return 1
+
+
+def _find_job(c, a: dict, name: str) -> dict:
+    for j in _request(c, "GET", f"/apps/{a['id']}/jobs").json():
+        if j["name"] == name:
+            return j
+    raise CliError(f"{a['name']} has no scheduled job named {name}. List them with: picopaas cron ls {a['name']}")
+
+
+def cmd_cron_ls(c, args) -> None:
+    a = _find_app(c, args.name)
+    rows = _request(c, "GET", f"/apps/{a['id']}/jobs").json()
+    if not rows:
+        print("No scheduled jobs.")
+        return
+    for j in rows:
+        last = j.get("last_run")
+        seen = f"last: {last['status']}" if last else "not run yet"
+        print(f"{j['name']:<20} {j['schedule']:<18} {j['state']:<9} {seen:<16} {' '.join(j['command'])}")
+
+
+def cmd_cron_add(c, args) -> None:
+    a = _find_app(c, args.name)
+    j = _request(c, "POST", f"/apps/{a['id']}/jobs",
+                 json={"name": args.job, "schedule": args.schedule, "command": _argv(args.cmd)}).json()
+    print(f"Added job {j['name']} ({j['schedule']} UTC) to {a['name']}.")
+
+
+def cmd_cron_rm(c, args) -> None:
+    a = _find_app(c, args.name)
+    j = _find_job(c, a, args.job)
+    _request(c, "DELETE", f"/apps/{a['id']}/jobs/{j['id']}")
+    print(f"Removed job {j['name']} from {a['name']}.")
+
+
+def cmd_cron_logs(c, args) -> None:
+    a = _find_app(c, args.name)
+    j = _find_job(c, a, args.job)
+    body = _request(c, "GET", f"/apps/{a['id']}/jobs/{j['id']}/logs", params={"tail": args.tail}).json()
+    for line in body.get("lines") or []:
+        print(line)
+    if body.get("note") and not body.get("lines"):
+        print(f"note: {body['note']}", file=sys.stderr)
+
+
 def cmd_restart(c, args) -> None:
     a = _find_app(c, args.name)
     _request(c, "POST", f"/apps/{a['id']}/restart")
@@ -356,6 +443,18 @@ def cmd_check_image(c, args) -> None:
         print(f"{a['name']} is rolling out a new image. Check progress: picopaas status {a['name']}")
     else:
         print(f"{a['name']} is already on the latest image for its tag.")
+
+
+def cmd_sleep(c, args) -> None:
+    a = _find_app(c, args.name)
+    _request(c, "POST", f"/apps/{a['id']}/sleep")
+    print(f"{a['name']} is going to sleep (its database, storage and domains stay). Wake it with: picopaas wake {a['name']}")
+
+
+def cmd_wake(c, args) -> None:
+    a = _find_app(c, args.name)
+    _request(c, "POST", f"/apps/{a['id']}/wake")
+    print(f"Waking {a['name']}. Check progress: picopaas status {a['name']}")
 
 
 def _yaml_str(v: str) -> str:
@@ -955,6 +1054,31 @@ def build_parser() -> argparse.ArgumentParser:
     dl.add_argument("key", help="object key")
     dl.add_argument("-o", "--output", help="local file (default: the key's last segment)")
     dl.set_defaults(fn=cmd_storage_download)
+    rn = sub.add_parser("run", help="run a command once in an app's environment and print its output (picopaas run APP -- CMD...)")
+    rn.add_argument("name", help="the app's name")
+    rn.add_argument("--timeout", type=int, default=None, metavar="SECONDS", help="stop the command after this long (default and maximum set by the platform)")
+    rn.add_argument("cmd", nargs=argparse.REMAINDER, help="-- followed by the command and its arguments")
+    rn.set_defaults(fn=cmd_run)
+    cr = sub.add_parser("cron", help="scheduled jobs of an app (schedules are UTC)")
+    csub = cr.add_subparsers(dest="cron_command", required=True)
+    cl = csub.add_parser("ls", help="list an app's scheduled jobs")
+    cl.add_argument("name", help="the app's name")
+    cl.set_defaults(fn=cmd_cron_ls)
+    ca = csub.add_parser("add", help='add a job: picopaas cron add APP JOB "*/15 * * * *" -- CMD...')
+    ca.add_argument("name", help="the app's name")
+    ca.add_argument("job", help="job name (lowercase letters, digits, hyphens)")
+    ca.add_argument("schedule", help='five-field cron schedule in quotes, for example "0 3 * * *"')
+    ca.add_argument("cmd", nargs=argparse.REMAINDER, help="-- followed by the command and its arguments")
+    ca.set_defaults(fn=cmd_cron_add)
+    cd = csub.add_parser("rm", help="remove a scheduled job")
+    cd.add_argument("name", help="the app's name")
+    cd.add_argument("job", help="job name")
+    cd.set_defaults(fn=cmd_cron_rm)
+    cg = csub.add_parser("logs", help="print the output of a job's latest run")
+    cg.add_argument("name", help="the app's name")
+    cg.add_argument("job", help="job name")
+    cg.add_argument("--tail", type=int, default=200, help="lines (1 to 1000, default 200)")
+    cg.set_defaults(fn=cmd_cron_logs)
     lg = sub.add_parser("logs", help="print an app's recent logs")
     lg.add_argument("name", help="the app's name")
     lg.add_argument("--tail", type=int, default=200, help="lines per pod (1 to 1000, default 200)")
@@ -963,6 +1087,8 @@ def build_parser() -> argparse.ArgumentParser:
     for cmd, fn, h in (
         ("restart", cmd_restart, "restart an app, pulling the latest image for its tag"),
         ("check-image", cmd_check_image, "re-check the image tag now and roll out a new image if there is one"),
+        ("sleep", cmd_sleep, "scale an app to zero pods; its database, storage and domains stay"),
+        ("wake", cmd_wake, "wake a sleeping app"),
         ("events", cmd_events, "show recent restart events (out of memory, crash, disk)"),
         ("versions", cmd_versions, "list the app's recent image versions"),
         ("usage", cmd_usage, "show database and storage usage"),

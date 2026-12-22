@@ -381,6 +381,7 @@ def test_migration_adds_requested_by_and_keeps_rows(tmp_path):
     import subprocess
     import sys
     from sqlalchemy import create_engine, inspect, text
+    from sqlalchemy.pool import NullPool
     url = f"sqlite:///{tmp_path / 'm.db'}"
     root = os.path.join(os.path.dirname(__file__), "..")
     env = {**os.environ, "DATABASE_URL": url}
@@ -389,10 +390,10 @@ def test_migration_adds_requested_by_and_keeps_rows(tmp_path):
         subprocess.run([sys.executable, "-m", "alembic", *args], cwd=root, env=env, check=True, capture_output=True)
 
     def cols():
-        return {c["name"] for c in inspect(create_engine(url)).get_columns("platform_backup_runs")}
+        return {c["name"] for c in inspect(create_engine(url, poolclass=NullPool)).get_columns("platform_backup_runs")}
     alembic("upgrade", "b3c8e5a1d7f4")
     assert "requested_by" not in cols()
-    eng = create_engine(url)
+    eng = create_engine(url, poolclass=NullPool)
     with eng.begin() as c:
         c.execute(text("INSERT INTO platform_backup_runs (trigger, status, created_at, snapshot_id) "
                        "VALUES ('export', 'succeeded', '2026-11-05 10:00:00', 'aa11bb22')"))

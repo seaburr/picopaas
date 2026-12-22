@@ -29,14 +29,14 @@ _HOST_RE = re.compile(r"([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\." + re.escape(AP
 MAX_ENV_NAMES = 20
 MAX_REFERENCE_LABELS = 200  # hostnames looked up per request, whatever the env holds
 RESTART_KINDS = ("oom", "crashed", "evicted", "disk")
-HEALTH = {"running": "healthy", "error": "unhealthy", "suspended": "suspended"}
+HEALTH = {"running": "healthy", "error": "unhealthy", "suspended": "suspended", "sleeping": "sleeping"}
 
 
 class WiringApp(BaseModel):
     id: int
     name: str
     status: str
-    health: Literal["healthy", "unhealthy", "suspended", "starting"]
+    health: Literal["healthy", "unhealthy", "suspended", "starting", "sleeping"]
     image: str
     url: str
     replicas: int
@@ -238,7 +238,7 @@ def app_wiring(app_id: int, db: Session = Depends(get_db), user: models.User = D
     series = [{"ts": r.ts, "cpu_m": r.cpu_m, "memory_mb": r.mem_mi, "pods": max(1, r.pods or 1)} for r in reversed(rows)]
     return WiringOut(
         app=WiringApp(
-            id=app.id, name=app.name, status=app.status, health=HEALTH.get(app.status, "starting"), image=app.image,
+            id=app.id, name=app.name, status=app.status, health="sleeping" if getattr(app, "sleeping", False) and app.status != "suspended" else HEALTH.get(app.status, "starting"), image=app.image,
             url=f"https://{app.platform_subdomain + '.' + APP_DOMAIN if app.platform_subdomain else default_host}",
             replicas=max(1, app.replicas or 1), cpu_m_limit=eff["cpu_limit_m"], memory_mb_limit=eff["mem_limit_mi"],
             last_deploy_at=app.image_history[0].created_at if app.image_history else None,

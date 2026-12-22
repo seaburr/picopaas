@@ -7,6 +7,7 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import create_engine, inspect
+from sqlalchemy.pool import NullPool
 
 from app import config, models, scheduler, security_alerts
 from app.kaisen.models import KaisenEvent
@@ -400,7 +401,7 @@ def test_migration_up_down_up(tmp_path):
         subprocess.run([sys.executable, "-m", "alembic", *args], cwd=root, env=env, check=True, capture_output=True)
 
     def has():
-        return "security_alerts" in inspect(create_engine(url)).get_table_names()
+        return "security_alerts" in inspect(create_engine(url, poolclass=NullPool)).get_table_names()
     alembic("upgrade", "head")
     assert has()
     alembic("downgrade", "c9e4b7a2d6f1")

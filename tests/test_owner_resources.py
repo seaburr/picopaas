@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.pool import NullPool
 
 from app import config, k8s_manifests as k8s, models, reconciler, resources
 from app.main import app as fastapi_app
@@ -314,7 +315,7 @@ def test_reconciler_renders_lowered_limits_consistently(env, aid):
     lr = [m for m in applied if m["kind"] == "LimitRange"][-1]["spec"]["limits"][0]
     assert lr["max"] == {"cpu": "100m", "memory": "128Mi", "ephemeral-storage": "100Mi"}
     q = [m for m in applied if m["kind"] == "ResourceQuota"][-1]["spec"]["hard"]
-    assert q["limits.cpu"] == "200m" and q["limits.memory"] == "256Mi"
+    assert q["limits.cpu"] == "200m" and q["limits.memory"] == "256Mi"  # app + surge at the lowered limits; no jobs, no headroom (K228)
 
 
 def test_manifest_clamps_request_to_owner_limit():
@@ -493,16 +494,16 @@ def test_migration_defaults(tmp_path):
         return subprocess.run([sys.executable, "-m", "alembic", *args], cwd=root, env=e, check=True,
                               capture_output=True, text=True).stdout
     alembic("upgrade", "a7f2c9d41b36")
-    eng = create_engine(url)
+    eng = create_engine(url, poolclass=NullPool)
     with eng.begin() as c:
         c.execute(text("INSERT INTO users (email, password_hash, role, status, app_limit, created_at, must_change_password) "
                        "VALUES ('u@example.com', 'x', 'user', 'active', 3, '2026-01-01', 0)"))
     alembic("upgrade", "head")
     assert len(alembic("heads").strip().splitlines()) == 1
-    cols = {c["name"] for c in inspect(create_engine(url)).get_columns("apps")}
+    cols = {c["name"] for c in inspect(create_engine(url, poolclass=NullPool)).get_columns("apps")}
     assert set(resources.OWNER_COLUMNS.values()) <= cols
-    with create_engine(url).connect() as c:
+    with create_engine(url, poolclass=NullPool).connect() as c:
         assert c.execute(text("SELECT theme FROM users")).scalar() == "dark"
         assert not c.execute(text("SELECT onboarding_dismissed FROM users")).scalar()
     alembic("downgrade", "a7f2c9d41b36")
-    assert "owner_cpu_limit_m" not in {c["name"] for c in inspect(create_engine(url)).get_columns("apps")}
+    assert "owner_cpu_limit_m" not in {c["name"] for c in inspect(create_engine(url, poolclass=NullPool)).get_columns("apps")}

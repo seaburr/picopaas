@@ -104,7 +104,11 @@ def test_counter_is_keyed_by_id_not_key_text(make_client, limiter_on, db_session
     assert keys and not any(key in k or k.startswith("pp_sk_") for k in keys)
 
 
-def test_invalid_keys_are_counted_not_blocked_and_not_stored(make_client, limiter_on, db_session):
+def test_invalid_keys_are_counted_not_blocked_and_not_stored(make_client, limiter_on, db_session, monkeypatch):
+    # Clock-controlled: a slow runner must not let the 301 requests straddle a minute bucket boundary.
+    from datetime import datetime
+    frozen = datetime(2026, 1, 1, 12, 0, 30)
+    monkeypatch.setattr(ratelimit, "_now", lambda: frozen)
     anon = make_client()
     bogus = "pp_sk_" + "1" * 64
     for _ in range(300):  # far past any per-key limit: never blocked

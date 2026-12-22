@@ -11,3 +11,15 @@ value: 1000000
 globalDefault: false
 preemptionPolicy: Never
 description: "PicoPaaS control plane: scheduling priority and last-to-evict over tenant apps; no preemption."
+---
+# Scheduled job and one-off run pods. Below the default of 0 that apps get, so a job pod never displaces an app and
+# can itself be preempted. preemptionPolicy: Never, so a job never evicts anything to place itself.
+# App namespaces' ResourceQuota (app-quota) has no scopeSelector on priority classes, so nothing blocks its use.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: picopaas-job
+value: -100
+globalDefault: false
+preemptionPolicy: Never
+description: "Scheduled job and one-off run pods; never preempt apps, can be preempted."

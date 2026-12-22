@@ -4,9 +4,9 @@ from typing import Iterable, Optional
 
 from fastapi import HTTPException
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from app import db_locking, models
+from app import db_locking, models, notifications
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 
@@ -214,6 +214,9 @@ def suspend_app_row(app: models.App, via: str, by: Optional[models.User], reason
     app.suspended_at = _now()
     app.suspended_by = by.id if by is not None else None
     app.suspended_reason = reason
+    sess = object_session(app)
+    if sess is not None:
+        notifications.notify(sess, app.id, "app_suspended", "The app was suspended and is not running.")
 
 
 def restore_app_row(app: models.App) -> None:

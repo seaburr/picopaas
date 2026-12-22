@@ -625,6 +625,9 @@ KAISEN_NAME_MAX = 60
 KAISEN_IMPROVE_IDS_MAX = 20  # Improve brief presses one new build may claim (BuildIn.improve_ids)
 KAISEN_IMPROVE_ATTACH_HOURS = 24  # a press can be claimed by a build only this long
 KAISEN_FEEDBACK_MAX = 4000
+KAISEN_INSTRUCTIONS_MAX = 8 * 1024  # characters: project standing instructions, and (separately) one build's notes
+KAISEN_RUN_MODES = ("build", "discuss")  # a run is a build run or a read-only discuss run
+KAISEN_DISCUSS_MAX_TURNS = 6  # model calls in a discuss run (a build step gets KAISEN_MAX_TURNS); it never chains steps
 KAISEN_ANSWER_MAX = 4000
 KAISEN_MAX_BUILDS_PER_PROJECT = int(os.environ.get("KAISEN_MAX_BUILDS_PER_PROJECT", "20"))
 # Restore points (H5): a snapshot of the build's files at each run start, plus one before every restore.
@@ -887,3 +890,63 @@ KAISEN_BROWSER_ERRORS_MESSAGE_CHARS = 300  # per message / url, after escaping
 KAISEN_BROWSER_ERRORS_RESULT_BYTES = 1500  # the whole section; the log tail gives up room for it
 KAISEN_BROWSER_ERRORS_FETCH_BYTES = 32 * 1024  # most bytes read from /__kaisen/errors
 KAISEN_BROWSER_ERRORS_TOKEN_ENV = "KAISEN_BROWSER_ERRORS_TOKEN"  # per-deploy secret, only ever in the app's env
+
+
+# Outbound notifications (app/notifications.py): Slack, Discord and signed generic webhooks per app.
+NOTIFY_MAX_CHANNELS_PER_APP = int(os.environ.get("NOTIFY_MAX_CHANNELS_PER_APP", 3))
+NOTIFY_THROTTLE_MINUTES = int(os.environ.get("NOTIFY_THROTTLE_MINUTES", 10))  # same event on the same channel at most once per window
+NOTIFY_MAX_ATTEMPTS = 4
+NOTIFY_BACKOFF_SECONDS = (60, 300, 1800)  # wait before attempt 2, 3, 4
+NOTIFY_TIMEOUT_SECONDS = 5.0  # read/write/pool limit for one delivery
+NOTIFY_CONNECT_TIMEOUT_SECONDS = 3.0  # K230: a blackhole host costs at most this long to connect to
+NOTIFY_TICK_BUDGET_SECONDS = 20.0  # K230: one scheduler tick stops starting new deliveries after this long
+NOTIFY_TIMEOUT_PENALTY_SECONDS = 300  # K230: after a timeout the channel's pending rows wait this long
+NOTIFY_BATCH = 50  # most deliveries one scheduler tick sends
+NOTIFY_POLL_SECONDS = 20
+NOTIFY_MESSAGE_CHARS = 300
+NOTIFY_URL_MAX_CHARS = 512
+NOTIFY_NAME_MAX_CHARS = 60
+NOTIFY_OUTBOX_RETENTION_DAYS = 7
+NOTIFY_TEST_PER_HOUR = 5  # "send test" calls per user per hour
+NOTIFY_TEST_WINDOW_SECONDS = 3600
+SLEEP_WAKE_PER_HOUR = 10  # sleep + wake calls per app per hour (K235); past it: 429
+SLEEP_WAKE_WINDOW_SECONDS = 3600
+NOTIFY_SIGNATURE_HEADER = "X-PicoPaaS-Signature"
+NOTIFY_TIMESTAMP_HEADER = "X-PicoPaaS-Timestamp"
+
+# Inbound deploy hook (app/deploy_hook.py, POST /hooks/deploy/{token}). The token is `<prefix><64 hex>`, stored hashed.
+DEPLOY_HOOK_PREFIX = "pp_dh_"
+DEPLOY_HOOK_TAG_MAX = 128  # longest image tag the hook accepts
+DEPLOY_HOOK_IP_MAX = int(os.environ.get("DEPLOY_HOOK_IP_MAX", "30"))  # any call per client IP per window
+DEPLOY_HOOK_IP_WINDOW_SECONDS = 60
+DEPLOY_HOOK_INVALID_MAX = int(os.environ.get("DEPLOY_HOOK_INVALID_MAX", "10"))  # unknown tokens per client IP per window
+DEPLOY_HOOK_INVALID_WINDOW_SECONDS = 10 * 60
+DEPLOY_HOOK_TOKEN_MAX = int(os.environ.get("DEPLOY_HOOK_TOKEN_MAX", "12"))  # valid calls per hook per window
+DEPLOY_HOOK_TOKEN_WINDOW_SECONDS = 60
+
+# Scheduled jobs (cron) and one-off runs (app/jobs.py, app/routers/jobs.py). Job pods run the app's pod spec and count in its quota.
+JOBS_MAX_PER_APP = int(os.environ.get("JOBS_MAX_PER_APP", "3"))
+JOB_MIN_INTERVAL_MINUTES = int(os.environ.get("JOB_MIN_INTERVAL_MINUTES", "5"))  # shortest gap between two firings of a schedule
+JOB_NAME_MAX = 40
+JOB_COMMAND_MAX_ARGS = 32
+JOB_ARG_MAX = 1024  # characters per argument
+JOB_COMMAND_MAX_TOTAL = 4096  # characters over all arguments
+JOB_SCHEDULE_MAX = 100
+JOB_DEADLINE_SECONDS = int(os.environ.get("JOB_DEADLINE_SECONDS", "600"))  # activeDeadlineSeconds default
+JOB_DEADLINE_MAX_SECONDS = 3600  # a run may ask for a longer deadline than the default, never beyond this
+JOB_STARTING_DEADLINE_SECONDS = 600  # CronJob startingDeadlineSeconds: a firing missed by more than this is skipped (long enough for a briefly Pending job to start)
+JOB_POD_REQUEST_CPU_M = 25  # job / run pods request this little (limits stay the app's), so they don't squeeze the one node's schedulable memory
+JOB_POD_REQUEST_MEMORY_MI = 64
+JOB_PRIORITY_CLASS = "picopaas-job"  # negative-priority PriorityClass (deploy/): job pods are the first to be preempted
+JOBS_MAX_ACTIVE_CLUSTER = int(os.environ.get("JOBS_MAX_ACTIVE_CLUSTER", "3"))  # one-off runs active at once across the platform
+JOBS_JITTER_MINUTES = int(os.environ.get("JOBS_JITTER_MINUTES", "10"))  # a schedule on minute 0 is shifted by 0..N-1 minutes per app
+JOB_BACKOFF_LIMIT = 0  # no retries: a failed command is reported, not repeated
+JOB_HISTORY_SUCCESS = 3  # successfulJobsHistoryLimit
+JOB_HISTORY_FAILED = 3  # failedJobsHistoryLimit
+JOB_TTL_SECONDS = 3600  # ttlSecondsAfterFinished: Jobs (and their logs) vanish an hour after finishing
+RUN_MAX_PER_DAY = int(os.environ.get("RUN_MAX_PER_DAY", "30"))  # one-off runs per app per rolling 24 hours
+RUN_HISTORY_KEEP = 30  # run records kept per app
+RUN_LOG_TAIL_DEFAULT = 200
+RUN_LOG_TAIL_MAX = 1000
+RUN_LOG_MAX_BYTES = 64 * 1024  # log text returned per request
+JOB_HISTORY_LIST_MAX = 10  # runs listed per cron job

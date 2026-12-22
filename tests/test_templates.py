@@ -6,7 +6,8 @@ from tests.conftest import register_and_login
 
 EXPECTED = {"ghost", "wordpress", "directus", "grafana", "grafana-pg", "n8n", "shlink", "miniflux", "forgejo", "memos",
             "vaultwarden", "wikijs", "status",
-            "static-site", "vikunja", "umami", "ntfy", "it-tools", "excalidraw"}
+            "static-site", "vikunja", "umami", "ntfy", "it-tools", "excalidraw",
+            "wakapi", "pocket-id", "shiori", "hedgedoc", "actual-budget"}
 
 
 def test_templates_catalog(client):
@@ -160,3 +161,25 @@ def test_cards_have_short_descriptions_and_upstream_docs():
         assert t.upstream_docs_url and t.upstream_docs_url.startswith("https://"), t.id
         assert len(t.description) <= 140, t.id
         assert t.description.count(". ") == 0 and t.description.endswith("."), t.id
+
+
+def test_wakapi_pocketid_shiori_hedgedoc_actual_templates(client):
+    """NOT live-tested on the platform. Each image was started locally as UID 10001, read-only root, 384 MiB, against
+    PostgreSQL (CA-verified TLS except Wakapi, which only offers on/off)."""
+    register_and_login(client, "five2@example.com")
+    by_id = {x["id"]: x for x in client.get("/templates").json()}
+    for tid in ("wakapi", "pocket-id", "shiori", "hedgedoc"):
+        t = by_id[tid]
+        assert t["db_engine"] == "pg" and t["wants_db"] and not t["wants_storage"] and t["volume"] is None, tid
+        assert len(t["secrets"]) == 1 and t["health_check"]["path"].startswith("/"), tid
+        assert ":latest" not in t["image"], tid  # pinned
+    assert by_id["wakapi"]["env"]["WAKAPI_DB_SSL"] == "true" and by_id["wakapi"]["secrets"][0]["key"] == "WAKAPI_PASSWORD_SALT"
+    assert "sslmode=verify-full&sslrootcert=${{ db.ca_file }}" in by_id["pocket-id"]["env"]["DB_CONNECTION_STRING"]
+    assert by_id["pocket-id"]["env"]["FILE_BACKEND"] == "database" and "/setup" in by_id["pocket-id"]["notes"]
+    assert "sslrootcert=${{ db.ca_file }}" in by_id["shiori"]["env"]["SHIORI_DATABASE_URL"] and "shiori / gopher" in by_id["shiori"]["notes"]
+    h = by_id["hedgedoc"]
+    assert h["env"]["NODE_EXTRA_CA_CERTS"] == "${{ db.ca_file }}" and h["env"]["CMD_DB_URL"].endswith("?ssl=true")
+    assert h["env"]["CMD_ALLOW_ANONYMOUS"] == "false" and h["env"]["CMD_DOMAIN"] == "${{ app.host }}"
+    a = by_id["actual-budget"]
+    assert not a["wants_db"] and a["volume"] == {"size_gi": 1, "mount_path": "/data", "required": True}
+    assert a["env"]["ACTUAL_DATA_DIR"] == a["volume"]["mount_path"]

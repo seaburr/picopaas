@@ -47,6 +47,17 @@ def test_quota_manifest_sizes():
     assert low == steady
 
 
+def test_app_with_an_enabled_job_gets_the_job_pod_headroom_in_the_quota(session):
+    """K228, both branches: no job = 2x (see below), an enabled job = one more app-sized pod (batched in reconcile_all)."""
+    app = _make_app(session)
+    session.add(models.AppJob(app_id=app.id, name="nightly", schedule="0 3 * * *", command=["true"], enabled=True))
+    session.commit()
+    kube = FakeKubeProvider()
+    _rec(session, kube)
+    hard = _quota(kube, k8s_manifests.namespace_name(app.id))
+    assert hard["limits.cpu"] == f"{3 * config.DEFAULT_CPU_LIMIT_M}m" and hard["pods"] == "3"
+
+
 def test_lowered_caps_widen_quota_then_shrink_without_flapping(session):
     app = _make_app(session)
     kube = FakeKubeProvider()

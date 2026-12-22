@@ -138,6 +138,8 @@ PUBLIC_ROUTES = {
     "POST /auth/login",  # login (per-email and per-IP lockout)
     "POST /auth/logout",  # clears the cookie; nothing to protect
     "GET /api/banner",  # the platform notice every visitor sees, including the login page
+    "POST /hooks/deploy",  # same hook, token in an Authorization: Bearer header (tests/test_deploy_hook.py)
+    "POST /hooks/deploy/{token}",  # CI deploy hook: the 256-bit token is the credential (hashed at rest), every miss is one 404, per-IP and per-hook limits, audited; tests/test_deploy_hook.py
     "GET /kaisen/bundles/{token}.tar.gz",  # unguessable expiring token is the credential (download link)
     "POST /root/admin-reset",  # 404 unless ROOT_MANAGEMENT_KEY is set; then it checks that key itself (K145)
     "GET /openapi.json",  # 404 unless a signed-in active user (browser or key); checked in tests/test_api_docs_login.py
@@ -249,6 +251,8 @@ READ_KEY_EXEMPT = {
     "POST /apps/{app_id}/storage/presign",  # a GET presign is a pure read; the route refuses PUT presigns itself
     "POST /auth/register", "POST /auth/login", "POST /auth/logout",  # public, no key involved
     "POST /root/admin-reset",  # public, guarded by its own management key
+    "POST /hooks/deploy",  # public; the deploy-hook token (header form)
+    "POST /hooks/deploy/{token}",  # public; the deploy-hook token (not a user key) is the credential
 }
 
 

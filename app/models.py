@@ -249,6 +249,16 @@ class App(Base):
     volume_used_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
     volume_stat_job: Mapped[Optional[str]] = mapped_column(String(63), nullable=True)  # name of the stat Job in flight
     volume_stat_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)  # when the last stat Job was started
+    # Inbound deploy hook (app/deploy_hook.py): only the SHA-256 of the token is stored; the token is shown once.
+    deploy_hook_hash: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True)
+    deploy_hook_prefix: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # non-secret, to tell hooks apart
+    deploy_hook_created_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+    deploy_hook_created_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # user who made it; the hook dies with their ownership
+    deploy_hook_last_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)  # last accepted trigger
+    # Manual sleep (app/sleep.py): the owner scaled the app to zero pods. Orthogonal to suspension (a suspended app
+    # that was asleep stays asleep once restored); status is 'sleeping' once the reconciler has applied it.
+    sleeping: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    slept_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)
     deleted_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
 
@@ -609,3 +619,81 @@ class PlatformSetting(Base):
 
 
 from app.kaisen import models as _kaisen_models  # noqa: E402,F401  (registers the kaisen_* tables on Base.metadata)
+
+
+class NotificationChannel(Base):
+    """An outbound notification destination for one app (Slack, Discord or a signed generic webhook).
+    The URL is a secret (it authorizes posting): Fernet-encrypted, only the host is ever shown."""
+    __tablename__ = "notification_channels"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    app_id: Mapped[int] = mapped_column(ForeignKey("apps.id", ondelete="CASCADE"), index=True, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # slack | discord | webhook
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    url_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    url_host: Mapped[str] = mapped_column(String(255), nullable=False)
+    secret_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # webhook signing secret
+    events: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=sa_true())
+    last_status: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # sent | failed | retrying
+    last_error: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    last_attempt_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+    last_success_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+    created_by: Mapped[Optional[int]] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)
+
+
+class NotificationOutbox(Base):
+    """One queued delivery. Sent by the scheduler job with retries; pruned after NOTIFY_OUTBOX_RETENTION_DAYS."""
+    __tablename__ = "notification_outbox"
+    __table_args__ = (Index("ix_notification_outbox_due", "status", "next_attempt_at"),
+                      Index("ix_notification_outbox_chan_event", "channel_id", "event", "created_at"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("notification_channels.id", ondelete="CASCADE"), nullable=False)
+    app_id: Mapped[int] = mapped_column(nullable=False)
+    event: Mapped[str] = mapped_column(String(24), nullable=False)
+    message: Mapped[str] = mapped_column(String(400), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="pending")  # pending | sent | failed
+    attempts: Mapped[int] = mapped_column(nullable=False, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(nullable=False, default=_utcnow)
+    last_error: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)
+
+
+class AppJob(Base):
+    """A scheduled job (cron) of an app: runs `command` in the app's pod spec on `schedule` (UTC). The k8s CronJob is
+    `pp-cron-<id>`; the reconciler (app/jobs.py) applies it and removes it once `pending_delete` is set."""
+    __tablename__ = "app_jobs"
+    __table_args__ = (UniqueConstraint("app_id", "name", name="uq_app_jobs_app_name"),)  # leading app_id also serves as the FK index
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    app_id: Mapped[int] = mapped_column(ForeignKey("apps.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(40), nullable=False)
+    schedule: Mapped[str] = mapped_column(String(100), nullable=False)
+    command: Mapped[list] = mapped_column(JSON, nullable=False)  # argv list
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=sa_true())
+    pending_delete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    applied_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    source: Mapped[str] = mapped_column(String(12), nullable=False, default="user", server_default="user")  # user | kaisen (declared in kaisen.json)
+    created_by: Mapped[Optional[int]] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)
+
+
+class AppRun(Base):
+    """A one-off run of a command in the app's pod spec (k8s Job `pp-run-<id>`). `active_slot` is 1 while the run is
+    unfinished and NULL afterwards; the unique constraint allows one active run per app without a row lock."""
+    __tablename__ = "app_runs"
+    __table_args__ = (
+        UniqueConstraint("app_id", "active_slot", name="uq_app_runs_active"),
+        Index("ix_app_runs_app_created", "app_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    app_id: Mapped[int] = mapped_column(ForeignKey("apps.id", ondelete="CASCADE"), nullable=False)
+    command: Mapped[list] = mapped_column(JSON, nullable=False)
+    deadline_seconds: Mapped[int] = mapped_column(nullable=False)
+    active_slot: Mapped[Optional[int]] = mapped_column(nullable=True)
+    created_by: Mapped[Optional[int]] = mapped_column(nullable=True)
+    stop_reason: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)  # set when the platform stopped the run
+    created_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)

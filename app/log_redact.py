@@ -15,6 +15,7 @@ _RULES = [
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 " + MASK),
     (re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*"), MASK),  # JWT
     (re.compile(_API_KEY), MASK),
+    (re.compile(re.escape(config.DEPLOY_HOOK_PREFIX) + r"[0-9a-fA-F]{16,}"), MASK),  # deploy hook token
     (re.compile(r"\bgAAAA[A-Za-z0-9_=-]{20,}"), MASK),  # Fernet token
     (re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}=(?![A-Za-z0-9_=-])"), MASK),  # Fernet / urlsafe-b64 32-byte key
     (re.compile(r"(?i)(X-Amz-(?:Signature|Credential|Security-Token)|Signature|AWSAccessKeyId|sig)=[^&\s\"']+"), r"\1=" + MASK),

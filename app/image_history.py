@@ -4,7 +4,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app import audit, models
+from app import audit, models, notifications
 
 HISTORY_KEPT = 5
 ROLLBACK_MESSAGE = "New image failed to start; rolled back to the previous version."
@@ -24,6 +24,7 @@ def record_running(session: Session, app: models.App) -> bool:
         return False
     session.add(models.AppImageHistory(
         app_id=app.id, digest=digest, image_ref=app.image, run_as_uid=app.run_as_uid, created_at=_now()))
+    notifications.notify(session, app.id, "deploy_succeeded", "The app is running the new version.")
     session.flush()
     session.expire(app, ["image_history"])
     for old in list(app.image_history)[HISTORY_KEPT:]:

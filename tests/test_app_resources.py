@@ -127,7 +127,7 @@ def test_reconciler_applies_effective_resources_and_health(admin, aid, db_sessio
                              settings=SimpleNamespace(mysql_egress_mode="cidr", mysql_cidr=None))
     ns = f"app-{aid}"
     quota = [m for m in kube.applied[ns] if m["kind"] == "ResourceQuota"][-1]
-    assert quota["spec"]["hard"]["limits.cpu"] == "800m" and quota["spec"]["hard"]["limits.memory"] == "1536Mi"
+    assert quota["spec"]["hard"]["limits.cpu"] == "800m" and quota["spec"]["hard"]["limits.memory"] == "1536Mi"  # app + surge; no job, no job headroom (K228)
     health.reset_cache()
     app.dependency_overrides[get_kube] = lambda: kube
     a = admin.get("/admin/health").json()["apps"][0]

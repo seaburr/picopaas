@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.pool import NullPool
 
 from app import config, models, platform_backup, resources
 from app.providers.fake import FakeBackupRunner
@@ -131,11 +132,11 @@ def test_owner_and_steward_migrations_keep_existing_rows_and_roundtrip(tmp_path)
     url = f"sqlite:///{tmp_path}/m.db"
     alembic = _alembic(url)
     alembic("upgrade", "a7f2c9d41b36")
-    eng = create_engine(url)
+    eng = create_engine(url, poolclass=NullPool)
     with eng.begin() as c:
         c.execute(text("INSERT INTO users (email, password_hash, role, status, app_limit, created_at, must_change_password) "
                        "VALUES ('u@example.com', 'x', 'user', 'active', 3, '2026-01-01', 0)"))
-    cols = lambda t: {c["name"] for c in inspect(create_engine(url)).get_columns(t)}  # noqa: E731
+    cols = lambda t: {c["name"] for c in inspect(create_engine(url, poolclass=NullPool)).get_columns(t)}  # noqa: E731
     assert "theme" not in cols("users")
     alembic("upgrade", "c5e8a2d7b941")
     assert "package_steward" not in cols("kaisen_settings")
@@ -145,7 +146,7 @@ def test_owner_and_steward_migrations_keep_existing_rows_and_roundtrip(tmp_path)
     assert set(resources.OWNER_COLUMNS.values()) <= cols("apps") and "theme" in cols("users")
     alembic("upgrade", "b3c8e5a1d7f4")
     assert "package_steward" in cols("kaisen_settings")
-    with create_engine(url).connect() as c:
+    with create_engine(url, poolclass=NullPool).connect() as c:
         assert c.execute(text("SELECT theme FROM users")).scalar() == "dark"  # existing user defaults to dark
         steward = c.execute(text("SELECT package_steward FROM kaisen_settings")).scalars().all()
         assert steward == ["on"]  # a pre-existing project's row reads "on" (server default)
@@ -153,7 +154,7 @@ def test_owner_and_steward_migrations_keep_existing_rows_and_roundtrip(tmp_path)
     assert "package_steward" not in cols("kaisen_settings") and "theme" in cols("users")
     alembic("downgrade", "a7f2c9d41b36")
     assert "theme" not in cols("users") and not (set(resources.OWNER_COLUMNS.values()) & cols("apps"))
-    with create_engine(url).connect() as c:
+    with create_engine(url, poolclass=NullPool).connect() as c:
         assert c.execute(text("SELECT count(*) FROM users")).scalar() == 1  # data survived the full round trip
     alembic("upgrade", "head")
     assert "package_steward" in cols("kaisen_settings")

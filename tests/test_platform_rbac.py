@@ -193,3 +193,12 @@ def test_pvc_grant_is_namespaced_and_no_persistent_volume_access(roles, docs):
     assert "persistentvolumeclaims" not in {r for rule in roles["picopaas-reconciler"] for r in rule["resources"]}
     for role in roles.values():
         assert not any("persistentvolumes" in rule["resources"] for rule in role)
+
+
+def test_priority_classes_manifest():
+    path = RBAC.parent / "priorityclass.yaml"
+    pcs = {d["metadata"]["name"]: d for d in yaml.safe_load_all(path.read_text()) if d}
+    assert set(pcs) == {"picopaas-platform", "picopaas-job"}
+    for pc in pcs.values():
+        assert pc["kind"] == "PriorityClass" and pc["globalDefault"] is False and pc["preemptionPolicy"] == "Never"
+    assert pcs["picopaas-job"]["value"] < 0 < pcs["picopaas-platform"]["value"]

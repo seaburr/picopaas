@@ -465,7 +465,7 @@ _SUPERSEDES = {"mem.oom": ("mem.near_limit",), "restart.loop": ("restart.flappin
 def evaluate(f: AppFacts, *, admin: bool = False) -> list[Finding]:
     """Findings for one app, critical first. Guard rails: nothing for suspended apps or apps younger than
     ADVISOR_MIN_APP_AGE_S. Admin-only rules are included only with admin=True."""
-    if f.status == "suspended" or (f.now - f.created_at).total_seconds() < config.ADVISOR_MIN_APP_AGE_S:
+    if f.status in ("suspended", "sleeping") or (f.now - f.created_at).total_seconds() < config.ADVISOR_MIN_APP_AGE_S:
         return []
     out = [x for rid, fn, admin_only in RULES if (admin or not admin_only) and (x := fn(f)) is not None]
     drop = {d for x in out for d in _SUPERSEDES.get(x.rule, ())}

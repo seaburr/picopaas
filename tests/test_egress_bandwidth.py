@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 from sqlalchemy import create_engine, inspect
+from sqlalchemy.pool import NullPool
 
 from app import models, resources
 from app import k8s_manifests as k8s
@@ -67,7 +68,7 @@ def test_migration_round_trip(tmp_path):
                               capture_output=True, text=True).stdout
 
     def cols():
-        return {c["name"] for c in inspect(create_engine(url)).get_columns("apps")}
+        return {c["name"] for c in inspect(create_engine(url, poolclass=NullPool)).get_columns("apps")}
     alembic("upgrade", "head")
     assert "egress_mbit" in cols()
     assert len(alembic("heads").strip().splitlines()) == 1

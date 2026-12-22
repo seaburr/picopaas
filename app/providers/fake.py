@@ -9,6 +9,7 @@ from app.providers.base import (
     ImageInfo,
     ImageProcessError,
     ImageProcessor,
+    Notifier,
     ProcessedImage,
     PodInfo,
     PodLogs,
@@ -54,6 +55,63 @@ class FakeKubeProvider(KubeProvider):
         # ns -> forced PVC phase (default: 'Bound' once a PVC was applied there)
         self.pvc_phases: dict[str, str] = {}
         self.volume_phase_calls: list[tuple[str, str]] = []
+        self.job_state: dict[tuple[str, str], dict[str, Any]] = {}
+        self.job_lines: dict[tuple[str, str], list[str]] = {}
+        self.cron_firings: dict[tuple[str, str], dict[str, Any]] = {}
+        self.cronjobs_deleted: list[tuple[str, str]] = []
+        self.jobs_deleted: list[tuple[str, str]] = []
+
+    # --- cron jobs and one-off runs: CronJob / Job manifests land in `applied` through apply(); tests steer the
+    # observed state through `job_state[(ns, job name)]` ({"phase", "reason", "started_at", "finished_at"}) and
+    # `job_lines[(ns, job name)]` (log lines).
+    def _latest(self, namespace: str, kind: str) -> list[dict[str, Any]]:
+        """The last applied manifest of each object of `kind` (apply() appends every re-apply)."""
+        return list({m["metadata"]["name"]: m for m in self.applied.get(namespace, []) if m.get("kind") == kind}.values())
+
+    def list_cronjobs(self, namespace: str) -> list[dict[str, Any]]:
+        out = []
+        for m in self._latest(namespace, "CronJob"):
+            if True:
+                lab = m["metadata"].get("labels") or {}
+                out.append({"name": m["metadata"]["name"], "ref_id": int(lab["picopaas.io/job-id"]),
+                            "suspend": bool(m["spec"].get("suspend"))})
+        return out
+
+    def delete_cronjob(self, namespace: str, name: str) -> None:
+        self.cronjobs_deleted.append((namespace, name))
+        self.applied[namespace] = [m for m in self.applied.get(namespace, [])
+                                   if not (m.get("kind") == "CronJob" and m["metadata"]["name"] == name)]
+
+    def list_jobs(self, namespace: str) -> list[dict[str, Any]]:
+        import datetime as dt
+        base = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+        out = []
+        for i, m in enumerate(self._latest(namespace, "Job")):
+            if True:
+                st = self.job_state.get((namespace, m["metadata"]["name"]), {})
+                lab = m["metadata"].get("labels") or {}
+                out.append({"name": m["metadata"]["name"], "kind": lab.get("picopaas.io/job"),
+                            "ref_id": int(lab["picopaas.io/job-id"]), "created_at": base + dt.timedelta(minutes=i),
+                            "started_at": st.get("started_at"), "finished_at": st.get("finished_at"),
+                            "phase": st.get("phase", "running"), "reason": st.get("reason")})
+        for (ns, name), st in self.cron_firings.items():  # CronJob firings the test injected
+            if ns == namespace:
+                out.append({"name": name, "kind": "cron", "ref_id": st["ref_id"], "created_at": st["created_at"],
+                            "started_at": st.get("started_at"), "finished_at": st.get("finished_at"),
+                            "phase": st.get("phase", "succeeded"), "reason": st.get("reason")})
+        return sorted(out, key=lambda j: j["created_at"], reverse=True)
+
+    def delete_job(self, namespace: str, name: str) -> None:
+        self.jobs_deleted.append((namespace, name))
+        self.applied[namespace] = [m for m in self.applied.get(namespace, [])
+                                   if not (m.get("kind") == "Job" and m["metadata"]["name"] == name)]
+        self.cron_firings.pop((namespace, name), None)
+
+    def job_logs(self, namespace: str, job: str, tail: int) -> list[str]:
+        known = any(m.get("kind") == "Job" and m["metadata"]["name"] == job for m in self.applied.get(namespace, []))
+        if not known and (namespace, job) not in self.cron_firings:
+            raise LookupError(job)
+        return list(self.job_lines.get((namespace, job), []))[-tail:]
 
     def volume_phase(self, namespace: str, name: str) -> Optional[str]:
         self.volume_phase_calls.append((namespace, name))
@@ -598,3 +656,18 @@ class FakeImageProcessor(ImageProcessor):
             raise self.fail_with
         from app.imgproc import core
         return core.process(data, hint)
+
+
+class FakeNotifier(Notifier):
+    """Records every post; `statuses` is consumed one per call (default 200), an int status or a NotifyError to raise."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, bytes, dict[str, str]]] = []
+        self.statuses: list[Any] = []
+
+    def post(self, url: str, body: bytes, headers: dict[str, str]) -> int:
+        self.calls.append((url, body, dict(headers)))
+        nxt = self.statuses.pop(0) if self.statuses else 200
+        if isinstance(nxt, Exception):
+            raise nxt
+        return nxt

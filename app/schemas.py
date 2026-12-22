@@ -416,7 +416,8 @@ class AppOut(BaseModel):
     health_check_timeout_seconds: Optional[int] = None
     replicas: int = 1
     volume: Optional[VolumeOut] = None
-    status: str
+    status: str  # pending | deploying | running | error | suspended | sleeping (owner scaled it to zero pods)
+    sleeping: bool = False  # true from the moment Sleep is accepted until Wake; status shows "sleeping" once applied
     updating: bool = False  # queued/deploying while an earlier version still serves (no volume); status is unchanged
     status_detail: Optional[str] = None
     status_reason: Optional[str] = None  # machine code for status=error (image_pull, crash_loop, oom, not_ready, quota, ...)

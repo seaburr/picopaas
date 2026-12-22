@@ -62,7 +62,14 @@ rules:
   # creates and deletes these; tenants cannot create Jobs (they hold no rights in their namespace).
   - apiGroups: ["batch"]
     resources: ["jobs"]
-    verbs: ["get", "list", "create", "delete"]
+    verbs: ["get", "list", "create", "patch", "delete"]
+
+  # Scheduled jobs and one-off runs (app/jobs.py, KubeProvider list_cronjobs/list_jobs/delete_*): CronJobs and Jobs written by
+  # server-side apply (= create/patch), listed by label, deleted with Background propagation. No `update`/`watch` (never called).
+  # Run logs read the Job's pod through the cluster-wide pods get/list + pods/log get above, so nothing new is needed there.
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list", "create", "patch", "delete"]
 
   # Default-deny + allow-* NetworkPolicies, and the primary + custom-domain Ingresses (delete_ingress on suspend / detach).
   - apiGroups: ["networking.k8s.io"]

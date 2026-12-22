@@ -186,7 +186,7 @@ def build(db: Session, kube: KubeProvider, server_outs: list[dict], mysql_factor
         ns = namespace_name(app_.id)
         ps = by_ns.get(ns, [])
         eff = resources.effective(app_)
-        replicas = max(1, app_.replicas or 1)
+        replicas = 0 if app_.sleeping else max(1, app_.replicas or 1)  # a sleeping app is meant to have no pods
         slots = max(replicas, len(ps))  # a rollout surge pod can briefly exceed `replicas`
         apps.append({
             "id": app_.id, "name": app_.name, "owner_email": email, "status": app_.status, "namespace": ns,
@@ -233,7 +233,7 @@ def sample_app_metrics(db: Session, kube: KubeProvider) -> int:
         by_ns.setdefault(p["namespace"], []).append(p)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     inserted = 0
-    for app_ in db.query(models.App).filter(models.App.deleted_at.is_(None), models.App.status != "suspended").all():
+    for app_ in db.query(models.App).filter(models.App.deleted_at.is_(None), models.App.status.notin_(("suspended", "sleeping"))).all():
         ps = by_ns.get(namespace_name(app_.id), [])
         cpu = _sum([p["cpu_used_m"] for p in ps])
         mem = _sum([p["mem_used_mi"] for p in ps])
@@ -259,7 +259,7 @@ def sample_app_metrics(db: Session, kube: KubeProvider) -> int:
     return inserted
 
 
-WORKLOAD_STATUSES = ("running", "deploying", "pending", "error", "suspended")
+WORKLOAD_STATUSES = ("running", "deploying", "pending", "error", "suspended", "sleeping")
 
 
 def statistics(db: Session) -> dict[str, int]:

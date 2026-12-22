@@ -6,6 +6,7 @@ between queries). Auth is exercised through the real HTTP endpoints
 (register/login) rather than mocked — see `client` / `make_client` below.
 """
 import os
+import sys
 from datetime import datetime, timezone
 
 os.environ.setdefault("ENVIRONMENT", "dev")
@@ -38,6 +39,15 @@ DEFAULT_FAKE_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
 def utcnow_naive() -> datetime:
     """The current UTC time without a timezone, as the DB columns store it (datetime.utcnow() is deprecated)."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+@pytest.fixture(autouse=True)
+def _dispose_foundation_engines(request):
+    yield
+    # Foundation tests open file-SQLite engines nobody disposes (ResourceWarning at GC). Sweeping every live Engine is
+    # slow on a big heap, so only the foundation test modules pay for it.
+    if "foundation" in request.module.__name__ and (support := sys.modules.get("tests.foundation_support")):
+        support.dispose_foundations()
 
 
 @pytest.fixture()

@@ -339,9 +339,10 @@ def test_start_scheduler_registers_all_jobs_once_each(monkeypatch):
     monkeypatch.setattr(health, "start_background", lambda getter: started.append("health"))
     sched = scheduler.start_scheduler()
     assert isinstance(sched, FakeSched) and started == ["health", True]
-    assert set(jobs) == {"reconcile", "quota_db", "quota_storage", "image_watch", "health", "metrics_sample", "audit_purge", "kaisen_upload_sweep", "security_alerts"}
+    assert set(jobs) == {"reconcile", "quota_db", "quota_storage", "image_watch", "health", "metrics_sample", "audit_purge", "kaisen_upload_sweep", "security_alerts", "notifications", "notifications_purge"}
     for fn, trigger, kw in jobs.values():
         assert trigger == "interval" and kw["max_instances"] == 1 and kw["coalesce"] is True  # never overlap itself
+    assert jobs["notifications_purge"][2]["hours"] == 1 and jobs["notifications_purge"][0] is scheduler.notifications_purge_job
     assert jobs["reconcile"][2]["seconds"] == 15 and jobs["reconcile"][0] is scheduler.reconcile_job
     # Quota polls run immediately at start so a redeploy doesn't delay enforcement a full interval.
     assert jobs["quota_db"][2]["next_run_time"] is not None and jobs["quota_storage"][2]["next_run_time"] is not None

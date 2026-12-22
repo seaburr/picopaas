@@ -5,6 +5,7 @@ import sys
 
 import pytest
 from sqlalchemy import create_engine, inspect
+from sqlalchemy.pool import NullPool
 
 from app import crypto, models, scheduler
 from app.env_refs import ALLOWED_REFS
@@ -52,7 +53,7 @@ def test_migration_round_trip(tmp_path):
                        capture_output=True)
 
     def cols():
-        return {c["name"] for c in inspect(create_engine(url)).get_columns("db_servers")}
+        return {c["name"] for c in inspect(create_engine(url, poolclass=NullPool)).get_columns("db_servers")}
     alembic("upgrade", "head")
     assert "ca_cert" in cols()
     alembic("downgrade", "e5b2c8d1f3a7")

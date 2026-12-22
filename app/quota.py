@@ -12,7 +12,7 @@ from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session
 
-from app import crypto, models, resources
+from app import crypto, models, notifications, resources
 from app.config import DB_QUOTA_BYTES, PG_HARD_CAP_RATIO, STORAGE_QUOTA_BYTES  # noqa: F401
 from app.providers.base import MySQLAdmin, ObjectStore
 
@@ -69,6 +69,8 @@ def _poll_db(session: Session, row: models.AppDatabase, admin: MySQLAdmin) -> bo
     if flipped:
         result = admin.set_read_only(row.app_id, over, app_password, **extra)
         row.over_quota = over
+        if over:
+            notifications.notify(session, row.app_id, "quota_exceeded", "The database reached its size limit and is read-only.")
         log.warning(
             "quota: app %s db write access %s (%s, limit %d MB)",
             row.app_id, "REVOKED" if over else "restored", _mb(size), limit // 1024 // 1024,
@@ -107,6 +109,8 @@ def apply_storage_state(session: Session, row: models.AppStorage, store: ObjectS
         )
         new_creds = store.set_read_only(row.app_id, over)
         row.over_quota = over
+        if over:
+            notifications.notify(session, row.app_id, "quota_exceeded", "The storage bucket reached its size limit and is read-only.")
         if new_creds:
             # Spaces grants are immutable, so the key was replaced: persist it and
             # have the reconciler re-render the Secret and roll the pod.

@@ -137,7 +137,7 @@ def test_gate_off_creates_no_tenant_job_or_secret_and_no_extra_quota(on, vols, u
     reconcile_all(db_session, kube=kube, mysql_admin_factory=lambda s: FakeMySQLAdmin(), object_store=FakeObjectStore(), settings={})
     applied = kube.applied.get(f"app-{aid}", [])
     assert not [m for m in applied if m["kind"] in ("Job", "Secret") and m["metadata"]["name"].startswith("bk-")]
-    assert next(m for m in applied if m["kind"] == "ResourceQuota")["spec"]["hard"]["pods"] == "2"
+    assert next(m for m in applied if m["kind"] == "ResourceQuota")["spec"]["hard"]["pods"] == "2"  # app + surge; no jobs, and the gate adds nothing more
     assert "picopaas.io/backup" not in json.dumps(applied)
 
 

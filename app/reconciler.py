@@ -27,7 +27,7 @@ from typing import Any, Callable, Optional
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app import config, crypto, env_refs, image_check, image_history, k8s_manifests, models, resources
+from app import config, crypto, env_refs, image_check, image_history, k8s_manifests, models, notifications, resources
 from app.db_placement import NoDbCapacity, choose_server
 from app.env_refs import db_url, pem_body
 from app.providers import cloud
@@ -385,6 +385,7 @@ def _fail(
     app.status_reason = reason
     app.deploying_since = None
     _record_failure(app, retryable, now)
+    notifications.notify(session, app.id, "deploy_failed", detail)
     session.commit()
 
 
@@ -405,6 +406,7 @@ def reconcile_app(
     sweep: bool = False,
     force: bool = False,
     now: Optional[datetime] = None,
+    headroom_ids: Optional[set[int]] = None,
 ) -> None:
     """Provision DB/storage (if requested and not already done), render and
     apply this app's k8s manifests, and update `app.status`/`status_detail`.
@@ -479,7 +481,7 @@ def reconcile_app(
         app.storage = storage_row
 
     # 3. Build refs, decrypt env vars, resolve.
-    refs: dict[str, str] = {"app.url": _app_url(app)}
+    refs: dict[str, str] = {"app.url": _app_url(app), "app.host": _app_url(app).removeprefix("https://")}
     try:
         if app.want_db and app.database is not None:
             refs.update(_db_refs(app))
@@ -503,6 +505,8 @@ def reconcile_app(
     # 4. Render + apply manifests.
     namespace = k8s_manifests.namespace_name(app.id)
     suspended = app.status == "suspended"
+    sleeping = bool(app.sleeping) and not suspended  # owner scaled it to zero (app/sleep.py); ingress/domains stay
+    # Cron jobs follow `suspended`/`sleeping` too (app/jobs.py::sync_app suspends their CronJobs on every tick).
     render_kwargs = dict(
         app_id=app.id,
         hostname=app.hostname,
@@ -520,7 +524,7 @@ def reconcile_app(
         storage_peer=_object_store_peer() if "storage.endpoint" in refs else None,
         db_peer=_db_peer(app.database.server.engine) if app.want_db and app.database is not None else None,
         storage_port=endpoint_port(refs["storage.endpoint"]) if "storage.endpoint" in refs else 443,
-        replicas=0 if suspended else (1 if _volume_of(app) else max(1, app.replicas or 1)),
+        replicas=0 if (suspended or sleeping) else (1 if _volume_of(app) else max(1, app.replicas or 1)),
         health_check_enabled=app.health_check_enabled,
         health_check_path=app.health_check_path,
         health_check_timeout_seconds=app.health_check_timeout_seconds,
@@ -535,6 +539,10 @@ def reconcile_app(
         db_ca_pem=(app.database.server.ca_cert or None) if app.want_db and app.database is not None else None,
     )
     render_kwargs["volume_backup"] = _volume_backup_of(app, render_kwargs["resources"])
+    # K228: headroom for one cron / one-off run pod next to the app only while it has an enabled job or an active run.
+    from app import jobs as _jobs
+    # `headroom_ids` is the batched answer from reconcile_all (one query pair per pass); a lone call asks for itself.
+    render_kwargs["job_pod"] = (app.id in headroom_ids) if headroom_ids is not None else _jobs.needs_headroom(session, app.id)
 
     def _hash(flat_manifests: list[dict[str, Any]]) -> str:
         # Only the digest is stored (the manifests include the resolved Secret). Keyed: unguessable offline.
@@ -558,11 +566,12 @@ def reconcile_app(
         used = None
     slots = max(1, render_kwargs["replicas"]) + 1  # steady replicas + one surge pod (matches the quota floor)
     bk = render_kwargs["volume_backup"]["pod"] if render_kwargs["volume_backup"] else {}  # plus one backup pod's headroom
+    jp = 1 if render_kwargs["job_pod"] else 0  # the job pod's slot
     if used and (
-        (used.get("cpu_limit_m") or 0) + eff["cpu_limit_m"] > slots * eff["cpu_limit_m"] + bk.get("cpu_limit_m", 0)
-        or (used.get("mem_limit_mi") or 0) + eff["mem_limit_mi"] > slots * eff["mem_limit_mi"] + bk.get("mem_limit_mi", 0)
-        or (used.get("ephemeral_limit_mi") or 0) + eff["ephemeral_limit_mi"] > slots * eff["ephemeral_limit_mi"] + bk.get("eph_limit_mi", 0)
-        or (used.get("pods") or 0) + 1 > slots + (1 if bk else 0)
+        (used.get("cpu_limit_m") or 0) + eff["cpu_limit_m"] > (slots + jp) * eff["cpu_limit_m"] + bk.get("cpu_limit_m", 0)
+        or (used.get("mem_limit_mi") or 0) + eff["mem_limit_mi"] > (slots + jp) * eff["mem_limit_mi"] + bk.get("mem_limit_mi", 0)
+        or (used.get("ephemeral_limit_mi") or 0) + eff["ephemeral_limit_mi"] > (slots + jp) * eff["ephemeral_limit_mi"] + bk.get("eph_limit_mi", 0)
+        or (used.get("pods") or 0) + 1 > slots + jp + (1 if bk else 0)
     ):
         flat = k8s_manifests.flatten_manifests(
             k8s_manifests.render_app_manifests(**render_kwargs, used_limits=used)
@@ -571,7 +580,7 @@ def reconcile_app(
         if sweep and not force and app.rendered_hash == new_hash:
             return
 
-    if not suspended and not sweep:
+    if not suspended and not sleeping and not sweep:
         if app.status != "deploying":
             app.deploying_since = _naive(now) if now else _utcnow()
         app.status = "deploying"
@@ -611,6 +620,13 @@ def reconcile_app(
     if suspended:
         # Scaled to zero; DB/storage kept. Marker stops the sweep from re-applying every tick.
         app.status_detail = SUSPENDED_APPLIED
+    elif sleeping:
+        # Scaled to zero on purpose: not "deploying", never an error, no health gate or rollback.
+        app.status = "sleeping"
+        app.status_detail = None
+        app.status_reason = None
+        app.deploying_since = None
+        app.reset_retry()
     elif status.startswith("error:"):
         code = status[len("error:"):].strip() or "unknown"
         key = code if code in STATUS_MESSAGES else "replica_failure"
@@ -828,10 +844,13 @@ def reconcile_all(
     for a in errored:
         if a not in due and _recovered(a, kube):
             _clear_error(session, a)
+    from app import jobs as _jobs
+    headroom_ids = _jobs.headroom_app_ids(session)
     for app in [*pending_or_deploying, *due]:
         reconcile_app(
             session,
             app,
+            headroom_ids=headroom_ids,
             kube=kube,
             mysql_admin_factory=mysql_admin_factory,
             object_store=object_store,
@@ -841,7 +860,7 @@ def reconcile_all(
 
     # Drift sweep: running apps whose rendered manifests changed (platform upgrade) get re-applied.
     running = session.execute(
-        select(models.App).where(models.App.deleted_at.is_(None), models.App.status == "running").options(
+        select(models.App).where(models.App.deleted_at.is_(None), models.App.status.in_(("running", "sleeping"))).options(
             selectinload(models.App.database).selectinload(models.AppDatabase.server),
             selectinload(models.App.storage),
             selectinload(models.App.env_vars),
@@ -863,6 +882,7 @@ def reconcile_all(
             object_store=object_store,
             settings=settings,
             sweep=True,
+            headroom_ids=headroom_ids,
             # DR: namespace gone (cluster rebuilt) -> re-apply even though the hash still matches.
             force=existing_ns is not None and k8s_manifests.namespace_name(app.id) not in existing_ns,
         )
@@ -891,6 +911,13 @@ def reconcile_all(
                 kube.delete_finished_pods(FINISHED_POD_MAX_AGE)
             except Exception as exc:  # noqa: BLE001 - housekeeping; never break the sweep
                 log.warning("finished pod cleanup failed: %s", _kube_error_summary(exc))
+
+    try:
+        from app import jobs
+        jobs.reconcile_jobs(session, kube)  # CronJobs of apps that have scheduled jobs; frees finished one-off run slots
+    except Exception as exc:  # noqa: BLE001 - never break the sweep
+        session.rollback()
+        log.warning("cron job sync failed: %s", _kube_error_summary(exc))
 
     try:
         from app.kaisen.logs import snapshot_preview_logs

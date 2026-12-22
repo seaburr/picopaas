@@ -632,6 +632,144 @@ CATALOG: List[TemplateOut] = [
         upstream_docs_url="https://github.com/TwiN/gatus#readme",
     ),
     TemplateOut(
+        id="wakapi",
+        name="Wakapi (coding stats)",
+        description="Wakapi is a WakaTime-compatible server that tracks your coding time from your editor.",
+        image="ghcr.io/muety/wakapi:2.20.0",
+        port=3000,
+        wants_db=True,
+        db_engine="pg",
+        wants_storage=False,
+        env={
+            "WAKAPI_PUBLIC_URL": "${{ app.url }}",
+            "WAKAPI_INSECURE_COOKIES": "false",
+            "WAKAPI_DB_TYPE": "postgres",
+            "WAKAPI_DB_HOST": "${{ db.host }}",
+            "WAKAPI_DB_PORT": "${{ db.port }}",
+            "WAKAPI_DB_NAME": "${{ db.name }}",
+            "WAKAPI_DB_USER": "${{ db.user }}",
+            "WAKAPI_DB_PASSWORD": "${{ db.password }}",
+            "WAKAPI_DB_SSL": "true",
+            "WAKAPI_ALLOW_SIGNUP": "true",
+        },
+        secrets=[
+            TemplateSecret(key="WAKAPI_PASSWORD_SALT", hint=f"Random string (salt for password hashes, keep it stable), generate with: {HEX_CMD}"),
+        ],
+        health_check=TemplateHealthCheck(path="/api/health"),
+        notes=(
+            "WARNING: signup is open on a public URL until you close it. Create your account right after the first start, then set WAKAPI_ALLOW_SIGNUP to false and redeploy (the image needs an account to exist first, so it can't start closed). "
+            "Point the WakaTime plugin in your editor at this app's URL with your API key. "
+            "TLS to the database is encrypted but not CA-verified (Wakapi only offers on/off). Each heartbeat is a database row, so the 50 MB database suits one or two people. No email."
+        ),
+        upstream_docs_url="https://wakapi.dev/",
+    ),
+    TemplateOut(
+        id="pocket-id",
+        name="Pocket ID (passkey sign-in)",
+        description="Pocket ID is a small OpenID Connect provider that signs you in with passkeys instead of passwords.",
+        image="ghcr.io/pocket-id/pocket-id:v3.3.0",
+        port=1411,
+        wants_db=True,
+        db_engine="pg",
+        wants_storage=False,
+        env={
+            "HOME": "/tmp",
+            "APP_URL": "${{ app.url }}",
+            "TRUST_PROXY": "true",
+            "DB_CONNECTION_STRING": "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?sslmode=verify-full&sslrootcert=${{ db.ca_file }}",
+            "FILE_BACKEND": "database",
+            "CACHE_PATH": "/tmp/cache",
+            "ANALYTICS_DISABLED": "true",
+        },
+        secrets=[
+            TemplateSecret(key="ENCRYPTION_KEY", hint="Random key that encrypts secrets in the database, keep it stable. Generate with: openssl rand -base64 32"),
+        ],
+        health_check=TemplateHealthCheck(path="/healthz"),
+        notes=(
+            "WARNING: complete /setup immediately after deploy. Until someone creates the admin passkey, anyone who finds the URL can claim the instance (the image has no env setting for initial credentials). "
+            "Passkeys need the https app URL, so set up a custom domain before relying on it. Keep ENCRYPTION_KEY: changing it locks you out of stored secrets. "
+            "Uploads (logos, profile pictures) live in the database. No email, so no one-time sign-in codes by mail."
+        ),
+        upstream_docs_url="https://pocket-id.org/docs",
+    ),
+    TemplateOut(
+        id="shiori",
+        name="Shiori (bookmarks)",
+        description="Shiori is a simple bookmark manager that keeps a readable copy of pages you save.",
+        image="ghcr.io/go-shiori/shiori:v1.8.0",
+        port=8080,
+        wants_db=True,
+        db_engine="pg",
+        wants_storage=False,
+        env={
+            "SHIORI_DIR": "/tmp/shiori",
+            "SHIORI_DATABASE_URL": "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?sslmode=verify-full&sslrootcert=${{ db.ca_file }}",
+        },
+        secrets=[
+            TemplateSecret(key="SHIORI_HTTP_SECRET_KEY", hint=f"Random string (signs session cookies, keep it stable), generate with: {HEX_CMD}"),
+        ],
+        health_check=TemplateHealthCheck(path="/system/liveness"),
+        notes=(
+            "WARNING: the default login is shiori / gopher and the app is public. Sign in and change that password immediately after deploy (the image has no env setting for initial credentials). "
+            "Bookmarks live in the database; thumbnails and archived copies sit on scratch disk and are lost on restart. Uses about 10 MiB of memory. No email."
+        ),
+        upstream_docs_url="https://github.com/go-shiori/shiori/tree/master/docs",
+    ),
+    TemplateOut(
+        id="hedgedoc",
+        name="HedgeDoc 1 (collaborative Markdown)",
+        description="HedgeDoc is a real-time collaborative Markdown editor for notes, docs and slides.",
+        image="quay.io/hedgedoc/hedgedoc:1.12.3",
+        port=3000,
+        wants_db=True,
+        db_engine="pg",
+        wants_storage=False,
+        env={
+            "HOME": "/tmp",
+            "CMD_DOMAIN": "${{ app.host }}",
+            "CMD_PROTOCOL_USESSL": "true",
+            "CMD_URL_ADDPORT": "false",
+            "CMD_DB_URL": "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?ssl=true",
+            "NODE_EXTRA_CA_CERTS": "${{ db.ca_file }}",
+            "CMD_UPLOADS_PATH": "/tmp/uploads",
+            "CMD_ALLOW_ANONYMOUS": "false",
+            "CMD_ALLOW_ANONYMOUS_EDITS": "false",
+            "CMD_ALLOW_EMAIL_REGISTER": "true",
+        },
+        secrets=[
+            TemplateSecret(key="CMD_SESSION_SECRET", hint=f"Random string (signs session cookies, keep it stable), generate with: {HEX_CMD}"),
+        ],
+        health_check=TemplateHealthCheck(path="/_health"),
+        notes=(
+            "WARNING: registration is open on a public URL until you close it. Register your account right after the first start, then set CMD_ALLOW_EMAIL_REGISTER to false and redeploy (the first account can't be created otherwise). "
+            "Uploaded images are on scratch disk and are lost on restart (HedgeDoc can use S3 instead; see the recipe). "
+            "TLS to the database is CA-verified. No email, so no password reset by mail."
+        ),
+        upstream_docs_url="https://docs.hedgedoc.org/",
+    ),
+    TemplateOut(
+        id="actual-budget",
+        name="Actual Budget (personal finance)",
+        description="Actual is a local-first budgeting app with envelope budgets and bank-style reports.",
+        image="actualbudget/actual-server:26.12.0-alpine",
+        port=5006,
+        wants_db=False,
+        wants_storage=False,
+        env={
+            "HOME": "/tmp",
+            "ACTUAL_DATA_DIR": "/data",
+            "ACTUAL_PORT": "5006",
+        },
+        health_check=TemplateHealthCheck(path="/info"),
+        volume=TemplateVolume(size_gi=1, mount_path="/data", required=True),
+        notes=(
+            "WARNING: set the server password on your first visit, immediately after deploy. Until you do, anyone who finds the URL can claim the instance (the image has no env setting for an initial password). "
+            "Budgets are SQLite files on the volume, so it needs volumes enabled and is a good fit for backups. "
+            "Bank sync (GoCardless, SimpleFIN) is off; import files instead."
+        ),
+        upstream_docs_url="https://actualbudget.org/docs/",
+    ),
+    TemplateOut(
         id="static-site",
         name="Static website (nginx)",
         description="A small nginx web server that serves a default page, as a starting point.",

@@ -54,6 +54,11 @@ def engine_has_server(session: Session, engine: str) -> bool:
     return session.execute(select(DbServer.id).where(DbServer.engine == engine).limit(1)).first() is not None
 
 
+def engines_with_server(session: Session) -> tuple[str, ...]:
+    """The engines ('mysql', 'pg', in that order) that have any DbServer, in any status. What Kaisen's builder prompt offers."""
+    return tuple(e for e in ("mysql", "pg") if engine_has_server(session, e))
+
+
 def require_engine_server(session: Session, want_db: bool, engine: str) -> None:
     """Fail up front (422) when a new database wants PostgreSQL and no PG server exists at all. MySQL is never
     checked here (the reconciler reports db_capacity as before)."""

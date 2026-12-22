@@ -79,6 +79,11 @@ def _parse_image_ref(image_ref: str) -> tuple[str, str, str]:
     return registry, repository, reference
 
 
+def _public(ip) -> bool:
+    from app.notifications import is_public_ip
+    return is_public_ip(ipaddress.ip_address(ip) if isinstance(ip, str) else ip)
+
+
 def _check_public_host(host: str) -> None:
     """SSRF guard: refuse registry/token hosts that resolve to non-public addresses.
 
@@ -89,7 +94,7 @@ def _check_public_host(host: str) -> None:
         return
     for info in infos:
         ip = ipaddress.ip_address(info[4][0].split("%")[0])
-        if not ip.is_global:
+        if not _public(ip):
             raise RegistryError("image registry not allowed")
 
 
@@ -107,7 +112,7 @@ class _PinnedBackend(httpcore.SyncBackend):
         except socket.gaierror as exc:
             raise httpcore.ConnectError(str(exc)) from exc
         ips = [i[4][0].split("%")[0] for i in infos]
-        if not ips or not all(ipaddress.ip_address(ip).is_global for ip in ips):
+        if not ips or not all(_public(ip) for ip in ips):
             raise RegistryError("image registry not allowed")
         return super().connect_tcp(ips[0], port, timeout=timeout, local_address=local_address,
                                    socket_options=socket_options)

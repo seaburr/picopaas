@@ -276,3 +276,12 @@ def test_service_without_samples_is_pending(on, user):
     aid = user.post("/apps", json={**APP, "name": "nosvc"}).json()["id"]
     d = nodes(user.get(f"/apps/{aid}/wiring").json())["service"]
     assert d["status"] == "pending" and d["detail"]["ready"] is None and d["detail"]["desired"] == 1
+
+
+def test_sleeping_app_reports_sleeping_not_starting(on, user, db_session):
+    aid = user.post("/apps", json={**APP, "name": "napper"}).json()["id"]
+    app = db_session.get(models.App, aid)
+    app.status, app.sleeping = "sleeping", True
+    db_session.commit()
+    r = user.get(f"/apps/{aid}/wiring")
+    assert r.status_code == 200 and r.json()["app"]["health"] == "sleeping"

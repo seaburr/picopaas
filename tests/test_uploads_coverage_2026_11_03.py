@@ -393,6 +393,7 @@ def test_uploads_migration_round_trip_and_matches_the_models(tmp_path):
     import subprocess
     import sys
     from sqlalchemy import create_engine, inspect
+    from sqlalchemy.pool import NullPool
     url = f"sqlite:///{tmp_path}/m.db"
     root = os.path.join(os.path.dirname(__file__), "..")
     env = {**os.environ, "DATABASE_URL": url}
@@ -402,7 +403,7 @@ def test_uploads_migration_round_trip_and_matches_the_models(tmp_path):
                               capture_output=True, text=True).stdout
 
     def insp():
-        return inspect(create_engine(url))
+        return inspect(create_engine(url, poolclass=NullPool))
     alembic("upgrade", "head")
     assert len(alembic("heads").strip().splitlines()) == 1
     i = insp()

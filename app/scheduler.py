@@ -240,6 +240,41 @@ def kaisen_upload_sweep_job() -> None:
         session.close()
 
 
+def notifications_job() -> None:
+    """Leader-only: send due notification outbox rows (retries/backoff in app/notifications.py), prune old ones."""
+    if not try_acquire_leader():
+        return
+    from app import notifications
+    from app.dependencies import get_notifier
+
+    session = SessionLocal()
+    try:
+        n = notifications.deliver_due(session, get_notifier())
+        if n:
+            log.info("notifications: %d delivery attempts", n)
+    except Exception:
+        session.rollback()
+        log.exception("notifications job failed")
+    finally:
+        session.close()
+
+
+def notifications_purge_job() -> None:
+    """Leader-only, hourly: drop old finished outbox rows (no need to scan on every delivery tick)."""
+    if not try_acquire_leader():
+        return
+    from app import notifications
+
+    session = SessionLocal()
+    try:
+        notifications.purge_old(session)
+    except Exception:
+        session.rollback()
+        log.exception("notifications purge failed")
+    finally:
+        session.close()
+
+
 def backup_job() -> None:
     """Leader-only: poll running backup Jobs, queue/start due ones, purge expired repos (app/backups.py). Inert unless
     BACKUPS_ENABLED and the backup bucket/key are configured."""
@@ -459,6 +494,9 @@ def start_scheduler() -> BackgroundScheduler:
                   coalesce=True, id="security_alerts", next_run_time=now + timedelta(seconds=90))
     sched.add_job(kaisen_upload_sweep_job, "interval", hours=1, max_instances=1, coalesce=True, id="kaisen_upload_sweep",
                   next_run_time=now + timedelta(minutes=10))
+    sched.add_job(notifications_job, "interval", seconds=config.NOTIFY_POLL_SECONDS, max_instances=1, coalesce=True,
+                  id="notifications", next_run_time=now + timedelta(seconds=40))
+    sched.add_job(notifications_purge_job, "interval", hours=1, max_instances=1, coalesce=True, id="notifications_purge")
     if config.BACKUPS_ENABLED:
         sched.add_job(backup_job, "interval", seconds=config.BACKUP_TICK_SECONDS, max_instances=1, coalesce=True,
                       id="backup", next_run_time=now + timedelta(seconds=30))

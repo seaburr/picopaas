@@ -19,7 +19,7 @@ ALLOWED_REFS = {
     "db.ca_cert", "db.ca_cert_body", "db.ca_file", "db.tls",
     "storage.endpoint", "storage.region", "storage.bucket",
     "storage.access_key", "storage.secret_key",
-    "app.url",
+    "app.url", "app.host",
 }
 
 

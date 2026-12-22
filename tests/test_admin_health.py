@@ -151,7 +151,7 @@ def test_platform_counts(make_client, kube, db_session):
     db_session.commit()
     w = admin.get("/admin/health").json()["workloads"]
     assert w == {"apps_total": 4, "with_db": 2, "with_storage": 2, "with_volume": 0, "by_db_engine": {"mysql": 2, "postgres": 0},
-                 "by_status": {"running": 2, "deploying": 0, "pending": 0, "error": 1, "suspended": 1}}
+                 "by_status": {"running": 2, "deploying": 0, "pending": 0, "error": 1, "suspended": 1, "sleeping": 0}}
 
 
 def test_background_mode_never_blocks_and_warms(make_client, kube):

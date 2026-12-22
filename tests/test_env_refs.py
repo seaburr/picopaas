@@ -191,3 +191,9 @@ def test_env_value_size_cap_api(client):
     r = client.post("/apps", json={"name": "big", "image": "nginxinc/nginx-unprivileged:alpine", "port": 8080,
                                    "env": [{"key": "BIG", "value": "x" * 9000}]})
     assert r.status_code == 422 and "8 KiB" in r.text
+
+
+def test_app_host_ref_is_allowed_and_resolves():
+    assert "app.host" in env_refs.ALLOWED_REFS
+    env_refs.validate_env_value("${{ app.host }}", False, False)
+    assert env_refs.resolve({"D": "${{ app.host }}"}, {"app.host": "x.example.org"}) == {"D": "x.example.org"}

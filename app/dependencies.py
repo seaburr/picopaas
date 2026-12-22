@@ -191,3 +191,20 @@ def require_admin_stop(request: Request, current_user: models.User = Depends(req
     if getattr(request.state, "auth_via", None) != "cookie" and getattr(request.state, "api_scope", "full") != "full":
         raise HTTPException(status_code=403, detail="This API key is read-only. Create a full-access key to make changes.")
     return current_user
+
+
+def get_notifier():
+    """Real HTTPS notifier (tests override with FakeNotifier)."""
+    from app.providers.notify import HttpNotifier
+
+    return HttpNotifier()
+
+
+def get_notify_resolver():
+    """Name -> list of IP strings, for the save-time check of generic webhook hosts (tests override with a dict)."""
+    import socket
+
+    def resolve(host: str) -> list[str]:
+        return [i[4][0].split("%")[0] for i in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
+
+    return resolve

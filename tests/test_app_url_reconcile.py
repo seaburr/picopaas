@@ -8,7 +8,7 @@ from app.reconciler import _app_url, reconcile_all
 from tests.conftest import register_and_login
 
 APP = {"name": "web", "image": "ghcr.io/example/demo:1.0", "port": 8080,
-       "env": [{"key": "SITE_URL", "value": "${{ app.url }}"}]}
+       "env": [{"key": "SITE_URL", "value": "${{ app.url }}"}, {"key": "SITE_HOST", "value": "${{ app.host }}"}]}
 
 
 @pytest.fixture()
@@ -32,6 +32,9 @@ class Cluster:
     def site_url(self, aid):
         secrets = [m for m in self.kube.applied[f"app-{aid}"] if m["kind"] == "Secret"]
         return secrets[-1]["stringData"]["SITE_URL"]  # fake kube appends: the last apply wins
+
+    def site_host(self, aid):
+        return [m for m in self.kube.applied[f"app-{aid}"] if m["kind"] == "Secret"][-1]["stringData"]["SITE_HOST"]
 
 
 @pytest.fixture()
@@ -145,3 +148,20 @@ def test_app_url_priority_table(fields, expected):
     }[expected]
     assert _app_url(app) == want
     assert "None" not in _app_url(app)
+
+
+def test_app_host_is_the_url_without_scheme_and_follows_the_same_precedence(admin, cluster, db_session):
+    aid = admin.post("/apps", json=APP).json()["id"]
+    cluster.sweep()
+    assert cluster.site_host(aid) == cluster.site_url(aid).removeprefix("https://")
+    assert "://" not in cluster.site_host(aid)
+    admin.put(f"/admin/apps/{aid}/platform-host", json={"subdomain": "blog"})
+    cluster.sweep()
+    assert cluster.site_host(aid) == f"blog.{config.APP_DOMAIN}"
+    admin.put(f"/apps/{aid}/domain", json={"host": "www.example.org"})
+    row = _row(db_session, aid)
+    row.custom_domain_status = "active"
+    row.status = "pending"
+    db_session.commit()
+    cluster.sweep()
+    assert cluster.site_host(aid) == "www.example.org"

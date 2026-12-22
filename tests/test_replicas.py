@@ -178,9 +178,9 @@ def test_scaling_records_an_app_event(admin, user, db_session):
 
 def test_scaled_event_never_hides_a_restart_alert():
     """K175: an informational `scaled` event newer than an OOM event doesn't become the banner or eat its dismissal."""
-    from datetime import datetime, timedelta
+    from datetime import datetime, timedelta, timezone
     from app import reconciler
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     app = models.App(name="k175", image="x", hostname="k175")
     oom = models.AppEvent(kind="oom", message="OOM", at=now - timedelta(minutes=5))
     scaled = models.AppEvent(kind="scaled", message="Scaled 1 → 2 replicas", at=now)

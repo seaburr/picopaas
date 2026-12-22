@@ -128,10 +128,45 @@ def _aware_ts(v: Any) -> datetime | None:
     return v.astimezone(timezone.utc)
 
 
+JOB_LABEL = "picopaas.io/job"
+
+
+def _app_namespace(namespace: str) -> None:
+    if not namespace.startswith("app-"):  # callers derive the name from the app id, never from user input
+        raise ValueError("not an app namespace")
+
+
+def _ref_id(obj: dict[str, Any]) -> int | None:
+    try:
+        return int(((obj.get("metadata") or {}).get("labels") or {}).get("picopaas.io/job-id"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _job_summary(job: dict[str, Any]) -> dict[str, Any]:
+    meta, st = job.get("metadata") or {}, job.get("status") or {}
+    conds = {c.get("type"): c for c in st.get("conditions") or [] if str(c.get("status")) == "True"}
+    if "Complete" in conds or (st.get("succeeded") or 0) > 0:
+        phase, reason = "succeeded", None
+    elif "Failed" in conds:
+        phase, reason = "failed", conds["Failed"].get("reason") or "Failed"
+    elif (st.get("active") or 0) > 0:
+        phase, reason = "running", None
+    else:
+        phase, reason = "pending", None
+    return {
+        "name": meta.get("name"), "kind": (meta.get("labels") or {}).get(JOB_LABEL), "ref_id": _ref_id(job),
+        "created_at": _aware_ts(meta.get("creationTimestamp")), "started_at": _aware_ts(st.get("startTime")),
+        "finished_at": _aware_ts(st.get("completionTime") or (conds.get("Failed") or {}).get("lastTransitionTime")),
+        "phase": phase, "reason": reason,
+    }
+
+
 def _is_backup_pod(pod: dict[str, Any]) -> bool:
     """A platform backup Job pod that runs in the app's namespace (volume backups). It is not the app: it must not drive the
     app's status, appear in its pod picker / logs / events, or be addressable by pod name through the tenant-facing log API."""
-    return "picopaas.io/backup" in ((pod.get("metadata") or {}).get("labels") or {})
+    labels = (pod.get("metadata") or {}).get("labels") or {}
+    return "picopaas.io/backup" in labels or "picopaas.io/job" in labels  # cron / one-off run pods are not the app either
 
 
 def _app_pods(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -243,6 +278,56 @@ class KubeClientProvider(KubeProvider):
             resource.delete(name=name, namespace=namespace)
         except NotFoundError:
             pass
+
+    # --- cron jobs and one-off runs (labels picopaas.io/job=cron|run, picopaas.io/job-id) -------------------------
+    def list_cronjobs(self, namespace: str) -> list[dict[str, Any]]:
+        _app_namespace(namespace)
+        res = self.dyn.resources.get(api_version="batch/v1", kind="CronJob")
+        items = _as_dict(res.get(namespace=namespace, label_selector=JOB_LABEL)).get("items", [])
+        return [{"name": i["metadata"]["name"], "ref_id": _ref_id(i), "suspend": bool((i.get("spec") or {}).get("suspend"))}
+                for i in items]
+
+    def delete_cronjob(self, namespace: str, name: str) -> None:
+        self._delete_batch(namespace, "CronJob", name)
+
+    def delete_job(self, namespace: str, name: str) -> None:
+        self._delete_batch(namespace, "Job", name)
+
+    def _delete_batch(self, namespace: str, kind: str, name: str) -> None:
+        from kubernetes.dynamic.exceptions import NotFoundError
+
+        _app_namespace(namespace)
+        resource = self.dyn.resources.get(api_version="batch/v1", kind=kind)
+        try:
+            resource.delete(name=name, namespace=namespace, body={"propagationPolicy": "Background"})
+        except NotFoundError:
+            pass
+
+    def list_jobs(self, namespace: str) -> list[dict[str, Any]]:
+        _app_namespace(namespace)
+        res = self.dyn.resources.get(api_version="batch/v1", kind="Job")
+        items = _as_dict(res.get(namespace=namespace, label_selector=JOB_LABEL)).get("items", [])
+        out = [_job_summary(i) for i in items]
+        return sorted(out, key=lambda j: j["created_at"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+
+    def job_logs(self, namespace: str, job: str, tail: int) -> list[str]:
+        _app_namespace(namespace)
+        pods = _as_dict(self.dyn.resources.get(api_version="v1", kind="Pod").get(
+            namespace=namespace, label_selector=f"job-name={job}")).get("items", [])
+        if not pods:
+            jobs = _as_dict(self.dyn.resources.get(api_version="batch/v1", kind="Job").get(
+                namespace=namespace, label_selector=JOB_LABEL)).get("items", [])
+            if not any(j["metadata"]["name"] == job for j in jobs):
+                raise LookupError(job)
+            return []
+        pods.sort(key=lambda p: (p.get("metadata") or {}).get("creationTimestamp") or "")
+        name = pods[-1]["metadata"]["name"]
+        try:
+            text = self.core.read_namespaced_pod_log(name=name, namespace=namespace, container=APP_CONTAINER, tail_lines=tail)
+        except Exception as exc:  # noqa: BLE001 - container not started yet
+            log.info("job log read failed (%s): %s", name, type(exc).__name__)
+            return []
+        return [ln[:MAX_LOG_LINE] for ln in (text or "").splitlines()]
 
     def volume_phase(self, namespace: str, name: str) -> str | None:
         from kubernetes.dynamic.exceptions import NotFoundError
