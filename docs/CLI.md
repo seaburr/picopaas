@@ -24,6 +24,7 @@ Output is plain text for people; scripts should check the exit code (0 ok, 1 err
 | `logs NAME [--tail N] [--pod POD]` | Print recent logs. |
 | `restart NAME` | Restart, pulling the latest image for the tag. |
 | `check-image NAME` | Re-check the image tag now and roll out a new image. |
+| `sleep NAME` / `wake NAME` | Scale an app to zero pods (database, storage and domains stay) / bring it back. |
 | `events NAME` | Show recent restart events. |
 | `versions NAME` / `rollback NAME DIGEST` | List earlier image versions / redeploy one. |
 | `export NAME [-o FILE]` | Print the app as a YAML spec. |
@@ -110,6 +111,12 @@ it's skipped and the old one restarts. `check-image NAME` re-resolves the tag no
 if it passes the checks (apps also check every 10 minutes unless `auto_update` is off). It reports whether
 a rollout started, the new image was skipped (with the reason), or the app is current. A suspended app
 can't be restarted (409).
+
+## sleep and wake
+
+`sleep NAME` scales the app to zero pods. Its database, storage, volume and domains stay, it still counts toward your
+app limit, and its address answers 503 until you wake it. `wake NAME` brings it back; it's refused (409) if your
+project is over its app limit or the app is suspended. The deploy hook and `restart` don't wake a sleeping app.
 
 ## events
 
@@ -207,6 +214,31 @@ picopaas admin backup restore <run_id> --to <app> [--overwrite-source]
 Restores a succeeded database or blob storage backup run (ids are in `GET /apps/{id}/backups`) into `<app>` (name, or numeric id
 when names clash across owners), **replacing** its database tables or bucket contents. The source app is refused unless
 `--overwrite-source` is given and that app is suspended. The restore runs as a Job within a minute; see `GET /apps/{id}/backups` for the result.
+
+## run
+
+`run NAME [--timeout SECONDS] -- COMMAND...` starts the command once in the app's environment (its image, env vars and secrets,
+same caps and network rules), waits for it and prints its output. The exit code is 0 only when the command succeeded; a failure
+prints the reason on stderr (for example `DeadlineExceeded` when it ran past the time limit). Everything after `--` is the argument
+list and **replaces the image entrypoint**, so use `-- sh -c "..."` when you need a shell. One run at a time per app, 30 per day,
+only while the app is running. Output is shown when the run ends (last 1000 lines, 64 KiB, secrets masked).
+
+```bash
+picopaas run myapp -- python manage.py migrate
+```
+
+## cron
+
+Scheduled jobs of an app (UTC, five-field schedules at least 5 minutes apart, up to 3 per app).
+
+```bash
+picopaas cron ls myapp
+picopaas cron add myapp nightly "0 3 * * *" -- python cleanup.py
+picopaas cron logs myapp nightly      # output of the latest run (kept about an hour)
+picopaas cron rm myapp nightly
+```
+
+`cron ls` shows `NAME  SCHEDULE  STATE  LAST RUN  COMMAND`; `STATE` is `active`, `disabled` or `paused` (the app is asleep or suspended).
 
 ## delete
 

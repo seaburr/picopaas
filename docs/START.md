@@ -55,7 +55,7 @@ Type what you want changed in the box under the conversation, and Kaisen edits a
 
 - Tick **Confirm the plan first** to approve Kaisen's plan before it writes any code.
 - Every run saves a restore point, so you can go back if a change goes wrong.
-- Built apps run one web process: no background jobs, scheduled tasks or email yet.
+- Built apps run one web process, plus scheduled jobs Kaisen declares in `kaisen.json`. Email goes through an HTTPS email API with a key you provide (no direct SMTP).
 - Script builds from a terminal or CI with [`picopaas kaisen`](CLI.md#kaisen-preview).
 
 ## After it's live

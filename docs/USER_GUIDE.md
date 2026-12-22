@@ -312,6 +312,7 @@ Otherwise you get `422` ("${{ db.url }} needs a database, but this app doesn't h
 | `${{ storage.access_key }}` | Bucket access key |
 | `${{ storage.secret_key }}` | Bucket secret key |
 | `${{ app.url }}` | Your app's own public URL — a custom domain or reserved subdomain if one is set, otherwise the generated host like `https://myapp-ab12cd.example.com` (always available, no database or bucket needed) |
+| `${{ app.host }}` | The same host without `https://` (for example `myapp-ab12cd.example.com`), for settings that want a bare hostname |
 
 You pick your own variable names; the platform doesn't inject `DATABASE_URL` and friends.
 
@@ -592,6 +593,70 @@ check. The app restarts.
 Auto-rollback: if a new image never becomes ready, the platform reverts to the last version
 that worked and records why on the app page. It won't retry the rejected digest, so it doesn't loop. Push a fixed image and it deploys normally.
 
+### Deploy hook (ship from CI with one request)
+
+Settings > **Deploy hook** creates a private URL that redeploys the app when you `POST` to it, so your CI doesn't need a
+PicoPaaS login or API key. Only project owners can create, rotate or revoke it, and it stops working if the person who
+created it is removed from the project or stops being an owner. The URL is shown once when you create or rotate it; copy it into your CI's secret store.
+**Rotate** replaces the URL (the old one stops working at once); **Revoke** removes the hook.
+
+What a call does: with no body, it re-checks the app's current tag, like **Check for new image**. With
+`{"tag": "v1.2.3"}` or `{"digest": "sha256:..."}` it moves the app to that tag or digest of the **same image repository**
+it already uses. It can't point the app at a different repository. The new image goes through the normal checks
+(public, non-root, size limit) and the normal rollout, so the health gate and auto-rollback still protect you.
+
+It's refused with a message if the app is suspended or asleep (wake it first). Any wrong, revoked or malformed URL
+answers `404 Not found.`, whatever the reason. Calls are rate limited (about 12 a minute per hook) and each one is recorded
+in the app's audit trail.
+
+A GitHub Actions workflow that builds, pushes to GHCR and then deploys by digest:
+
+```yaml
+name: deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          push: true
+          tags: ghcr.io/${{ github.repository }}:latest
+      - name: Deploy
+        env:
+          PICOPAAS_DEPLOY_TOKEN: ${{ secrets.PICOPAAS_DEPLOY_TOKEN }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          curl --fail-with-body -sS -X POST "https://platform.picopaas.xyz/hooks/deploy" \
+            -H "Authorization: Bearer $PICOPAAS_DEPLOY_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d "{\"digest\": \"$DIGEST\"}"
+```
+
+Make the package public in GitHub (the platform pulls anonymously) and store the hook token as the repository secret
+`PICOPAAS_DEPLOY_TOKEN`. The token (and the URL, which contains it) is a secret: anyone who has it can redeploy the app
+within its image repository. Prefer the `Authorization: Bearer` form shown here, which keeps it out of URLs and logs. `curl --fail-with-body` makes the job fail if the deploy is refused.
+
+### Sleep and wake
+
+**Sleep** (app health page or Settings; `picopaas sleep NAME`) scales an app you aren't using to zero pods and frees its memory
+and CPU. Its database, bucket, volume and domains stay, the app still counts toward your app limit, and visitors get a 503
+until you **Wake** it (`picopaas wake NAME`), which takes about a minute. Waking checks your app limit first; if it dropped while the app slept you'll get a
+message instead. A sleeping app shows the status **Sleeping**, isn't flagged as down, and isn't redeployed by the deploy
+hook. An administrator can still suspend a sleeping app; once restored, it stays asleep.
+
 ## 9. Credential rotation
 
 Rotate the database password or the blob storage keys from the **Danger zone** on the app's **Settings** page, with
@@ -711,6 +776,7 @@ The UI and CLI show friendly names. The API uses the raw value in the second col
 | Deploying | `deploying` | Applied; the new pod isn't ready yet or a rollout is in progress. |
 | Running | `running` | At least one ready pod is serving the current version. |
 | Failed | `error` | Something went wrong. Read the message on the app page (`status_detail` in the API). Typical causes: image pull failures, crash loops, a port that doesn't answer, no free database capacity. Retries come after 1, 5, 15, then every 60 minutes; the message gives the next retry, or says it won't retry until you change something. Saving the app or **Restart** retries at once. |
+| Sleeping | `sleeping` | You put it to sleep: zero pods, data and domains kept. Wake it from the app page or `picopaas wake`. |
 | Suspended | `suspended` | Scaled to zero by an administrator (the app, its project or your account). You can't edit, rotate or delete it. |
 | Deleted | `deleted` | Torn down; normally gone from your list. |
 
@@ -778,7 +844,7 @@ When the **App health** page has something to say, an **Advice** card appears ab
 
 ## 14. Templates
 
-The **Templates** page (`/templates`, or **Deploy from a template** on the New app page) lists ready-made apps: Ghost, WordPress, Directus, Grafana (a MySQL and a PostgreSQL entry), n8n (PostgreSQL), Shlink, Miniflux, Memos and Wiki.js (PostgreSQL), Forgejo (MySQL, volume) and Vaultwarden (volume), Vikunja (PostgreSQL + bucket), Umami and ntfy (PostgreSQL), IT-Tools and Excalidraw (static), a Gatus status page and a static nginx site. Planka is also tested, with a spec in `examples/` and a section in [`RECIPES.md`](RECIPES.md), but no template card.
+The **Templates** page (`/templates`, or **Deploy from a template** on the New app page) lists ready-made apps: Ghost, WordPress, Directus, Grafana (a MySQL and a PostgreSQL entry), n8n (PostgreSQL), Shlink, Miniflux, Memos and Wiki.js (PostgreSQL), Forgejo (MySQL, volume) and Vaultwarden (volume), Vikunja (PostgreSQL + bucket), Umami and ntfy (PostgreSQL), Wakapi, Shiori and HedgeDoc (PostgreSQL), Pocket ID (PostgreSQL), Actual Budget (volume), IT-Tools and Excalidraw (static), a Gatus status page and a static nginx site. Planka is also tested, with a spec in `examples/` and a section in [`RECIPES.md`](RECIPES.md), but no template card.
 
 Templates that need PostgreSQL show as unavailable while the platform has no PostgreSQL (creating one returns 422 "PostgreSQL is not available. Contact your platform administrator."), as on the hosted platform today.
 
@@ -820,6 +886,39 @@ otherwise). **Projects** in the left tree (`/projects`) lists every project you 
 5. The person logs in with an approved account (register first if needed) and opens the link (one use, 7 days). If you entered an email, they must use that account.
 6. Open invites are listed under **Pending invites**, where you can revoke them. After accepting, the person appears in **Members**.
 
+## 15a. Notifications
+
+Get a message in Slack, Discord or your own endpoint when something happens to an app: deploy succeeded or failed,
+automatic rollback, crash or restart, out of memory, backup failed, app suspended, or a database or storage quota reached.
+
+Open the app's settings, add a channel, pick the events and paste the webhook URL. The URL is stored encrypted and is never
+shown again (you only see its host); to change it, save a new one. Use "Send test" to check it. Each channel shows its last
+delivery result. A repeat of the same event is held back for a few minutes so a crash loop doesn't flood the channel, and a
+failed send is retried a few times.
+
+For a generic webhook, PicoPaaS shows a signing secret once when you create the channel. Each request carries
+`X-PicoPaaS-Timestamp` and `X-PicoPaaS-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<raw body>` with that secret.
+Verify it before trusting the call. Webhook hosts must be public https addresses; private and internal ones are refused.
+Messages carry the app name, the event and a link, never environment values or logs. See the API reference for the routes.
+
+## 15b. Scheduled jobs and one-off runs
+
+Run a command in your app's own environment: once (`picopaas run myapp -- python manage.py migrate`) or on a schedule
+(`picopaas cron add myapp nightly "0 3 * * *" -- python cleanup.py`). The command gets the same image, env vars, secrets,
+CPU and memory caps and network rules as the app, and replaces the image's entrypoint (use `sh -c "..."` for a shell).
+It doesn't mount the app's volume.
+
+- **Schedules** are five numeric fields in UTC and must be at least 5 minutes apart. Up to 3 jobs per app. A job never overlaps
+  itself (a firing is skipped while the last one still runs), isn't retried, and stops after 10 minutes.
+- **One-off runs** stop after 10 minutes by default (`--timeout` raises it to an hour), one at a time per app and 30 a day.
+  The app has to be running.
+- **Start times are spread out.** A schedule on minute 0 (`0 * * * *`, `0 3 * * *`, `*/15 * * * *`) runs a few minutes late, by a fixed offset of up to 9 minutes that is the same every time for your app, so jobs from many apps don't all start together. The job shows both the schedule you typed and the one it runs on (`effective_schedule`). Pick another minute (`30 3 * * *`) to run exactly then.
+- **When the platform is busy:** only 3 one-off runs run at once across the platform, so starting one can answer "try again in a minute". A scheduled firing that can't start within 10 minutes (for example while the cluster is full) is skipped and the job runs at its next time. Job pods are lower priority than apps.
+- **Room to run:** the app's quota fits one extra pod, so one job or run goes alongside the app. If two start together, the
+  second fails with "exceeded quota"; stagger your schedules and wait for a run to finish before starting another.
+- **Asleep or suspended apps** pause their jobs; they pick up again with the next scheduled time after the app returns.
+- **Output** of the latest run is kept about an hour (`picopaas cron logs`, up to 1000 lines, secret values masked).
+
 ## 16. Kaisen
 
 Kaisen is in preview. You describe a small web app in plain language; Kaisen writes the code, runs and deploys it, then changes it when you ask. It shows as "Kaisen" in the nav and as a choice on **New app** when an administrator has it on. Expect rough edges: generated apps are throwaway-grade.
@@ -834,7 +933,7 @@ A built app is a normal app in the build's project: it has a "Built with Kaisen 
 
 `runtime` is `static`, `python` or `node`; `start` is needed for python (node defaults to `npm start`); servers listen on `0.0.0.0:$PORT` (8080). The other keys are optional:
 
-- `database`: `mysql` or `postgres`. The app gets its own database and the `DB_*` and `DATABASE_URL` variables (see "Kaisen limits").
+- `database`: `mysql` or `postgres`. The app gets its own database and the `DB_*` and `DATABASE_URL` variables (see "Kaisen limits"). Kaisen prefers `postgres` and only offers the engines that have a database server on this platform; with none, it keeps data on a volume instead. If a build asks for PostgreSQL where none exists, the deploy tells it to switch to `mysql` (only before the app has a database).
 - `bucket`: `true` gives the app a blob storage bucket and the `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` variables.
 - `volume`: `{"path": "/data"}` gives the app a persistent volume mounted there. It needs volumes to be turned on for this instance, and limits the app to one instance.
 - `test`: a command that runs the app's tests (see "Generated tests").
@@ -894,7 +993,7 @@ Type what to change (up to 4000 characters) in the box under the thread. Kaisen 
 - Name the storage: MySQL or PostgreSQL for data the app must remember between visits, a bucket for uploaded files, a volume for files on disk (for example SQLite), or "browser only" (localStorage).
 - List the must-have interactions (drag and drop, keyboard alternatives, export).
 - Say what is out of scope, so Kaisen doesn't build it anyway.
-- Remember the limits: one web process only (no background workers or cron), no email sending. Outside API keys go in as build secrets (see "Build secrets").
+- Remember the limits: one web process only (no background workers) and no direct SMTP. Scheduled jobs and email through an API are possible (see "Jobs and email"). Outside API keys go in as build secrets (see "Build secrets").
 - Fold changes you already know you want into the brief. One bigger first run is cheaper than three small follow-ups.
 
 ### Installable apps
@@ -1079,6 +1178,20 @@ Kaisen saves a restore point of the files each time a run starts (first build, c
 
 **Take offline** on the build page deletes the app and its database and data, but keeps the build, files and conversation. **Deploy again** brings the app back with a new address and an empty database. Deleting the app from its own pages does the same as taking it offline. Deleting the build asks whether to delete the app too.
 
+### Instructions and build notes
+
+Standing rules for Kaisen go in **Project instructions** on the project's Kaisen settings page (owners edit, any member can read). Notes for one build go in the **Instructions** panel on the build page (**Build notes**, any member who can run the build). Both are plain text, up to 8192 characters each, and a fork copies the notes. Kaisen reads them on every run, after the platform's own rules, as your preferences: they can't override platform rules or limits. Text that looks like a credential is refused; put keys in Build secrets instead.
+
+### Discuss mode
+
+Switch the box under the thread from **Build** to **Discuss** to ask a question about the app without changing it. Kaisen reads the files and answers in a few steps (at most 6 model turns); it can't write, deploy, ask you questions or use the web, and it takes no restore point. It still costs a little, against the same caps. A Discuss run isn't a build step, so **Resume** ignores it.
+
+### Jobs and email
+
+A built app can run scheduled jobs: Kaisen lists them under `jobs` in `kaisen.json` (name, UTC schedule, command) and deploys them as normal [scheduled jobs](#15b-scheduled-jobs-and-one-off-runs), with the same limits (3 per app, no more often than every 5 minutes, spread start times). Jobs you add yourself count toward the same limit, and Kaisen only removes jobs it created.
+
+For email, Kaisen uses an HTTPS email API (Resend by default), because outbound SMTP is blocked. It asks you for two build secrets, `EMAIL_API_KEY` and `EMAIL_FROM` (a sender your provider has verified), and the app skips sending, with a notice, until they're set. Kaisen also follows built-in guidance for editable content, search, other languages and realtime updates.
+
 ### Kaisen limits
 
 Everything that caps what Kaisen can do. Defaults come from the platform and show on the settings page; the fixed numbers below can't be raised by administrators without a platform change.
@@ -1113,10 +1226,10 @@ Everything that caps what Kaisen can do. Defaults come from the platform and sho
 - Tests: the command is up to 300 characters, runs for up to 120 seconds, and only the last part of its output (about 4 KB) is kept. The test can't see database, bucket or platform variables.
 - Reviewer: up to 5 findings of 400 characters and 8 model calls per review; one fix round.
 - Package steward: up to 8 findings of 300 characters, 6 model calls and 40 package names per pass; one fix round.
-- Previews are one web process: no background workers or cron, and no email.
+- Previews are one web process: no background workers and no direct SMTP (see "Jobs and email").
 
 ### Not supported yet
 
 - Test results need the updated runtime image on this instance; until then the Tests row says there's no result yet.
-- Background workers, cron jobs and email sending in built apps.
+- Always-on background workers, and direct SMTP, in built apps.
 - Removing a database, bucket or volume from a built app, or changing a database's engine, after it has been added.

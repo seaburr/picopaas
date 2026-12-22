@@ -7,6 +7,14 @@ background on each item if you want it.
 
 ## Open questions
 
+- **Cluster memory headroom (SRE, 2026-12-21).** The cluster is one node: memory 83% requested, 78% actually used. The new scheduled jobs/runs are being shipped with small fixed requests, a lower PriorityClass (jobs never evict apps), a cluster-wide cap of 3 active job pods and minute jitter, so they fit. But general headroom is thin. Want a request drafted for a second node or a bigger node (cost in the request)? Not urgent; no action needed for this wave.
+
+- **Kaisen AI gateway (research only, 2026-12-21): build it?** Research: [research/kaisen-ai-gateway-2026-12-21.md](research/kaisen-ai-gateway-2026-12-21.md). Recommendation: an opt-in proxy in the PicoPaaS API that lets built apps call Claude on the project's key with per-app hashed tokens, a Haiku-default model allowlist, a per-app daily cap (~$0.50), non-streaming text only in v1, no content stored; effort M. Six questions in the doc (opt-in vs default, caps, streaming, separate runtime key, reseller concerns). Not building until you say so.
+
+- **K217 (security, deploy hook): decided by the manager 2026-12-21 under the wave latitude:** create/rotate/revoke is owner-only, the hook records its creator and is revoked when that person loses ownership; the token can also go in an `Authorization: Bearer` header (K218). K219/K220 being fixed; K221 accepted unless you object.
+
+- **Wave 2026-12-21: calls I made, say if you disagree.** New features this wave: scheduled jobs + one-off run, outbound notifications (Slack/Discord/webhook), inbound deploy hook, manual sleep/wake, Kaisen project instructions and Discuss mode (research: docs/research/platform-features-2026-12-21.md, kaisen-features-2026-12-21.md). (1) A sleeping app still counts against the app cap, but its CPU/RAM stop counting toward quota until it wakes (wake re-checks quota). (2) Deploy hooks can only change the tag/digest within the app's existing image repository, never the repository.
+
 - **Kaisen app foundation (2026-12-19), design in `docs/design/kaisen-foundation.md`.** Sign-in, admin portal and telemetry as a platform-maintained library a build opts into. My defaults, which I'll build with unless you say otherwise:
   1. Default sign-up policy: `closed` (admin creates accounts). Alternatives: `invite`, `open`.
   2. Who can reveal a build's admin password: only the build's creator (security review recommends this over project owners too).
@@ -105,6 +113,8 @@ background on each item if you want it.
   Recommend verifying on flavor change too (one line). Admin-only, availability only. OK to add?
 
 
+
+- **Wave 2026-12-21 security review (K223-K235): decided by the manager under the wave latitude, being fixed.** K228: headroom only for apps with an enabled job or an active run. K229: suspension, kill switch and sleep also stop in-flight job pods. K234: notes only, made prominent per template (plus image tags verified). K227 and the LOWs (K223-K226, K230, K231, K235) fixed this wave; K232/K233 accepted (INFO). Say if you disagree.
 
 ## To-dos (only you can do these)
 

@@ -136,10 +136,16 @@ Next: re-pin the runtime image so generated tests report; run-level undo and dif
   no infra, buildable anytime; (b) auto-sleep after idle + a platform "wake this app" page that scales to 1 and
   redirects (needs the traffic signal); (c) a real activator (new infra). Chas deferred the whole item for now.
 
+## Shipped (2026-12-21 wave)
+- Scheduled jobs (cron) per app and one-off runs (`picopaas run`, `picopaas cron`): small job pods, `picopaas-job` priority class, schedule jitter, cluster run cap. See USER_GUIDE 15b.
+- Outbound notifications (Slack, Discord, signed webhook): retries, throttling, test send. See USER_GUIDE 15a.
+- Deploy hook for CI (owner-only, Bearer token) and manual Sleep/Wake (`picopaas sleep` / `wake`; option (a) of scale-to-zero below). Auto-sleep on idle and a wake-on-request activator stay deferred.
+- Five templates (Wakapi, Pocket ID, Shiori, HedgeDoc, Actual Budget); Kaisen project instructions, build notes, Discuss mode, `jobs` in `kaisen.json`, email-API guidance and PostgreSQL-preferred engine offering.
+
+## Researched, parked
+- **AI gateway** (an opt-in proxy so built apps can call Claude on the project's key, with per-app caps). Researched 2026-12-21, not built; the decision is open in QUESTIONS.md and the research is in `docs/research/kaisen-ai-gateway-2026-12-21.md`. Today a built app uses a key the owner adds as a build secret.
+
 ## Backlog (free, common on other PaaS)
-- Scheduled jobs (cron) per app — a k8s CronJob running the app image with a command.
-- One-off run (`picopaas run <app> -- <cmd>`) — a short-lived Job with the app's env.
-- Outbound deploy webhooks (Slack/Discord) — reuse the registry SSRF guard for the user URL.
 - Build from a Dockerfile/source in-cluster (kaniko/BuildKit Job → GHCR). Highest-impact (removes the
   "bring a prebuilt public image" barrier) but the one item that adds real node CPU/disk at build time, so
   opt-in + quota-bounded, not strictly free.

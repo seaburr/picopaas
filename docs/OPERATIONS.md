@@ -136,3 +136,9 @@ Secret-less pod (`deploy/platform/kaisen-imgproc.yaml`, same image, `python -m a
 - Check: `kubectl -n picopaas-system get deploy,pod,networkpolicy -l app=kaisen-imgproc` and `kubectl -n picopaas-system logs deploy/kaisen-imgproc`.
 - Before enabling uploads: measure peak memory (`kubectl top pod`) with a ~8 MP image; verify `SELECT @@max_allowed_packet` on the managed MySQL is >= 16777216 (`doctl databases configuration get <db-id> --engine mysql`, or the DO console, Settings > Configuration).
 - Rollback: `kubectl -n picopaas-system delete deploy,svc,networkpolicy,sa kaisen-imgproc` (uploads flag stays off; nothing else depends on it).
+
+## Priority classes
+- `deploy/platform/priorityclass.yaml` holds two classes: `picopaas-platform` (1000000, control plane) and `picopaas-job` (-100, scheduled job and one-off run pods). Both are `preemptionPolicy: Never` and not the global default, so apps keep priority 0: a job pod never displaces an app and can be preempted by one.
+- `deploy.yml` applies the file (its kubeconfig is cluster-admin via doctl, so cluster-scoped PriorityClasses are fine; no bootstrap run needed). The platform ServiceAccount itself needs no PriorityClass permission: pods only reference the class by name, and admission checks it.
+- App namespaces' `app-quota` has no `scopeSelector` on priority classes, so nothing blocks pods from using `picopaas-job`.
+- Rollback: a pod naming a missing class is rejected, so remove the reference first, then `kubectl delete priorityclass picopaas-job`.
