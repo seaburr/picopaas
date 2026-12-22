@@ -8,6 +8,7 @@ import AppStatusNote from '../components/AppStatusNote.vue'
 import KaisenTag from '../components/KaisenTag.vue'
 import HostLink from '../components/HostLink.vue'
 import IconButton from '../components/IconButton.vue'
+import TableSkeleton from '../components/TableSkeleton.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { ApiError } from '../api/client'
 import { appStatus } from '../composables/statusTone'
@@ -114,7 +115,7 @@ function overCapTip(app: App) {
 
 const projectName = computed(() => projectLabel(project.value))
 useProjectTitle('Apps', projectName)
-const noteRow = (a: App) => !!a.last_event || ['suspended', 'pending', 'deploying', 'error'].includes(appStatus(a))
+const noteRow = (a: App) => !!a.last_event || ['suspended', 'sleeping', 'pending', 'deploying', 'error'].includes(appStatus(a))
 
 // Attached add-ons: PSQL | MySQL | Disk | Blob.
 const isPg = (a: App) => !!a.want_db && a.db_engine === 'pg'
@@ -154,12 +155,7 @@ const MARKS = [
       <IconButton label="Retry" @click="load" />
     </div>
 
-    <ul v-if="loading" class="border-t border-pico-border" aria-busy="true" aria-label="Loading apps">
-      <li v-for="n in 3" :key="n" class="border-b border-pico-border py-3">
-        <div class="h-4 w-40 animate-pulse rounded-sm bg-pico-muted" />
-        <div class="mt-2 h-3 w-64 max-w-full animate-pulse rounded-sm bg-pico-muted" />
-      </li>
-    </ul>
+    <TableSkeleton v-if="loading" label="Loading apps" :rows="3" :cols="5" />
 
     <div v-else-if="!error && store.apps.length === 0" class="sec sec-pad max-w-2xl">
       <h2 class="section-title">Deploy your first app</h2>
@@ -209,7 +205,7 @@ const MARKS = [
                 <td>
                   <div class="row-acts [&>*]:ml-0! flex-nowrap gap-x-2.5 whitespace-nowrap">
                     <RouterLink :to="`/apps/${app.id}`" class="row-act" :aria-label="`View health of ${app.name}`">Health</RouterLink>
-                    <button type="button" class="row-act" :aria-label="app.status === 'suspended' ? `Restart ${app.name} (unavailable while suspended)` : `Restart ${app.name}`" :disabled="app.status === 'suspended' || restarting === app.id" @click="askRestart(app)">Restart</button>
+                    <button type="button" class="row-act" :aria-label="app.status === 'suspended' ? `Restart ${app.name} (unavailable while suspended)` : `Restart ${app.name}`" :disabled="app.status === 'suspended' || app.status === 'sleeping' || restarting === app.id" @click="askRestart(app)">Restart</button>
                     <span v-if="app.status === 'suspended'" class="row-act" aria-disabled="true" role="link" :aria-label="`Settings for ${app.name} (suspended: contact the administrator)`">Settings</span>
                     <RouterLink v-else :to="`/apps/${app.id}/edit`" class="row-act" :aria-label="`Settings for ${app.name}`">Settings</RouterLink>
                   </div>
@@ -218,7 +214,7 @@ const MARKS = [
               <tr v-if="noteRow(app)">
                 <td colspan="10" class="!pt-0 text-sm">
                   <p v-if="app.last_event" class="meta">{{ eventNote(app.last_event, now) }}</p>
-                  <AppStatusNote v-if="['suspended', 'pending', 'deploying', 'error'].includes(appStatus(app))" compact :app="app" :restarting="restarting === app.id" @restart="askRestart(app)" />
+                  <AppStatusNote v-if="['suspended', 'sleeping', 'pending', 'deploying', 'error'].includes(appStatus(app))" compact :app="app" :restarting="restarting === app.id" @restart="askRestart(app)" />
                 </td>
               </tr>
             </template>
@@ -242,12 +238,12 @@ const MARKS = [
             <KaisenTag v-if="app.kaisen_build_id" :to="`/kaisen/${app.kaisen_build_id}`" />
           </p>
           <p v-if="app.last_event" class="meta mt-1">{{ eventNote(app.last_event, now) }}</p>
-          <div v-if="['suspended', 'pending', 'deploying', 'error'].includes(appStatus(app))" class="mt-1">
+          <div v-if="['suspended', 'sleeping', 'pending', 'deploying', 'error'].includes(appStatus(app))" class="mt-1">
             <AppStatusNote compact :app="app" :restarting="restarting === app.id" @restart="askRestart(app)" />
           </div>
           <div class="row-acts mt-1 justify-start gap-x-5">
             <RouterLink :to="`/apps/${app.id}`" class="row-act max-xl:min-h-[44px]!" :aria-label="`View health of ${app.name}`">Health</RouterLink>
-            <button type="button" class="row-act max-xl:min-h-[44px]!" :aria-label="`Restart ${app.name}`" :disabled="app.status === 'suspended' || restarting === app.id" @click="askRestart(app)">Restart</button>
+            <button type="button" class="row-act max-xl:min-h-[44px]!" :aria-label="`Restart ${app.name}`" :disabled="app.status === 'suspended' || app.status === 'sleeping' || restarting === app.id" @click="askRestart(app)">Restart</button>
             <span v-if="app.status === 'suspended'" class="row-act max-xl:min-h-[44px]!" aria-disabled="true" role="link" :aria-label="`Settings for ${app.name} (suspended)`">Settings</span>
             <RouterLink v-else :to="`/apps/${app.id}/edit`" class="row-act max-xl:min-h-[44px]!" :aria-label="`Settings for ${app.name}`">Settings</RouterLink>
           </div>

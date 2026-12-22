@@ -45,7 +45,7 @@ function read(path: string) { start.value = path; reading.value = true }
 <template>
   <div class="mt-2 space-y-2 rounded-md border border-pico-border bg-pico-bg p-3" aria-live="polite">
     <p v-if="title" class="text-sm font-medium text-zinc-200">{{ title }}</p>
-    <p v-if="loading" class="text-sm text-zinc-300 motion-safe:animate-pulse">Loading changes…</p>
+    <p v-if="loading" class="text-sm text-zinc-300 motion-safe:animate-pulse" aria-busy="true">Loading changes…</p>
     <div v-else-if="error" class="alert-error flex items-center justify-between gap-2">
       <span>{{ error }}</span>
       <IconButton label="Retry" sm @click="fetchDiff" />

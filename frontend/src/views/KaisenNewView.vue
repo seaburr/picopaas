@@ -303,7 +303,7 @@ async function startWithout() {
             <span v-if="filled?.kind === 'starter'" class="text-xs text-zinc-300" role="status" data-testid="starter-note">Name and brief filled from {{ filled.label }}.<template v-if="undo">{{ ' ' }}<button type="button" class="link" @click="undoStarter">Undo</button></template></span>
           </div>
           <p class="help mb-2">Fills the name and brief above and replaces what is there. Nothing starts until you press Start building. Cost is one recorded run on Haiku 5.5; yours will differ.</p>
-          <table class="tbl tbl-stack">
+          <table class="tbl tbl-stack tbl-compact">
             <colgroup><col class="w-[18%]"><col><col class="w-[16%]"><col class="w-[9%]"><col class="w-36"></colgroup>
             <thead><tr><th>Starter</th><th>What it builds</th><th>Storage</th><th>Cost</th><th class="text-right"><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>

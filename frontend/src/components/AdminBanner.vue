@@ -58,7 +58,7 @@ async function save() {
     </div>
     <div class="space-y-(--field-gap) px-3 py-3">
       <div v-if="loadError" role="alert" class="alert-error">{{ loadError }}</div>
-      <p v-else-if="!loaded" class="text-sm text-zinc-400" role="status">Loading banner…</p>
+      <p v-else-if="!loaded" class="text-sm text-zinc-400" role="status" aria-busy="true">Loading banner…</p>
       <form v-else class="space-y-(--field-gap)" novalidate @submit.prevent="save">
         <p class="help">A one-line notice shown above every page, including the sign-in page, to everyone. Plain text.</p>
         <label class="flex items-center gap-2 text-sm text-zinc-200">

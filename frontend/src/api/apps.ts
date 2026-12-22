@@ -99,3 +99,6 @@ export const getAppAdvice = (id: number) => apiFetch<{ findings: AdviceFinding[]
 
 // Live aggregate for the wiring diagram on the App health page (members and admins; 404 otherwise).
 export const getWiring = (id: number) => apiFetch<import('../types').Wiring>(`/apps/${id}/wiring`)
+
+export const sleepApp = (id: number) => apiFetch<App>(`/apps/${id}/sleep`, { method: 'POST' })
+export const wakeApp = (id: number) => apiFetch<App>(`/apps/${id}/wake`, { method: 'POST' })

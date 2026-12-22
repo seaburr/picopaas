@@ -303,7 +303,7 @@ const DOCS = [
           <details class="disc" :open="isOpen('projects')" @toggle="onToggle('projects', $event)">
             <summary><SideLink to="/projects" :cur="path === '/projects'">Projects</SideLink></summary>
             <ul>
-              <li v-if="!projects.loaded && !projects.loadError"><p class="sub-note">Loading…</p></li>
+              <li v-if="!projects.loaded && !projects.loadError"><p class="sub-note" aria-busy="true">Loading…</p></li>
               <li v-else-if="projects.loadError"><p class="sub-note">Couldn't load projects. <button type="button" @click="projects.load().then(ensureLoaded)">Retry</button></p></li>
               <li v-for="p in projects.projects" :key="p.id">
                 <details class="disc" :open="isOpen(`p:${p.id}`)" @toggle="onToggle(`p:${p.id}`, $event)">

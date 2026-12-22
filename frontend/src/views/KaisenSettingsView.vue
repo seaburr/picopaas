@@ -8,6 +8,7 @@ import PasswordField from '../components/PasswordField.vue'
 import PreviewBadge from '../components/PreviewBadge.vue'
 import { ApiError } from '../api/client'
 import { getKaisenSettings, getKaisenSpend, saveKaisenSettings, testKaisen } from '../api/kaisen'
+import { relTime } from '../composables/appUi'
 import { fmtUsd } from '../composables/kaisen'
 import { useKaisenStore } from '../stores/kaisen'
 import { useProjectsStore } from '../stores/projects'
@@ -48,12 +49,15 @@ const form = reactive({
   clear_github_token: false,
   web_access: false,
   web_domains: '',
+  instructions: '',
 })
 
 const pid = computed(() => Number(props.pid))
 const { project: curProject, suspended: projSuspended } = useProjectSuspension(() => pid.value)
 const projName = computed(() => projectLabel(curProject.value))
 useProjectTitle('Kaisen settings', projName)
+const insMax = computed(() => s.value?.instructions_max ?? 0)
+const insBy = computed(() => (s.value?.instructions_updated_at ? `Last edited ${s.value.instructions_updated_by ? `by ${s.value.instructions_updated_by} ` : ''}${relTime(s.value.instructions_updated_at)}.` : ''))
 const readOnly = computed(() => (!!s.value && !s.value.can_edit) || projSuspended.value)
 
 function fill(v: KaisenSettings) {
@@ -61,7 +65,7 @@ function fill(v: KaisenSettings) {
   Object.assign(form, {
     anthropic_key: '', clear_anthropic_key: false, github_token: '', clear_github_token: false,
     model: v.model, effort: v.effort, reviewer: v.reviewer === 'on', reviewer_model: v.reviewer_model || v.reviewer_default_model || v.model, package_steward: v.package_steward !== 'off', plan_first: v.plan_first === true, cap_run: v.cap_run, cap_day: v.cap_day, cap_build: v.cap_build,
-    web_access: v.web_access, web_domains: (v.web_allowed_domains ?? []).join('\n'),
+    web_access: v.web_access, web_domains: (v.web_allowed_domains ?? []).join('\n'), instructions: v.instructions ?? '',
   })
 }
 const snapshot = () => JSON.stringify(form)
@@ -106,6 +110,7 @@ async function save() {
     web_access: form.web_access,
     web_allowed_domains: form.web_domains.split('\n').map((d) => d.trim()).filter(Boolean),
   }
+  if (s.value?.instructions !== undefined) payload.instructions = form.instructions
   if (form.anthropic_key) payload.anthropic_key = form.anthropic_key
   if (form.clear_anthropic_key) payload.clear_anthropic_key = true
   if (form.github_token) payload.github_token = form.github_token
@@ -232,6 +237,17 @@ async function test(which: 'anthropic') {
         </section>
 
         <KaisenMemberLimits v-if="pid" :project-id="pid" />
+
+        <section v-if="s.instructions !== undefined" class="sec sec-pad space-y-3" aria-labelledby="ks-instr">
+          <h2 id="ks-instr" class="section-title">Project instructions</h2>
+          <p class="help">Applied to every build in this project, after the platform rules. They can't override those rules. Never put secrets here.</p>
+          <div>
+            <label for="ks-instructions" class="label">Instructions</label>
+            <textarea id="ks-instructions" v-model="form.instructions" class="input" rows="6" :maxlength="insMax || undefined" :disabled="readOnly" :aria-invalid="!!fieldErr.instructions" aria-describedby="ks-instr-meta" />
+            <p v-if="fieldErr.instructions" class="field-error whitespace-pre-wrap" role="alert">{{ fieldErr.instructions }}</p>
+            <p id="ks-instr-meta" class="meta mt-1 flex flex-wrap gap-x-3"><span v-if="insMax" class="mono" :class="form.instructions.length >= insMax ? 'text-danger-light' : ''">{{ form.instructions.length }} / {{ insMax }}</span><span v-if="insBy">{{ insBy }}</span></p>
+          </div>
+        </section>
 
         <section class="sec sec-pad space-y-3" aria-labelledby="ks-web">
           <h2 id="ks-web" class="section-title">Web access</h2>

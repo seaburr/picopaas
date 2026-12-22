@@ -20,6 +20,10 @@ const busy = computed(() => props.app.status === 'deploying')
     Suspended by an administrator. Contact the administrator to restore it.
   </div>
 
+  <p v-else-if="app.status === 'sleeping' || app.sleeping" class="text-sm text-zinc-300" data-testid="sleeping-note">
+    App is sleeping. Its URL isn't answering and scheduled jobs are paused. Your database, bucket and domains are kept.
+  </p>
+
   <p v-else-if="updating" class="text-sm text-zinc-300">
     <template v-if="!compact">A new version is being rolled out. The current version stays live until it's ready.</template>
   </p>

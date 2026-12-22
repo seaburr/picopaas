@@ -87,7 +87,7 @@ test.describe('composer', () => {
     await box.press('Control+Enter')
     await expect.poll(() => posts().length).toBe(1)
     expect(posts()[0].path).toBe('/feedback')
-    expect(posts()[0].body).toEqual({ text: 'first line\nsecond line' })
+    expect(posts()[0].body).toEqual({ text: 'first line\nsecond line', mode: 'build' })
     await expect(box).toHaveValue('')
 
     await box.fill('from the Mac')

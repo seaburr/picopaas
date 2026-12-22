@@ -5,6 +5,7 @@ import AppNotFound from '../components/AppNotFound.vue'
 import AppStatusNote from '../components/AppStatusNote.vue'
 import BuildFiles from '../components/BuildFiles.vue'
 import BuildFilesDrawer from '../components/BuildFilesDrawer.vue'
+import KaisenInstructions from '../components/KaisenInstructions.vue'
 import BuildConversation from '../components/BuildConversation.vue'
 import BuildOutputFields from '../components/BuildOutputFields.vue'
 import BuildLastDeployment from '../components/BuildLastDeployment.vue'
@@ -30,7 +31,7 @@ import { useAuthStore } from '../stores/auth'
 import { useKaisenStore } from '../stores/kaisen'
 import { projectKaisen, projectLabel } from '../utils/paths'
 import { useToastStore } from '../stores/toast'
-import type { App, KaisenBuildDetail, KaisenPushJob, KaisenSettings } from '../types'
+import type { App, KaisenBuildDetail, KaisenPushJob, KaisenRunMode, KaisenSettings } from '../types'
 import SuspendedBanner from '../components/SuspendedBanner.vue'
 import { SUSPENDED_TITLE, useProjectSuspension } from '../composables/projectSuspension'
 
@@ -264,10 +265,10 @@ async function act(kind: string, fn: () => Promise<KaisenBuildDetail>, ok?: stri
     busy.value = ''
   }
 }
-async function sendChange(text?: string) {
+async function sendChange(text?: string, mode: KaisenRunMode = 'build') {
   const t = (text ?? feedback.value).trim()
   if (!t) return
-  if (await act('feedback', () => sendFeedback(buildId.value, t))) feedback.value = ''
+  if (await act('feedback', () => sendFeedback(buildId.value, t, mode))) feedback.value = ''
 }
 const FIX_TEXT = 'The preview is failing. Read the deploy logs with deploy_preview, find the cause and fix it.'
 const TESTS_FIX_TEXT = 'The generated tests are failing. Read the test output with deploy_preview and fix it.'
@@ -516,7 +517,7 @@ async function doDelete() {
               v-model="feedback" :build="build" :now="now" :you="you" :summary="build.uploads" :can-pick="!feedbackReason" :can-resume="canRun && !active" :resuming="busy === 'resume'"
               :draft="build.runs.length === 0 && !active && build.status === 'idle' && !forkedFrom" :starting="busy === 'resume'" :locked="composerLocked" :locked-attach="attachLocked" :can-attach="canRun && !active" :busy="busy === 'feedback'" :hint="hint"
               :can-run="canRun" :active-run="activeRun" :first-run="firstRun" :interrupting="busy === 'interrupt'" :interrupt-error="interruptErr" :answer-busy="answerBusy" :can-stop="canRun && !!waitingRun" :stopping="busy === 'stop'"
-              @submit="(p) => sendChange(p.text)" @answer="answer" @dismiss="dismiss" @interrupt="interrupt" @stop="confirmStop = true" @resume="resume" @start="resume" @open-files="openFiles" @changed="load(false)"
+              @submit="(p) => sendChange(p.text, p.mode)" @answer="answer" @dismiss="dismiss" @interrupt="interrupt" @stop="confirmStop = true" @resume="resume" @start="resume" @open-files="openFiles" @changed="load(false)"
             />
           </section>
 
@@ -636,6 +637,8 @@ async function doDelete() {
               </details>
 
               <BuildFoundation v-if="build.foundation" :key="build.id" :build-id="build.id" :foundation="build.foundation" :hostname="build.app_hostname" :is-creator="you" />
+
+              <KaisenInstructions v-if="build.instructions" :build-id="build.id" :project-id="build.project_id" :instructions="build.instructions" :can-edit="canRun" :now="now" @changed="(ins) => { if (build) build = { ...build, instructions: ins } }" />
 
               <BuildSecrets :build-id="build.id" :secrets="build.secrets ?? []" :can-edit="canRun" :can-deploy="canRun && !!build.app_id && !active" :deploying="busy === 'deploy'" @changed="(sec) => { if (build) build = { ...build, secrets: sec } }" @deploy="deployAgain" />
 

@@ -68,7 +68,7 @@ async function download(setId: number) {
 <template>
   <div class="py-2 text-xs" aria-live="polite">
     <div v-if="error" role="alert" class="alert-error">{{ error }}</div>
-    <p v-else-if="!data" class="text-zinc-400" role="status">Loading backups…</p>
+    <p v-else-if="!data" class="text-zinc-400" role="status" aria-busy="true">Loading backups…</p>
     <template v-else>
       <p class="mb-2 text-zinc-400">
         {{ data.app_name }}<template v-if="data.deleted"> (deleted<template v-if="data.purge_after">, purged after {{ stamp(data.purge_after) }}</template>)</template>.

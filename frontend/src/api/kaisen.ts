@@ -1,4 +1,4 @@
-import type { KaisenFoundationAdmin, KaisenDiff, KaisenRestoreResult, KaisenSnapshot, KaisenBuild, KaisenBuildSecret, KaisenMembers, KaisenSecretsResult, KaisenBuildDetail, KaisenFile, KaisenOutputPayload, KaisenSettings, KaisenSettingsPayload, KaisenSpend, KaisenTestResult } from '../types'
+import type { KaisenInstructions, KaisenRunMode, KaisenFoundationAdmin, KaisenDiff, KaisenRestoreResult, KaisenSnapshot, KaisenBuild, KaisenBuildSecret, KaisenMembers, KaisenSecretsResult, KaisenBuildDetail, KaisenFile, KaisenOutputPayload, KaisenSettings, KaisenSettingsPayload, KaisenSpend, KaisenTestResult } from '../types'
 import { apiFetch } from './client'
 
 // Matches docs/design/kaisen-ui.md section 9 (app/kaisen routers).
@@ -19,7 +19,10 @@ export const deleteBuild = (id: number, deleteApp: boolean) =>
   apiFetch<void>(`/kaisen/builds/${id}?delete_app=${deleteApp ? 'true' : 'false'}`, { method: 'DELETE' })
 export const runBuild = (id: number) => post<KaisenBuildDetail>(`/kaisen/builds/${id}/run`)
 export const interruptRun = (id: number, runId: number) => post<KaisenBuildDetail>(`/kaisen/builds/${id}/runs/${runId}/interrupt`)
-export const sendFeedback = (id: number, text: string) => post<KaisenBuildDetail>(`/kaisen/builds/${id}/feedback`, { text })
+export const sendFeedback = (id: number, text: string, mode: KaisenRunMode = 'build') =>
+  post<KaisenBuildDetail>(`/kaisen/builds/${id}/feedback`, { text, mode })
+export const saveBuildInstructions = (id: number, text: string) =>
+  apiFetch<KaisenInstructions>(`/kaisen/builds/${id}/instructions`, { method: 'PUT', body: JSON.stringify({ text }) })
 export const stopWaitingRun = (id: number, runId: number) => post<KaisenBuildDetail>(`/kaisen/builds/${id}/runs/${runId}/stop`)
 export const answerInbox = (id: number, itemId: number, text: string) =>
   post<KaisenBuildDetail>(`/kaisen/builds/${id}/inbox/${itemId}/answer`, { text })

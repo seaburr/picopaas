@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useProjectsStore } from '../stores/projects'
 import { projectApps, projectLabel, projectNewApp } from '../utils/paths'
+import TableSkeleton from '../components/TableSkeleton.vue'
+import RowMenu, { type RowMenuItem } from '../components/RowMenu.vue'
 import { ApiError } from '../api/client'
 import { dbEngineLabel } from '../composables/appUi'
 import { listTemplates, type AppTemplate } from '../api/templates'
@@ -52,6 +54,14 @@ function cancelPick() {
   picking.value = null
   nextTick(() => (document.querySelector(`[data-use-template="${id}"]`) as HTMLElement | null)?.focus())
 }
+// Secondary actions live in "More…"; the template's own docs open in a new tab.
+function moreItems(t: AppTemplate): RowMenuItem[] {
+  const open = (url: string) => () => void window.open(url, '_blank', 'noopener,noreferrer')
+  const items: RowMenuItem[] = []
+  if (t.docs_url) items.push({ label: 'Setup guide', run: open(t.docs_url) })
+  if (t.upstream_docs_url) items.push({ label: `${docsName(t)} documentation`, run: open(t.upstream_docs_url) })
+  return items
+}
 function go(t: AppTemplate, pid: number | null) {
   router.push({ path: pid !== null ? projectNewApp(pid) : '/apps/new', query: { template: t.id } })
 }
@@ -78,11 +88,11 @@ onMounted(async () => {
 
     <p v-if="offNotes.length" class="alert-warn mb-3 max-w-3xl">Off on this instance: {{ offNotes.join(', ') }}. Templates that need them are marked below; templates with an optional volume deploy without it, and data on scratch disk is lost on restart.</p>
 
-    <div v-if="loading" class="text-sm text-zinc-400" aria-busy="true">Loading…</div>
+    <TableSkeleton v-if="loading" label="Loading templates" :rows="6" :cols="5" />
     <div v-else-if="error" role="alert" class="alert-error">{{ error }}</div>
     <p v-else-if="!templates.length" class="meta">No templates are available.</p>
     <table v-else class="tbl tbl-stack">
-      <colgroup><col class="w-[14%]"><col><col class="w-[12%]"><col class="w-[22%]"><col class="w-72"></colgroup>
+      <colgroup><col class="w-[14%]"><col><col class="w-[12%]"><col class="w-[22%]"><col class="w-56"></colgroup>
       <thead><tr><th>Template</th><th>Description</th><th>Add-ons</th><th>Image</th><th class="text-right"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>
         <template v-for="t in templates" :key="t.id">
@@ -105,8 +115,7 @@ onMounted(async () => {
           <td>
             <div class="row-acts flex-wrap gap-x-4 md:flex-nowrap md:whitespace-nowrap [&>*]:ml-0!">
               <button type="button" class="row-act" :class="t.available !== false && 'text-white'" :disabled="t.available === false" :data-use-template="t.id" @click="chooseTemplate(t)">Use this template</button>
-              <a v-if="t.docs_url" :href="t.docs_url" target="_blank" rel="noopener noreferrer" class="row-act">Setup guide</a>
-              <a v-if="t.upstream_docs_url" :href="t.upstream_docs_url" target="_blank" rel="noopener noreferrer" class="row-act" :title="`${docsName(t)} documentation`">Docs<span class="sr-only"> ({{ docsName(t) }})</span></a>
+              <RowMenu v-if="moreItems(t).length" :label="`More actions for ${t.name}`" :items="moreItems(t)" />
             </div>
           </td>
         </tr>

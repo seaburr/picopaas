@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import TableSkeleton from '../components/TableSkeleton.vue'
 import IconButton from '../components/IconButton.vue'
 import { useAuthStore } from '../stores/auth'
 import { useProjectsStore } from '../stores/projects'
@@ -35,7 +36,7 @@ function open(p: Project, to: 'apps' | 'kaisen') {
       <span>{{ projects.loadError }}</span>
       <IconButton text="Retry" label="Retry" @click="projects.load()" />
     </div>
-    <div v-else-if="!projects.loaded" class="text-sm text-zinc-400" aria-busy="true">Loading…</div>
+    <TableSkeleton v-else-if="!projects.loaded" label="Loading projects" :rows="3" :cols="5" />
     <p v-else-if="projects.projects.length === 0" class="meta">No projects yet. <RouterLink to="/projects/new" class="link">Create one</RouterLink>.</p>
 
     <template v-else>

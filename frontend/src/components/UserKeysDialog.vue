@@ -108,7 +108,7 @@ async function confirmRevoke() {
     <div v-if="user" class="p-4">
       <h2 :id="`${uid}-title`" class="section-title">API keys: {{ user.email }}</h2>
       <p v-if="error" role="alert" class="alert-error mt-2">{{ error }}</p>
-      <p v-if="loading" class="mt-2 text-sm text-zinc-400" role="status">Loading…</p>
+      <p v-if="loading" class="mt-2 text-sm text-zinc-400" role="status" aria-busy="true">Loading…</p>
       <p v-else-if="!error && keys.length === 0" class="mt-2 text-sm text-zinc-400">This user has no API keys.</p>
       <div v-else-if="keys.length" class="mt-3">
         <table class="tbl tbl-stack">

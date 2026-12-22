@@ -169,7 +169,7 @@ const scopeLabel = (s?: ApiKeyScope) => (s === 'read' ? 'Read-only' : 'Full')
 
     <div v-if="error" class="alert-error mt-3" role="alert">{{ error }}</div>
 
-    <div v-if="loading" class="mt-4 text-sm text-zinc-400">Loading…</div>
+    <div v-if="loading" class="mt-4 text-sm text-zinc-400" aria-busy="true">Loading…</div>
 
     <div v-else-if="store.keys.length === 0" class="mt-4">
       <h3 class="text-sm font-medium text-white">No API keys yet</h3>

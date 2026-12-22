@@ -157,6 +157,7 @@ export interface App {
   want_storage: boolean
   allow_sensitive_paths?: boolean
   status: string
+  sleeping?: boolean // manual sleep: scaled to 0, status "sleeping"
   updating?: boolean // true = a new version is rolling out while the current one stays live
   status_detail: string | null
   // short machine code: image_pull | crash_loop | oom | not_ready | quota | root_image | unknown
@@ -767,9 +768,22 @@ export interface KaisenBuild {
 // Build detail of a fork: name null = the source build was deleted.
 export interface KaisenForkedFrom { id: number; name: string | null; snapshot_id: number | null; secret_names: string[] }
 
+export type KaisenRunMode = 'build' | 'discuss'
+
+export interface KaisenInstructions {
+  project: string
+  project_updated_at: string | null
+  project_updated_by: string | null
+  build: string
+  build_updated_at: string | null
+  build_updated_by: string | null
+  max: number
+}
+
 export interface KaisenRun {
   id: number
   kind: 'build' | 'feedback' | 'resume'
+  mode?: KaisenRunMode // 'discuss': questions about the code, no files change
   status: BuildStatus
   summary: string | null
   request?: string | null // the full message that started a feedback run
@@ -847,6 +861,7 @@ export interface KaisenBuildDetail extends KaisenBuild {
   forked_from?: KaisenForkedFrom | null
   browser_errors?: KaisenBrowserErrors
   foundation?: KaisenFoundation | null // null/absent when the build doesn't use the app foundation
+  instructions?: KaisenInstructions
 }
 
 // Never carries the password; GET reveal_path returns it once, to the build's creator.
@@ -1074,6 +1089,10 @@ export interface KaisenSettings {
   web_domains_max: number
   brief_max?: number
   feedback_max?: number
+  instructions?: string
+  instructions_max?: number
+  instructions_updated_at?: string | null
+  instructions_updated_by?: string | null
   can_edit: boolean
   updated_at: string | null
 }
@@ -1094,6 +1113,7 @@ export interface KaisenSettingsPayload {
   clear_github_token?: boolean
   web_access?: boolean
   web_allowed_domains?: string[]
+  instructions?: string
 }
 
 export interface KaisenSpend {
@@ -1203,3 +1223,90 @@ export interface WiringNode {
 }
 export interface WiringEdge { from: string; to: string; kind: 'uses' | 'backed_up_to' | 'routes' | 'references' | string; label: string }
 export interface Wiring { app: WiringApp; nodes: WiringNode[]; edges: WiringEdge[] }
+
+// app/routers/notifications.py. The URL is write-only: only `url_masked` (https://host/...) comes back.
+export type NotifyKind = 'slack' | 'discord' | 'webhook'
+export interface NotificationChannel {
+  id: number
+  kind: NotifyKind
+  name: string
+  url_masked: string
+  events: string[]
+  enabled: boolean
+  last_status: 'sent' | 'retrying' | 'failed' | null
+  last_error: string | null
+  last_attempt_at: string | null
+  last_success_at: string | null
+  created_at: string
+  signing_secret?: string | null // webhook, create response only
+}
+export interface NotificationList {
+  channels: NotificationChannel[]
+  events: Record<string, string>
+  max_channels: number
+}
+export interface NotificationInput {
+  kind: NotifyKind
+  name: string
+  url: string
+  events: string[]
+  enabled: boolean
+}
+
+// Scheduled jobs and one-off runs (app/routers/jobs.py).
+export type FiringStatus = 'pending' | 'running' | 'succeeded' | 'failed'
+export interface JobFiring {
+  name: string
+  status: FiringStatus
+  reason: string | null
+  created_at: string | null
+  started_at: string | null
+  finished_at: string | null
+}
+export interface AppJob {
+  id: number
+  name: string
+  schedule: string
+  // What actually runs: the backend spreads minute-0 and */N schedules by a per-app offset. Absent on older servers.
+  effective_schedule?: string
+  command: string[]
+  enabled: boolean
+  state: 'active' | 'disabled' | 'paused'
+  created_at: string
+  last_run: JobFiring | null
+  runs: JobFiring[]
+}
+export interface JobInput {
+  name: string
+  schedule: string
+  command: string[]
+  enabled: boolean
+}
+export type RunStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'expired'
+export interface AppRun {
+  id: number
+  command: string[]
+  timeout_seconds: number
+  status: RunStatus
+  reason: string | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+export interface JobLogs {
+  lines: string[]
+  truncated: boolean
+  note: string | null
+}
+
+export interface DeployHook {
+  enabled: boolean
+  prefix: string | null
+  created_at: string | null
+  last_triggered_at: string | null
+}
+// Returned once by POST /apps/{id}/deploy-hook.
+export interface DeployHookCreated extends DeployHook {
+  token: string
+  url: string
+}

@@ -78,7 +78,7 @@ const clearCap = () => put({ max_bytes: null }, 'Storage ceiling reset to the pl
     <div v-if="app" class="p-4">
       <h2 :id="`${uid}-title`" class="section-title">Backups: {{ app.name }}</h2>
       <p v-if="error" role="alert" class="alert-error mt-2">{{ error }}</p>
-      <p v-if="!info && !error" class="mt-2 text-sm text-zinc-400" role="status">Loading…</p>
+      <p v-if="!info && !error" class="mt-2 text-sm text-zinc-400" role="status" aria-busy="true">Loading…</p>
       <template v-if="info">
         <p class="help">
           Using {{ size(info.repo_bytes ?? 0) }} of {{ size(info.cap_bytes) }}<template v-if="info.cap_override"> (override)</template>

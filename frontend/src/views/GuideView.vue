@@ -179,7 +179,7 @@ function onClick(e: MouseEvent) {
         </nav>
       </aside>
       <div v-if="!currentMd" class="mt-4 min-w-0 flex-1 md:mt-0">
-        <p v-if="docError === ''" class="help" role="status">Loading guide...</p>
+        <p v-if="docError === ''" class="help" role="status" aria-busy="true">Loading guide...</p>
         <div v-else role="alert">
           <p class="text-red-400">{{ docError }}</p>
           <IconButton text="Retry" label="Retry" class="mt-2" @click="loadDoc" />

@@ -12,6 +12,7 @@ const APP: Record<string, { tone: Tone; label: string }> = {
   retrying: { tone: 'warn', label: 'Retrying' },
   error: { tone: 'err', label: 'Failed' },
   suspended: { tone: 'off', label: 'Suspended' },
+  sleeping: { tone: 'off', label: 'Sleeping' },
   stopped: { tone: 'off', label: 'Stopped' },
   rejected: { tone: 'off', label: 'Rejected' },
   revoked: { tone: 'off', label: 'Revoked' },
@@ -39,5 +40,5 @@ export const isBusyStatus = (status: string, kind: 'app' | 'build' = 'app') =>
   statusLook(status, kind).tone === 'warn' && status !== 'pending' && status !== 'queued' && status !== 'waiting'
 
 // The status key to show for an app: a running app with a new version rolling out stays "running" for the user.
-export const appStatus = (a: { status: string; updating?: boolean }) =>
-  a.updating && ['running', 'pending', 'queued', 'deploying'].includes(a.status) ? 'updating' : a.status
+export const appStatus = (a: { status: string; updating?: boolean; sleeping?: boolean }) =>
+  a.sleeping ? 'sleeping' : a.updating && ['running', 'pending', 'queued', 'deploying'].includes(a.status) ? 'updating' : a.status

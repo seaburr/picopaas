@@ -184,7 +184,7 @@
 }
 
 @utility btn {
-  @apply inline-flex min-h-[28px] items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2.5 py-0.5 text-sm transition-colors max-md:min-h-[44px];
+  @apply inline-flex min-h-[28px] items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2.5 py-0.5 text-sm transition-[background-color,border-color,color,transform] duration-150 ease-out active:translate-y-px max-md:min-h-[44px];
   @apply disabled:cursor-not-allowed aria-disabled:cursor-not-allowed;
 }
 
@@ -203,13 +203,13 @@
 }
 
 @utility btn-secondary {
-  @apply btn border-pico-edge bg-transparent text-white hover:bg-pico-card;
+  @apply btn border-pico-edge bg-transparent text-white hover:border-accent-light hover:bg-pico-card active:bg-pico-muted;
   @apply disabled:border-dashed disabled:bg-transparent disabled:text-zinc-500 disabled:hover:bg-transparent;
   @apply aria-disabled:border-dashed aria-disabled:text-zinc-500;
 }
 
 @utility btn-danger {
-  @apply btn border-danger bg-transparent text-danger-light hover:bg-danger/10;
+  @apply btn border-danger bg-transparent text-danger-light hover:bg-danger/10 active:bg-danger/20;
   @apply disabled:border-dashed disabled:border-pico-border disabled:text-zinc-500 disabled:hover:bg-transparent;
 }
 
@@ -219,7 +219,7 @@
 }
 
 @utility btn-ghost {
-  @apply btn text-white hover:bg-pico-card;
+  @apply btn text-white hover:bg-pico-card active:bg-pico-muted;
   @apply disabled:text-zinc-500 disabled:hover:bg-transparent;
 }
 
@@ -230,7 +230,7 @@
 
 @utility row-act {
   /* Quiet text link for repeated row actions (Restart, Settings, Delete). Works on <a>, <button>, RouterLink. */
-  @apply inline-flex cursor-pointer items-center whitespace-nowrap border-0 bg-transparent p-0 text-sm text-[color-mix(in_oklab,var(--fg)_75%,var(--mut))] hover:text-white hover:underline max-md:min-h-[44px];
+  @apply inline-flex cursor-pointer items-center whitespace-nowrap border-0 bg-transparent p-0 text-sm transition-colors duration-150 text-[color-mix(in_oklab,var(--fg)_75%,var(--mut))] hover:text-white hover:underline max-md:min-h-[44px];
   @apply disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-[color-mix(in_oklab,var(--fg)_75%,var(--mut))] disabled:hover:no-underline aria-disabled:cursor-not-allowed aria-disabled:opacity-60;
   &[aria-busy='true'] {
     @apply cursor-wait opacity-70;
@@ -243,8 +243,8 @@
 
 @utility input {
   /* Border is --mut, not --line: a field must be findable without its label (1.4.11). */
-  @apply block min-h-[28px] w-full rounded-md border border-zinc-500 bg-transparent px-2 py-0.5 text-sm text-white placeholder:text-zinc-500 max-md:min-h-[44px];
-  @apply focus-visible:border-accent-light disabled:cursor-not-allowed disabled:border-dashed disabled:border-zinc-700 disabled:text-zinc-500;
+  @apply block min-h-[28px] w-full rounded-md border border-zinc-500 bg-transparent px-2 py-0.5 text-sm text-white placeholder:text-zinc-500 max-md:min-h-[44px] transition-[border-color,box-shadow] duration-150;
+  @apply hover:border-accent-light focus-visible:border-accent-light disabled:cursor-not-allowed disabled:border-dashed disabled:border-zinc-700 disabled:text-zinc-500;
   &[aria-invalid='true'] {
     @apply border-danger-light;
   }
@@ -367,11 +367,11 @@ select.input {
 }
 
 @utility page-title {
-  @apply text-lg font-semibold text-white;
+  @apply text-lg font-semibold tracking-[-0.01em] text-white;
 }
 
 @utility section-title {
-  @apply text-sm font-semibold text-white;
+  @apply text-sm font-semibold tracking-[-0.005em] text-white;
 }
 
 @utility meta {
@@ -400,7 +400,7 @@ select.input {
    */
   @apply w-full table-fixed border-collapse text-sm;
   & th {
-    @apply table-th border-b border-pico-border px-2.5 py-(--row-py) align-middle whitespace-nowrap;
+    @apply table-th border-b border-pico-edge/60 px-2.5 py-(--row-py) align-middle whitespace-nowrap;
   }
   & td {
     @apply border-b border-pico-border px-2.5 py-(--row-py) align-middle;
@@ -417,6 +417,9 @@ select.input {
   }
   & td.text-right {
     text-align: right;
+  }
+  & tbody tr {
+    transition: background-color 120ms ease-out;
   }
   & tbody tr:hover {
     background: var(--raise);
@@ -436,6 +439,19 @@ select.input {
     & td[data-label]::before { content: attr(data-label); flex: none; width: 5.5rem; font: 0.75rem var(--font-sans); color: var(--mut); }
     & td[data-label] { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
     & td[data-label] > * { min-width: 0; }
+  }
+}
+
+@utility tbl-compact {
+  /* Add with .tbl-stack: below sm each row is two lines (name + action, then a one-line description); other cells hide. */
+  @media (max-width: 639px) {
+    &.tbl-stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 0.75rem; padding: 0.375rem 0; }
+    &.tbl-stack td { width: auto; min-width: 0; border: 0; padding-block: 0.0625rem; }
+    &.tbl-stack td:nth-child(1) { grid-column: 1; grid-row: 1; }
+    &.tbl-stack td:nth-child(5) { grid-column: 2; grid-row: 1; }
+    &.tbl-stack td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; font-size: 0.8125rem; color: var(--mut); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+    &.tbl-stack td:nth-child(2):has([data-testid='pg-off']) { -webkit-line-clamp: 3; }
+    &.tbl-stack td:nth-child(3), &.tbl-stack td:nth-child(4) { display: none; }
   }
 }
 
@@ -519,7 +535,7 @@ select.input {
   .tree, .tree ul { list-style: none; margin: 0; padding: 0 }
   /* Guide line straight under the parent's triangle; 11px per level keeps names roomy in the 232px sidebar. */
   .tree ul { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--line) }
-  .tree a { display: flex; align-items: center; gap: 5px; padding: 3px 6px 3px 4px; border-radius: 4px }
+  .tree a { display: flex; align-items: center; gap: 5px; padding: 3px 6px 3px 4px; border-radius: 4px; transition: background-color 120ms ease-out }
   .tree a:hover { background: var(--raise); text-decoration: none }
   .tree a.cur { background: var(--raise); font-weight: 600 }
   .tree .n { margin-left: auto; color: var(--mut) }
@@ -703,4 +719,30 @@ select.input {
 @media (prefers-reduced-motion: reduce) {
   .typing-dots { display: none; }
   .typing-static { display: inline; }
+}
+
+/* ---- Polish layer (2026-12): motion, skeletons, selection, scrollbars. All motion is <=150ms and off under
+   prefers-reduced-motion (the base rule above zeroes durations). ---- */
+@utility skeleton {
+  /* Placeholder bar for loading states. Pair with aria-busy on the container. */
+  @apply animate-pulse rounded-sm bg-pico-muted motion-reduce:animate-none;
+}
+@utility loading-text {
+  @apply animate-pulse text-zinc-400 motion-reduce:animate-none;
+}
+/* Bare "Loading..." lines (text-only elements marked aria-busy) pulse without per-view markup. */
+:is(p, td, div, span)[aria-busy='true']:not(:has(*)) {
+  animation: loading-pulse 1.4s ease-in-out infinite;
+}
+@keyframes loading-pulse { 50% { opacity: 0.55 } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+dialog[open] { animation: pop-in 140ms ease-out }
+dialog[open]::backdrop { animation: fade-in 140ms ease-out }
+.toast-in { animation: pop-in 150ms ease-out }
+::selection { background: color-mix(in oklab, var(--fg) 28%, transparent); }
+html { scrollbar-color: var(--edge) transparent; scrollbar-width: thin; scroll-padding-bottom: 4.5rem; }
+* { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--mut) 55%, transparent) transparent; }
+input:not([type='checkbox'], [type='radio'], [type='range']):focus-visible, textarea:focus-visible, select:focus-visible {
+  outline-offset: 0;
 }

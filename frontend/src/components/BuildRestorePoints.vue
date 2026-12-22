@@ -78,7 +78,7 @@ async function doRestore() {
         <span>{{ error }}</span>
         <IconButton label="Retry" sm @click="load" />
       </div>
-      <p v-else-if="items === null" class="text-sm text-zinc-300 motion-safe:animate-pulse">Loading…</p>
+      <p v-else-if="items === null" class="text-sm text-zinc-300 motion-safe:animate-pulse" aria-busy="true">Loading…</p>
       <p v-else-if="items.length === 0" class="text-sm text-zinc-300">Restore points are taken when a run starts.</p>
       <ul v-else class="border-t border-pico-border">
         <li v-for="s in items" :key="s.id" class="border-b border-pico-border py-1.5">

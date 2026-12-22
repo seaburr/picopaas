@@ -15,7 +15,7 @@ import type { Wiring, WiringEdge, WiringNode } from '../types'
 // Deterministic column layout: domains | app | db, bucket, volume | backups; referenced apps in a row underneath.
 // Hover or keyboard focus shows telemetry; click/Enter opens the settings (or app) behind the node. Touch and the
 // stacked (narrow) layout select first and show the details under the diagram; "Open" or a second tap navigates.
-const props = defineProps<{ appId: number }>()
+const props = defineProps<{ appId: number; sleeping?: boolean }>()
 const router = useRouter()
 const now = useNow()
 const uid = useId()
@@ -31,6 +31,7 @@ async function load() {
     const w = await getWiring(props.appId)
     if (gone || my !== seq) return
     data.value = w
+    applySleeping()
     error.value = ''
   } catch (e) {
     if (gone || my !== seq) return
@@ -39,6 +40,14 @@ async function load() {
     if (!gone && my === seq) loading.value = false
   }
 }
+// The API reports a sleeping app as "starting" (zero pods). Show it as sleeping, neutral, instead of a warning.
+function applySleeping() {
+  const w = data.value
+  if (!props.sleeping || !w) return
+  ;(w.app as { health: string }).health = 'sleeping'
+  for (const n of w.nodes) if (n.kind === 'service') n.status = 'sleeping'
+}
+watch(() => props.sleeping, () => { if (props.sleeping) applySleeping(); else void load() })
 defineExpose({ reload: load })
 
 // ---- layout ----

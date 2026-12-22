@@ -13,7 +13,7 @@ const word = { success: 'Done', error: 'Error', info: 'Note' } as const
       v-for="t in toast.toasts"
       :key="t.id"
       :role="t.kind === 'error' ? 'alert' : 'status'"
-      class="pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-md border border-pico-border bg-pico-panel px-3 py-2 text-sm text-white shadow-lg"
+      class="toast-in pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-md border border-pico-edge bg-pico-card px-3 py-2 text-sm text-white"
     >
       <span :class="['st mt-px shrink-0 text-xs font-medium', `tone-${tone[t.kind]}`]">
         <span :class="['dot', `dot-${tone[t.kind]}`]" aria-hidden="true" />{{ word[t.kind] }}

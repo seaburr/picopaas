@@ -9,7 +9,8 @@ import { listUploads, uploadContentUrl } from '../api/kaisen'
 import { relTime } from '../composables/appUi'
 import { stampTitle } from '../utils/format'
 import { duration, fmtSize, fmtUsd, RESUME_BLOCKED, RUN_KIND_LABEL } from '../composables/kaisen'
-import type { KaisenBuildDetail, KaisenInboxItem, KaisenRun, KaisenUpload, KaisenUploadsSummary } from '../types'
+import ModeToggle from './ModeToggle.vue'
+import type { KaisenRunMode, KaisenBuildDetail, KaisenInboxItem, KaisenRun, KaisenUpload, KaisenUploadsSummary } from '../types'
 
 // The conversation is the page: a scrolling thread (yours on the right in a box, Kaisen's across the left as plain
 // text) with the composer pinned under it. It fills the height its parent gives it.
@@ -40,7 +41,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'update:modelValue': [v: string]
-  submit: [p: { text: string; attachmentIds: number[] }]
+  submit: [p: { text: string; attachmentIds: number[]; mode: KaisenRunMode }]
   answer: [id: number, text: string]
   dismiss: [id: number]
   interrupt: [runId: number]
@@ -50,9 +51,10 @@ const emit = defineEmits<{
   changed: []
   start: []
 }>()
+const mode = ref<KaisenRunMode>('build')
 const text = computed({ get: () => props.modelValue, set: (v: string) => emit('update:modelValue', v) })
 
-interface Item { key: string; at: number; iso: string; who: 'you' | 'kaisen'; kind: string; text: string; runIdx: number | null; files: KaisenUpload[]; notice?: KaisenInboxItem; plan?: boolean }
+interface Item { key: string; at: number; iso: string; who: 'you' | 'kaisen'; kind: string; text: string; runIdx: number | null; files: KaisenUpload[]; notice?: KaisenInboxItem; plan?: boolean; discuss?: boolean }
 const ts = (iso: string) => {
   const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`).getTime()
   return Number.isNaN(d) ? 0 : d
@@ -86,7 +88,7 @@ const items = computed<Item[]>(() => {
   runsAsc.value.forEach(({ r, i }, n) => {
     const files = filesOf(r.id)
     if (n === 0 && r.kind === 'build') out[0].files = files
-    else if (r.kind === 'feedback') out.push({ key: `c${r.id}`, at: ts(r.started_at) - 1, iso: r.started_at, who: 'you', kind: 'change', text: (props.build.runs[i].request ?? '').trim() || changeText(i) || 'Your change (text not available)', runIdx: null, files })
+    else if (r.kind === 'feedback') out.push({ key: `c${r.id}`, at: ts(r.started_at) - 1, iso: r.started_at, who: 'you', kind: 'change', text: (props.build.runs[i].request ?? '').trim() || changeText(i) || 'Your change (text not available)', runIdx: null, files, discuss: r.mode === 'discuss' })
     else if (files.length) out.push({ key: `f${r.id}`, at: ts(r.started_at) - 1, iso: r.started_at, who: 'you', kind: 'files', text: '', runIdx: null, files })
     // The active run is the "working" message at the end of the thread.
     // A run with no reply text of its own reads as: the question it asked, then its status line and details.
@@ -114,7 +116,7 @@ function onSubmit(p: { text: string; attachmentIds: number[] }) {
   if (props.answerBusy != null) return // an answer is in flight: never send its text to the next question
   stickNow()
   if (answering.value) emit('answer', answering.value.id, p.text)
-  else emit('submit', p)
+  else emit('submit', { ...p, mode: mode.value })
 }
 
 // ---- stick to the bottom like any chat ----
@@ -190,7 +192,7 @@ watch(() => props.build.id, () => stickNow())
                   </li>
                 </ul>
               </div>
-              <p class="meta mt-0.5 text-[11px]" :title="stampTitle(it.iso)">{{ relTime(it.iso, now) }}</p>
+              <p class="meta mt-0.5 text-[11px]" :title="stampTitle(it.iso)"><template v-if="it.discuss">Discuss · </template>{{ relTime(it.iso, now) }}</p>
             </div>
 
             <!-- an open notice (spend cap, refusal, error) -->
@@ -227,6 +229,7 @@ watch(() => props.build.id, () => stickNow())
                 <p class="meta mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <StatusBadge kind="build" :status="build.runs[it.runIdx].status" />
                   <span class="sr-only">{{ RUN_KIND_LABEL[build.runs[it.runIdx].kind] }} run</span>
+                  <span v-if="build.runs[it.runIdx].mode === 'discuss'" class="st tone-off" data-testid="run-discuss">Discuss</span>
                   <span aria-hidden="true">·</span><span class="mono" :title="stampTitle(build.runs[it.runIdx].started_at)">{{ relTime(build.runs[it.runIdx].started_at, now) }}</span>
                   <template v-if="duration(build.runs[it.runIdx].started_at, build.runs[it.runIdx].finished_at)"><span aria-hidden="true">·</span><span class="mono">{{ duration(build.runs[it.runIdx].started_at, build.runs[it.runIdx].finished_at) }}</span></template>
                   <span aria-hidden="true">·</span><span class="mono">{{ fmtUsd(build.runs[it.runIdx].cost_usd) }}</span>
@@ -280,11 +283,15 @@ watch(() => props.build.id, () => stickNow())
       <p v-if="answering && !answering.plan_confirm" class="meta mb-1" role="status">
         Answering Kaisen's question: <span class="[overflow-wrap:anywhere]">"{{ brief(answering.text) }}"</span><template v-if="remaining"> · <span class="mono">{{ remaining }}</span> more waiting after this one</template>
       </p>
+      <div v-if="!answering" class="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <ModeToggle v-model="mode" :disabled="!!locked" />
+        <span v-if="mode === 'discuss'" class="help !mt-0" role="status">Ask questions about the code; no files change, nothing deploys.</span>
+      </div>
       <AttachComposer
-        v-model="text" :build-id="build.id" :summary="summary" :label="answering?.plan_confirm ? 'Or say what to change' : answering ? 'Your answer to Kaisen' : 'Tell Kaisen what to change'"
-        :placeholder="answering?.plan_confirm ? 'Say what to change in the plan.' : answering ? 'Answer Kaisen\'s question.' : 'Tell Kaisen what to change. Drop, paste or attach files.'"
-        :submit-label="answering?.plan_confirm ? 'Send changes' : answering ? 'Send answer' : 'Send to Kaisen'" :busy="answerBusy != null || (!answering && busy)" :locked="locked" :locked-attach-reason="lockedAttach" :can-attach="canAttach && !answering"
-        :attach-off-reason="answering ? 'Files can\'t go with an answer. Attach them to your next message.' : undefined" :unsent="unsent" :hint="answering ? '' : (hint || 'Kaisen edits the code and redeploys. About a minute.')"
+        v-model="text" :build-id="build.id" :summary="summary" :label="answering?.plan_confirm ? 'Or say what to change' : answering ? 'Your answer to Kaisen' : mode === 'discuss' ? 'Ask Kaisen about the code' : 'Tell Kaisen what to change'"
+        :placeholder="answering?.plan_confirm ? 'Say what to change in the plan.' : answering ? 'Answer Kaisen\'s question.' : mode === 'discuss' ? 'Ask a question about the code.' : 'Tell Kaisen what to change. Drop, paste or attach files.'"
+        :submit-label="answering?.plan_confirm ? 'Send changes' : answering ? 'Send answer' : mode === 'discuss' ? 'Ask' : 'Send to Kaisen'" :busy="answerBusy != null || (!answering && busy)" :locked="locked" :locked-attach-reason="lockedAttach" :can-attach="canAttach && !answering"
+        :attach-off-reason="answering ? 'Files can\'t go with an answer. Attach them to your next message.' : undefined" :unsent="unsent" :hint="answering ? '' : (mode === 'discuss' ? '' : hint || 'Kaisen edits the code and redeploys. About a minute.')"
         :rows="2" autogrow :max-rows="7" key-hint
         @submit="onSubmit" @open-files="emit('open-files')" @changed="emit('changed'); loadUploads()"
       />

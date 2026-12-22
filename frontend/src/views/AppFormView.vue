@@ -5,6 +5,10 @@ import { useRoute, useRouter } from 'vue-router'
 import AppNotFound from '../components/AppNotFound.vue'
 import IconButton from '../components/IconButton.vue'
 import BackupSettings from '../components/BackupSettings.vue'
+import JobsCard from '../components/JobsCard.vue'
+import RunCommandCard from '../components/RunCommandCard.vue'
+import DeployHookCard from '../components/DeployHookCard.vue'
+import NotificationsCard from '../components/NotificationsCard.vue'
 import AppSettingsPanel from '../components/AppSettingsPanel.vue'
 import EnvVarEditor from '../components/EnvVarEditor.vue'
 import ResourceSliders from '../components/ResourceSliders.vue'
@@ -728,7 +732,7 @@ async function onSubmit() {
         </div>
 
         <p class="meta sm:hidden">{{ isEdit ? 'Saving redeploys the app.' : 'The app deploys right after you create it.' }}</p>
-        <div class="sticky bottom-0 flex items-center justify-between gap-2 border-t border-pico-border bg-pico-bg py-2">
+        <div class="sticky bottom-0 z-10 -mb-5 flex items-center justify-between gap-2 border-t border-pico-border bg-pico-bg py-2" data-testid="save-bar">
           <p class="meta hidden sm:block">{{ isEdit ? 'Saving redeploys the app.' : 'The app deploys right after you create it.' }}</p>
           <div class="flex w-full gap-2 sm:w-auto">
             <RouterLink :to="isEdit && appId !== null ? `/apps/${appId}` : appsPath" class="btn-secondary flex-1 sm:flex-none">Cancel</RouterLink>
@@ -744,6 +748,10 @@ async function onSubmit() {
         <h2 id="h-other" class="section-title mb-2">Other settings <span class="text-sm font-normal text-zinc-400">(not in the YAML spec)</span></h2>
         <AppSettingsPanel :app="loadedApp" :project-suspended="projSuspended" @update:app="onPanelUpdate">
           <BackupSettings :app-id="loadedApp.id" :suspended="suspended" :has-data="!!(loadedApp.want_db || loadedApp.want_storage)" />
+          <DeployHookCard :app-id="loadedApp.id" :project-id="loadedApp.project_id" :suspended="suspended" />
+          <JobsCard :app-id="loadedApp.id" :suspended="suspended" />
+          <RunCommandCard :app-id="loadedApp.id" :suspended="suspended" />
+          <NotificationsCard :app-id="loadedApp.id" :suspended="suspended" />
         </AppSettingsPanel>
       </section>
       </div>

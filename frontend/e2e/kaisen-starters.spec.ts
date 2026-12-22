@@ -71,8 +71,11 @@ test('gallery fits at phone width', async ({ page }) => {
   await login(page)
   const list = (await (await page.request.get('/projects')).json()) as { id: number; is_personal: boolean }[]
   await page.goto(`/projects/${list.find((p) => p.is_personal)!.id}/kaisen/new`)
-  await expect(page.getByTestId('starters')).toBeVisible()
-  expect(await spillers(page)).toEqual([])
+  // Wait for the data-driven rows and fonts, not just the wrapper, so layout is final before measuring.
+  await expect(page.getByTestId('starters').locator('tbody tr')).toHaveCount(STARTERS.length)
+  await expect(page.locator('[data-starter="Small CRM"]')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await expect.poll(() => spillers(page)).toEqual([])
 })
 
 async function openNew(page: import('@playwright/test').Page) {

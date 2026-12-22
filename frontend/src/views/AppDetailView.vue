@@ -13,7 +13,7 @@ import HostLink from '../components/HostLink.vue'
 import IconButton from '../components/IconButton.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { appStatus } from '../composables/statusTone'
-import { dismissAlert, deleteStorageObjects, getAppEvents, downloadPodEvents, getAppLogs, getImageHistory, getMetricsHistory, type AppLogs } from '../api/apps'
+import { dismissAlert, deleteStorageObjects, getAppEvents, downloadPodEvents, getAppLogs, getImageHistory, getMetricsHistory, sleepApp, wakeApp, type AppLogs } from '../api/apps'
 import { ApiError } from '../api/client'
 import { stamp } from '../utils/format'
 import { uptimeText, dbEngineLabel, eventNote, fullTime, parseTs, primaryHost, servedHosts, relTime, useNow } from '../composables/appUi'
@@ -264,6 +264,29 @@ async function restart() {
   }
 }
 
+// Sleep / wake: scale to 0 and back. The API says why a wake is refused (over the app limit, suspended).
+const sleeping = computed(() => app.value?.status === 'sleeping' || !!app.value?.sleeping)
+const sleepOpen = ref(false)
+const sleepBusy = ref(false)
+async function toggleSleep() {
+  if (!app.value) return
+  const waking = sleeping.value
+  sleepBusy.value = true
+  try {
+    app.value = await (waking ? wakeApp : sleepApp)(app.value.id)
+    toast.success(waking ? 'Waking. This takes about a minute.' : 'App is asleep.')
+    sleepOpen.value = false
+    store.upsert(app.value)
+    syncPoll()
+    if (waking) setTimeout(loadLogs, 3000)
+  } catch (e) {
+    sleepOpen.value = false
+    toast.error(`Couldn't ${waking ? 'wake' : 'sleep'} the app: ${e instanceof ApiError ? e.message : 'unknown error'}`)
+  } finally {
+    sleepBusy.value = false
+  }
+}
+
 // Check for a new image (re-resolves the tag; redeploys if it changed)
 const checking = ref(false)
 const isDigestRef = computed(() => !!app.value && app.value.image.includes('@'))
@@ -361,7 +384,7 @@ const keepOpen = (e: Event) => { const d = e.target as HTMLDetailsElement; if (w
 interface MetricRow { name: string; unit: string; used: number; limit: number; pct: number }
 const metricRows = computed<MetricRow[]>(() => {
   const m = metrics.value
-  if (!m || suspended.value || !m.points.length) return []
+  if (!m || suspended.value || sleeping.value || !m.points.length) return []
   const mk = (name: string, unit: string, values: number[], limit: number): MetricRow => {
     const used = values[values.length - 1] ?? 0
     const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0
@@ -385,7 +408,7 @@ const quotaRows = computed(() => {
   const q = app.value?.quota
   return [q?.db && quotaRow('Database', q.db), q?.storage && quotaRow('Blob storage', q.storage), q?.volume && quotaRow('Volume', q.volume)].filter((r) => !!r) as ReturnType<typeof quotaRow>[]
 })
-const showUsage = computed(() => (!!metrics.value && !suspended.value) || !!(app.value?.quota?.db || app.value?.quota?.storage || app.value?.quota?.volume || app.value?.volume))
+const showUsage = computed(() => (!!metrics.value && !suspended.value && !sleeping.value) || !!(app.value?.quota?.db || app.value?.quota?.storage || app.value?.quota?.volume || app.value?.volume))
 const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_secret).length)
 </script>
 
@@ -427,7 +450,9 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
         <div class="flex flex-wrap items-center gap-2">
           <IconButton v-if="app.kaisen_build_id" label="Open in Kaisen" text="Open in Kaisen" :to="`/kaisen/${app.kaisen_build_id}`" />
           <IconButton v-if="!isDigestRef" :label="suspended ? 'Check for new image (suspended)' : checking ? 'Checking…' : 'Check for new image'" :disabled="suspended || checking" text="Check for new image" @click="checkImage" />
-          <IconButton :label="projSuspended ? 'Restart (project is suspended)' : suspended ? 'Restart (suspended: contact the administrator)' : restarting ? 'Restarting…' : 'Restart'" :disabled="suspended || restarting" text="Restart" @click="restart" />
+          <IconButton :label="projSuspended ? 'Restart (project is suspended)' : suspended ? 'Restart (suspended: contact the administrator)' : restarting ? 'Restarting…' : 'Restart'" :disabled="suspended || sleeping || restarting" text="Restart" @click="restart" />
+          <IconButton v-if="sleeping" :label="suspended ? 'Wake (suspended: contact the administrator)' : sleepBusy ? 'Waking…' : 'Wake'" :disabled="suspended || sleepBusy" text="Wake" @click="toggleSleep" />
+          <IconButton v-else :label="suspended ? 'Sleep (suspended: contact the administrator)' : 'Sleep…'" :disabled="suspended || sleepBusy || app.status === 'pending' || app.status === 'deploying'" text="Sleep…" @click="sleepOpen = true" />
           <IconButton label="Settings" text="Settings" :to="`/apps/${app.id}/edit`" />
         </div>
       </header>
@@ -438,7 +463,7 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
           Running and serving traffic.
           <span v-if="uptime" class="text-zinc-400" :title="'Since ' + fullTime(new Date(now - uptime * 1000).toISOString())">Uptime <span class="mono">{{ uptimeText(uptime) }}</span>.</span>
         </p>
-        <p v-if="!suspended" class="mt-1 text-sm" data-testid="status-replicas">
+        <p v-if="!suspended && !sleeping" class="mt-1 text-sm" data-testid="status-replicas">
           <span class="text-zinc-400">Replicas</span> <span class="mono">{{ app.replicas ?? 1 }}</span>
           <template v-if="metrics">
             <span class="text-zinc-400"> desired, </span><span class="mono" :style="scaling ? 'color: var(--warn)' : undefined">{{ podsNow }} of {{ app.replicas ?? 1 }} running</span>
@@ -456,7 +481,7 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
         </p>
       </section>
 
-      <AppWiring ref="wiringRef" :app-id="app.id" />
+      <AppWiring ref="wiringRef" :app-id="app.id" :sleeping="app.sleeping" />
 
       <AdviceCard :app-id="app.id" :disabled="suspended" @applied="loadApp(true).then(() => syncPoll())" />
 
@@ -465,7 +490,7 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
           <details :class="wide ? '' : 'disc'" open @toggle="keepOpen">
             <summary class="flex flex-wrap items-baseline gap-x-3 pt-2 [&::-webkit-details-marker]:hidden" :class="wide ? 'list-none' : ''">
               <h2 id="h-usage" class="section-title">Resource usage</h2>
-              <span v-if="metrics && !suspended" class="meta">{{ podCount }} pod{{ podCount === 1 ? '' : 's' }}, latest sample</span>
+              <span v-if="metrics && !suspended && !sleeping" class="meta">{{ podCount }} pod{{ podCount === 1 ? '' : 's' }}, latest sample</span>
             </summary>
             <ul class="mt-2">
               <UsageGauge
@@ -482,7 +507,7 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
                 <span class="text-zinc-200">Volume</span> <span class="mono ml-3 text-zinc-400">Measuring…</span>
               </li>
             </ul>
-            <p v-if="metrics && !suspended && !metrics.points.length" class="meta mt-2">Collecting&hellip; the first CPU and memory points show up within a couple of minutes.</p>
+            <p v-if="metrics && !suspended && !sleeping && !metrics.points.length" class="meta mt-2">Collecting&hellip; the first CPU and memory points show up within a couple of minutes.</p>
             <p v-if="app.quota?.db?.over_quota" role="alert" class="alert-warn mt-3">
               Database is over its {{ dbLimitMb !== null ? dbLimitMb + ' MB ' : '' }}cap and is read-only. Delete rows or drop tables to free space; writes come back within a minute.
             </p>
@@ -603,7 +628,8 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
               @click="downloadEvents"
             />
           </div>
-          <p v-if="logsError" class="text-sm text-zinc-400">{{ logsError }}</p>
+          <p v-if="sleeping && !logs?.lines.length" class="border-y border-pico-border px-3 py-4 text-center text-sm text-zinc-400" data-testid="logs-sleeping">App is sleeping. Logs appear again after you wake it.</p>
+          <p v-else-if="logsError" class="text-sm text-zinc-400">{{ logsError }}</p>
           <template v-else-if="logs">
             <pre
               v-if="logs.lines.length"
@@ -616,7 +642,7 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
               {{ logs.note || 'No log output yet. Logs appear once your app is running.' }}
             </p>
           </template>
-          <p v-else class="text-sm text-zinc-400">Loading logs…</p>
+          <p v-else class="text-sm text-zinc-400" aria-busy="true">Loading logs…</p>
         </details>
       </section>
 
@@ -674,6 +700,16 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
       :busy="rollingBack"
       @confirm="confirmRollback"
       @cancel="rollbackTarget = null"
+    />
+    <ConfirmDialog
+      :open="sleepOpen"
+      title="Put this app to sleep?"
+      message="The app scales to 0 and its URL stops answering. Scheduled jobs pause. The database, bucket and domains are kept, and the app still counts toward your app limit. Wake it any time."
+      confirm-label="Sleep"
+      busy-label="Sleeping…"
+      :busy="sleepBusy"
+      @confirm="toggleSleep"
+      @cancel="sleepOpen = false"
     />
     <FreeStorageDialog :open="freeOpen" :busy="freeBusy" @confirm="confirmFree" @cancel="freeOpen = false" />
   </main>

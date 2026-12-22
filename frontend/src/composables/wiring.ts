@@ -6,7 +6,7 @@ const TONE: Record<string, WireTone> = {
   ok: 'ok', healthy: 'ok', running: 'ok', serving: 'ok', active: 'ok', ready: 'ok', bound: 'ok', succeeded: 'ok',
   over_quota: 'err', failing: 'err', unhealthy: 'err', failed: 'err', error: 'err', lost: 'err',
   stale: 'warn', pending: 'warn', pending_dns: 'warn', scaling: 'warn', starting: 'warn', deploying: 'warn',
-  disabled: 'off', suspended: 'off', stopped: 'off',
+  disabled: 'off', sleeping: 'off', suspended: 'off', stopped: 'off',
 }
 export const toneOf = (s: string): WireTone => TONE[s.toLowerCase()] ?? (/fail|error|over/i.test(s) ? 'err' : /pend|stale/i.test(s) ? 'warn' : 'off')
 

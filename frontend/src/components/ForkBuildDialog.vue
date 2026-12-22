@@ -77,7 +77,7 @@ function confirm() {
         <input v-model="source" type="radio" :name="`${uid}-src`" value="current" class="check mt-0.5" :disabled="active" aria-describedby="fk-active" /> Current files
       </label>
       <p v-if="active" id="fk-active" class="help !mt-0 pl-6" data-testid="fork-active">{{ ACTIVE_WHY }}</p>
-      <p v-if="items === null && !loadError" class="help pl-6 motion-safe:animate-pulse">Loading restore points…</p>
+      <p v-if="items === null && !loadError" class="help pl-6 motion-safe:animate-pulse" aria-busy="true">Loading restore points…</p>
       <p v-if="loadError" class="field-error pl-6" role="alert">{{ loadError }} <button type="button" class="link" @click="load">Retry</button></p>
       <label v-for="s in items ?? []" :key="s.id" class="flex items-start gap-2 py-0.5 text-sm text-zinc-200" :data-snapshot="s.id">
         <input v-model="source" type="radio" :name="`${uid}-src`" :value="s.id" class="check mt-0.5" />

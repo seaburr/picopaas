@@ -137,7 +137,7 @@ const canSave = computed(() => (g: SettingsGroup) => busy.value === null && dirt
 <template>
   <div class="space-y-4">
     <div v-if="loadError" role="alert" class="alert-error">{{ loadError }}</div>
-    <p v-else-if="!loaded" class="text-sm text-zinc-400" role="status">Loading settings…</p>
+    <p v-else-if="!loaded" class="text-sm text-zinc-400" role="status" aria-busy="true">Loading settings…</p>
     <p v-else class="help">
       Platform-wide settings, one row per tunable. Default is what everyone gets; Ceiling is the most an admin can raise it to (Apps tab, Limits). A blank cell means the setting has no pair.
       Changes apply within a few seconds. Reset returns a value to its built-in setting.
