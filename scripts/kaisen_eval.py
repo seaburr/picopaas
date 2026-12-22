@@ -40,6 +40,7 @@ ASSUMPTION_ANSWER = "Decide yourself and note the assumption."
 NO_RESUME_WORDS = ("cap", "refus")  # a spend cap or refusal will not fix itself on resume
 METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"}
 SETTLE_SECONDS = 300
+WARMUP_TRIES = 6
 TEST_FINAL = ("pass", "fail", "timeout")
 
 
@@ -292,12 +293,16 @@ def analyze_tarball(data: bytes) -> dict:
 
 def evaluate_check_detail(client: httpx.Client, base: str, check: dict) -> dict:
     """Run one HTTP check against the preview. Never records request headers."""
-    kwargs = {}
+    kwargs: dict = {}
+    if check["method"].upper() not in ("GET", "HEAD", "OPTIONS"):
+        # A browser sends Origin on same-origin unsafe fetches; foundation apps block a missing one (strict CSRF).
+        u = httpx.URL(base)
+        kwargs["headers"] = {"Origin": f"{u.scheme}://{u.netloc.decode()}"}
     if "body" in check:
         kwargs["json"] = check["body"]
     if "csv" in check:  # raw text/csv body
         kwargs["content"] = check["csv"].encode()
-        kwargs["headers"] = {"Content-Type": "text/csv"}
+        kwargs.setdefault("headers", {})["Content-Type"] = "text/csv"
     resp = None
     err = ""
     attempts = 0
@@ -377,7 +382,8 @@ def new_row(brief: dict, model: str = "") -> dict:
 
 class Evaluator:
     def __init__(self, api: httpx.Client, check_client: httpx.Client, *, project_id: int, max_usd: float,
-                 keep: bool = False, sleep=time.sleep, clock=time.monotonic,
+                 keep: bool = False, sleep=time.sleep, clock=time.time,  # wall clock: monotonic stops while a laptop sleeps (F4: a 10 min build read 0.9 min)
+                 
                  poll_seconds: float = POLL_SECONDS, timeout_seconds: float = TIMEOUT_SECONDS, log=None,
                  data_dir: Path | str | None = None, model: str | None = None, effort: str | None = None,
                  scrub: list[str] | None = None, settle_seconds: float = SETTLE_SECONDS,
@@ -560,6 +566,7 @@ class Evaluator:
                 self._fill(row, d)
                 base = preview_base(d)
                 if base:
+                    self._warm_up(base)
                     check_records = self._run_checks(row, brief["checks"], base)
                     check_records += self._run_flow(row, brief.get("flow") or [], base)
                     row["anon_protected"] = anon_protected(check_records)
@@ -643,7 +650,7 @@ class Evaluator:
         declared: bool | None = None
         while True:
             app = d.get("app")
-            app_ok = not isinstance(app, dict) or app.get("status") == "running"  # no app block: older API
+            app_ok = not isinstance(app, dict) or (app.get("status") == "running" and not app.get("updating"))
             t = d.get("tests")
             if t is None:
                 if declared is None:
@@ -658,7 +665,7 @@ class Evaluator:
             if self.clock() - t0 >= self.settle_seconds:
                 why = []
                 if not app_ok:
-                    why.append(f"app {app.get('status')}")
+                    why.append("app updating" if app.get("status") == "running" else f"app {app.get('status')}")
                 if not tests_ok:
                     why.append("test " + (str(t.get("status")) if isinstance(t, dict) else "result missing"))
                 row["settle"] = {"settled": False, "seconds": waited}
@@ -672,6 +679,17 @@ class Evaluator:
             self._record_poll(nd)
             if nd.get("status") == "done":
                 d = nd
+
+    def _warm_up(self, base: str) -> None:
+        """A just-restarted preview can still be cold or rolling out: GET /health until it answers (never fails)."""
+        for i in range(WARMUP_TRIES):
+            try:
+                if self.check_client.get(base + "/health").status_code < 500:
+                    return
+            except httpx.HTTPError:
+                pass
+            if i < WARMUP_TRIES - 1:
+                self.sleep(self.poll_seconds)
 
     @staticmethod
     def _fill(row: dict, d: dict) -> None:
@@ -854,7 +872,7 @@ def main(argv=None) -> int:
                        web=None if a.web is None else a.web == "on",
                        web_domains=None if a.web_domains is None else [d.strip() for d in a.web_domains.split(",") if d.strip()],
                        settle_seconds=a.settle_seconds)
-        t0 = time.monotonic()
+        t0 = time.time()
         try:
             ev.apply_settings()
             rows, _ = ev.run_all(briefs)
@@ -863,7 +881,7 @@ def main(argv=None) -> int:
             return 2
         finally:
             restored = ev.restore_settings()
-        wall = round(time.monotonic() - t0, 1)
+        wall = round(time.time() - t0, 1)
     date = time.strftime("%Y-%m-%d")
     table = render_table(rows, date=date, model_note=f"(project {a.project_id}, model {ev.model_used or '?'})")
     summary = {"date": date, "project_id": a.project_id, "model": ev.model_used, "effort": a.effort, "web": a.web,

@@ -851,3 +851,72 @@ def test_run_all_records_anon_protected_and_table_shows_metrics():
     row["code"] = ke.analyze_tarball(make_tar({"kaisen.json": '{"foundation": {"version": 1}}', "a.py": "import passlib"}))
     t = ke.render_table([row])
     assert "yes (v1)" in t and "yes: a.py" in t and "1/1 protected" in t
+
+
+# ---- F4 fixes: Origin on unsafe methods, settle on updating, warm-up, wall clock
+def test_unsafe_checks_send_same_origin_header_and_gets_do_not():
+    seen = []
+
+    def h(req):
+        seen.append((req.method, req.headers.get("origin")))
+        return httpx.Response(200, text="ok")
+    c = chk_client(h)
+    for m in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+        ke.evaluate_check_detail(c, "https://x.picopaas.xyz", {"method": m, "path": "/a", "expect_status": 200,
+                                                               "body": {"a": 1}} if m != "GET" else
+                                 {"method": m, "path": "/a", "expect_status": 200})
+    assert seen == [("GET", None)] + [(m, "https://x.picopaas.xyz") for m in ("POST", "PUT", "PATCH", "DELETE")]
+
+
+def test_csv_check_keeps_content_type_and_origin():
+    seen = {}
+
+    def h(req):
+        seen.update(req.headers)
+        return httpx.Response(200)
+    ke.evaluate_check_detail(chk_client(h), "http://h.test:8080", {"method": "POST", "path": "/i", "csv": "a,b",
+                                                                  "expect_status": 200})
+    assert seen["content-type"] == "text/csv" and seen["origin"] == "http://h.test:8080"
+
+
+def test_flow_post_gets_origin_and_is_not_retried_on_timeout():
+    posts = []
+
+    def h(req):
+        if req.method == "POST":
+            posts.append(req.headers.get("origin"))
+            raise httpx.ReadTimeout("slow", request=req)
+        return httpx.Response(200)
+    ev, _ = make_eval(Platform([D("done", tests={"status": "pass"}, app_hostname="p.picopaas.xyz")]), h)
+    ev._run_flow({"checks_passed": 0, "notes": []}, [{"method": "POST", "path": "/api/signup", "expect_status": 200}],
+                 "https://p.picopaas.xyz")
+    assert posts == ["https://p.picopaas.xyz"]
+
+
+def test_settle_waits_while_app_is_updating():
+    host = "p.picopaas.xyz"
+    p = Platform([D("done", app={"status": "running", "updating": True}, tests={"status": "pass"}, app_hostname=host),
+                  D("done", app={"status": "running", "updating": False}, tests={"status": "pass"}, app_hostname=host)])
+    ev, _ = make_eval(p)
+    row = ev.run_brief(GOOD)
+    assert row["settle"] == {"settled": True, "seconds": 10.0}
+
+
+def test_warm_up_waits_for_health_before_checks():
+    calls = []
+
+    def h(req):
+        calls.append(req.url.path)
+        if req.url.path == "/health" and calls.count("/health") < 3:
+            raise httpx.ReadTimeout("cold", request=req)
+        return httpx.Response(200, text="hi")
+    p = Platform([D("done", app={"status": "running", "updating": False}, tests={"status": "pass"},
+                    app_hostname="p.picopaas.xyz")])
+    ev, _ = make_eval(p, h)
+    row = ev.run_brief(GOOD)
+    assert calls.count("/health") == 3 and calls.index(GOOD["checks"][0]["path"]) > 2 and row["checks_passed"] == 1
+
+
+def test_default_clock_is_wall_time():
+    import inspect
+    assert inspect.signature(ke.Evaluator.__init__).parameters["clock"].default is ke.time.time
