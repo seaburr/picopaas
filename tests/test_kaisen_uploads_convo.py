@@ -132,6 +132,7 @@ def test_migration_up_and_down(tmp_path, monkeypatch):
     from alembic import command
     from alembic.config import Config
     from sqlalchemy import create_engine, inspect
+    from sqlalchemy.pool import NullPool
     url = f"sqlite:///{tmp_path}/m.db"
     monkeypatch.setattr(config, "DATABASE_URL", url)  # alembic/env.py reads it at run time
     cfg = Config("alembic.ini")
@@ -140,9 +141,9 @@ def test_migration_up_and_down(tmp_path, monkeypatch):
     root_level, root_handlers = root.level, root.handlers[:]
     try:
         command.upgrade(cfg, "head")
-        assert "run_id" in {c["name"] for c in inspect(create_engine(url)).get_columns("kaisen_assets")}
+        assert "run_id" in {c["name"] for c in inspect(create_engine(url, poolclass=NullPool)).get_columns("kaisen_assets")}
         command.downgrade(cfg, "c5a2e8d4f7b1")
-        assert "run_id" not in {c["name"] for c in inspect(create_engine(url)).get_columns("kaisen_assets")}
+        assert "run_id" not in {c["name"] for c in inspect(create_engine(url, poolclass=NullPool)).get_columns("kaisen_assets")}
         assert not app_logger.disabled  # alembic/env.py's fileConfig must not switch off existing loggers
     finally:
         root.setLevel(root_level)  # fileConfig also replaces the root handlers: don't leak that into later tests

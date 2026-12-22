@@ -6,7 +6,7 @@ import re
 import secrets
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timezone
 from typing import Protocol
 
@@ -99,6 +99,7 @@ class Wanted:
     database: str | None = None  # manifest value: "mysql" | "postgres"
     bucket: bool = False
     volume_path: str | None = None
+    jobs: list = field(default_factory=list)  # validated scheduled jobs from kaisen.json
 
     @property
     def engine(self) -> str | None:
@@ -140,6 +141,11 @@ def wanted_from_manifest(data: dict) -> Wanted:
         if not config.VOLUMES_ENABLED:
             raise DeployError("Persistent volumes are not enabled on this platform, so kaisen.json can't ask for a "
                               '"volume". Remove it and keep data in the database or a bucket.', final=True)
+    from app import jobs as app_jobs
+    try:
+        want.jobs = app_jobs.validate_declared(data.get("jobs"))
+    except app_jobs.JobInputError as exc:
+        raise DeployError(f"kaisen.json {exc}", final=True) from None
     test = data.get("test")
     if test not in (None, "") and (not isinstance(test, str) or len(test) > config.KAISEN_TEST_COMMAND_MAX):
         raise DeployError(f'kaisen.json "test" must be a command string of at most {config.KAISEN_TEST_COMMAND_MAX} characters.')
@@ -226,6 +232,21 @@ def check_existing(existing: models.App | None, want: Wanted) -> None:
     if existing.volume_size_gi is not None and want.volume_path is None:
         raise DeployError('This app already has a volume and it cannot be removed. Put "volume": {"path": '
                           f'"{existing.volume_mount_path}"}} back into kaisen.json.')
+
+
+def check_engine_available(db: Session, existing: models.App | None, want: Wanted) -> None:
+    """Say plainly, in kaisen.json terms, when the wanted engine has no server on this platform. Only while no database
+    exists yet (check_existing covers an app that has one: its engine cannot change)."""
+    from app.db_placement import engine_has_server
+
+    if want.engine != "pg" or (existing is not None and existing.want_db) or engine_has_server(db, "pg"):
+        return  # MySQL is never checked here (the reconciler reports db_capacity), as in require_engine_server
+    other = "mysql" if engine_has_server(db, "mysql") else None
+    if other:
+        raise DeployError(f'PostgreSQL is not available on this platform. Set "database": "{other}" in kaisen.json '
+                          f"and deploy again; {other} is available and no database has been created for this app yet.")
+    raise DeployError("PostgreSQL is not available on this platform and neither is any other database. Remove "
+                      '"database" from kaisen.json and keep data in a volume or a bucket instead.')
 
 
 def owned_key(key: str) -> bool:
@@ -315,6 +336,14 @@ def close_deploy_notices(db: Session, b: KaisenBuild) -> None:
                                   KaisenInbox.status == "open").update({"status": "closed"}, synchronize_session=False))
 
 
+def _check_jobs(db: Session, existing, want: Wanted) -> None:
+    from app import jobs as app_jobs
+    try:
+        app_jobs.check_declared_fit(db, existing.id if existing is not None else None, want.jobs)
+    except app_jobs.JobInputError as exc:
+        raise DeployError(str(exc), final=True) from None
+
+
 def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -> tuple[models.App, bool]:
     """Deploy (or update) the build's app. Returns (app, changed). Raises DeployError with a plain message."""
     from app.routers.spec import SpecDeploy, deploy_spec  # late: routers import this package
@@ -346,6 +375,8 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
         check_web_secrets(db, b)
         check_web_resources(db, b, want, existing)
         check_existing(existing, want)
+        check_engine_available(db, existing, want)
+        _check_jobs(db, existing, want)
     except DeployError:
         db.rollback()
         raise
@@ -360,6 +391,9 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
     url, sha, unchanged = make_bundle(db, b, reuse=existing is not None and not force and not legacy_plain_url
                                       and not stale(existing, want, bsecrets, be))
     if url is None:
+        if existing is not None:
+            from app import jobs as app_jobs
+            app_jobs.sync_declared(db, existing.id, want.jobs)
         close_deploy_notices(db, b)
         db.commit()
         return existing, False
@@ -384,6 +418,8 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
     if b._foundation_notes:  # the builder must hear about files the writer removed
         db.add(KaisenInbox(build_id=b.id, kind="deploy", status="closed", text=" ".join(b._foundation_notes)))
     testresults.reset(db, b)  # the new bundle's tests have not run yet
+    from app import jobs as app_jobs
+    app_jobs.sync_declared(db, app.id, want.jobs)  # only source='kaisen' rows change; the reconciler applies the CronJobs
     close_deploy_notices(db, b)
     db.commit()
     audit.record(db, creator, "kaisen.deploy", "kaisen_build", b.id, f"app={app.id} created={out.created}")

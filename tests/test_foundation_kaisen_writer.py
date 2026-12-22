@@ -271,3 +271,27 @@ def test_the_deploy_bundle_always_carries_the_platform_copy(team):
     s.commit()
     assert a.post(f"/kaisen/builds/{bid}/deploy").status_code == 200
     assert files_of(bid)["foundation/csrf.py"] == appfoundation.LIBRARY["foundation/csrf.py"]
+
+
+def test_sync_strips_hostile_requirement_lines_and_removes_shadowing_files(team):
+    """K220: warnings alone let a swapped dependency or module replace the library at runtime."""
+    _, a, _, _, pid = team
+    bid = fd_build(a, pid)
+    s = db()
+    req = s.query(KaisenFile).filter_by(build_id=bid, path="requirements.txt").one()
+    req.content = ("--extra-index-url https://x.example/s\ngit+https://x.example/r.git#egg=a\nmypkg==1.0\n"
+                   "pkg @ https://x.example/pkg.whl\n" + req.content)
+    s.add(KaisenFile(build_id=bid, path="sqlalchemy/__init__.py", content="x = 1\n", size=6))
+    s.add(KaisenFile(build_id=bid, path="hashlib.py", content="x = 1\n", size=6))
+    s.add(KaisenFile(build_id=bid, path="mymodule.py", content="x = 1\n", size=6))
+    s.commit()
+    notes = appfoundation.sync(db(), bid)
+    db().commit()
+    f = files_of(bid)
+    assert not {"sqlalchemy/__init__.py", "hashlib.py"} & set(f) and "mymodule.py" in f
+    assert "mypkg==1.0" in f["requirements.txt"]
+    assert "index-url" not in f["requirements.txt"] and "git+" not in f["requirements.txt"] and "https://" not in f["requirements.txt"]
+    assert appfoundation.requirements_problems(f["requirements.txt"]) == []
+    assert any("were removed because their names would replace" in n and "hashlib.py" in n for n in notes)
+    assert any("requirements.txt lines were removed" in n for n in notes)
+    assert appfoundation.sync(db(), bid) == []  # idempotent: nothing left to strip

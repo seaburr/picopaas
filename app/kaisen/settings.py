@@ -205,6 +205,23 @@ def _secret_view(value: str) -> dict:
     return {"set": bool(value), "last4": value[-4:] if len(value) >= 8 else ""}
 
 
+def editor_email(db: Session, user_id: int | None) -> str | None:
+    """Who last edited instructions (a member of the same project sees the other members anyway)."""
+    from app import models
+    u = db.get(models.User, user_id) if user_id else None
+    return u.email if u is not None else None
+
+
+def check_instructions(text) -> str:
+    """The trimmed instructions text, '' to clear. Raises ValueError (plain words) when it is not a string or too long."""
+    if not isinstance(text, str):
+        raise ValueError("The instructions must be text.")
+    text = text.strip()
+    if len(text) > config.KAISEN_INSTRUCTIONS_MAX:
+        raise ValueError(f"Keep the instructions under {config.KAISEN_INSTRUCTIONS_MAX} characters.")
+    return text
+
+
 def describe(db: Session, project_id: int, can_edit: bool) -> dict:
     rs = load(db, project_id)
     row = db.get(KaisenSettings, project_id)
@@ -230,6 +247,10 @@ def describe(db: Session, project_id: int, can_edit: bool) -> dict:
         "reviewer_default_model": config.KAISEN_REVIEWER_DEFAULT_MODEL,
         "package_steward": rs.package_steward, "package_steward_modes": list(config.KAISEN_PACKAGES_MODES),
         "plan_first": rs.plan_first,
+        "instructions": (row.instructions or "") if row is not None else "",
+        "instructions_max": config.KAISEN_INSTRUCTIONS_MAX,
+        "instructions_updated_at": row.instructions_at.isoformat() if row is not None and row.instructions_at else None,
+        "instructions_updated_by": editor_email(db, row.instructions_by) if row is not None else None,
         "can_edit": can_edit,
         **uploads.availability(db, project_id),
         "updated_at": row.updated_at.isoformat() if row is not None else None,
@@ -268,6 +289,7 @@ def save(db: Session, project_id: int, user_id: int, data: dict) -> None:
     plan_first = cur.plan_first if data.get("plan_first") is None else data["plan_first"]
     if not isinstance(plan_first, bool):
         raise ValueError("plan_first must be true or false.")
+    new_instructions = check_instructions(data["instructions"]) if data.get("instructions") is not None else None
     rmodel = data.get("reviewer_model") or cur.reviewer_model
     if rmodel not in config.KAISEN_PRICES:
         raise ValueError(f"Unknown reviewer model. Choose one of: {', '.join(config.KAISEN_PRICES)}.")
@@ -295,6 +317,9 @@ def save(db: Session, project_id: int, user_id: int, data: dict) -> None:
     row.reviewer_model = None if rmodel == config.KAISEN_REVIEWER_DEFAULT_MODEL else rmodel
     row.updated_by = user_id
     row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    if new_instructions is not None and new_instructions != (row.instructions or ""):
+        row.instructions = new_instructions or None
+        row.instructions_by, row.instructions_at = user_id, row.updated_at
     db.commit()
 
 

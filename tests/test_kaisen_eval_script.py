@@ -46,7 +46,7 @@ def test_shipped_briefs_are_valid_and_complete():
     briefs = ke.load_briefs()
     assert len(briefs) == 10
     by = {b['name']: b for b in briefs}
-    assert by['Small CRM']['database'] == 'postgres' and by['Small CRM']['version'] == 1 and by['Small CRM']['flow']
+    assert by['Small CRM']['database'] == 'any' and by['Small CRM']['version'] == 1 and by['Small CRM']['flow']
     assert by['Kanban board']['version'] == 2 and '/api/signup' in by['Kanban board']['brief'] and '/api/login' in by['Kanban board']['brief']
     assert '/api/import' in by['Small CRM']['brief'] and '/api/export.csv' in by['Small CRM']['brief']
     guide = (Path(__file__).resolve().parents[1] / "docs" / "USER_GUIDE.md").read_text()

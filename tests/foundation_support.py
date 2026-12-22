@@ -19,6 +19,21 @@ BASE = "https://testserver"
 HDR = {"Origin": BASE}  # what a browser sends on a same-origin form post
 
 
+_FOUNDATIONS: list = []
+
+
+def dispose_foundations():
+    """Dispose the engines Foundation tests opened (conftest runs this after every test: no ResourceWarnings).
+    Some tests build Foundation directly, so sweep every live Engine rather than track only make_app's."""
+    import gc
+
+    from sqlalchemy.engine import Engine
+    _FOUNDATIONS.clear()
+    for obj in gc.get_objects():
+        if isinstance(obj, Engine):
+            obj.dispose()
+
+
 def make_app(tmp_path, config=None, env=None, name="app.db", engine=None):
     """A FastAPI app with the foundation on a file SQLite database; returns (app, fd)."""
     app = FastAPI()
@@ -27,6 +42,7 @@ def make_app(tmp_path, config=None, env=None, name="app.db", engine=None):
     cfg = {"sqlite_path": str(tmp_path / name)}
     cfg.update(config or {})
     fd = Foundation(app, cfg, env=full_env, engine=engine)
+    _FOUNDATIONS.append(fd)
 
     @app.get("/api/me")
     def me(user=Depends(require_user)):

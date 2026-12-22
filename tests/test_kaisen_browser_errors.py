@@ -268,11 +268,11 @@ def test_migration_round_trip(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", url)
     cfg = Config("alembic.ini")
     command.upgrade(cfg, "head")
-    eng = sa.create_engine(url)
+    eng = sa.create_engine(url, poolclass=sa.pool.NullPool)
     cols = {c["name"]: c for c in sa.inspect(eng).get_columns("kaisen_builds")}
     assert "browser_errors" in cols
     assert "kaisen_browser_errors_enabled" in {c["name"] for c in sa.inspect(eng).get_columns("projects")}
     command.downgrade(cfg, "a7d3e1b9c4f2")
-    assert "browser_errors" not in {c["name"] for c in sa.inspect(sa.create_engine(url)).get_columns("kaisen_builds")}
+    assert "browser_errors" not in {c["name"] for c in sa.inspect(sa.create_engine(url, poolclass=sa.pool.NullPool)).get_columns("kaisen_builds")}
     command.upgrade(cfg, "head")
     eng.dispose()

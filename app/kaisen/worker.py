@@ -239,6 +239,7 @@ def tick(S, lease, *, model_fn=model_factory, gh_fn=github_factory, registry_fac
             return False
         run = s.get(KaisenRun, run_id)
         b = s.get(KaisenBuild, run.build_id)
+        discuss = run.mode == "discuss"
         if b.deleted_at is not None:
             builder.set_status(s, run, "stopped")
             s.commit()
@@ -256,10 +257,11 @@ def tick(S, lease, *, model_fn=model_factory, gh_fn=github_factory, registry_fac
     except ModelError as e:
         builder.stop_run(S, run_id, "error", "error", str(e))
         return True
-    deployer = make_deployer(S, registry_factory, runtime, wait_s, clock, sleep)
-    outcome = guarded_step(S, run_id, client, lease, deployer, make_requester(runtime), threaded, poll_s,
+    # a discuss run gets no deployer or preview requester (it has no such tools) and never deploys or pushes when it finishes
+    deployer = None if discuss else make_deployer(S, registry_factory, runtime, wait_s, clock, sleep)
+    outcome = guarded_step(S, run_id, client, lease, deployer, None if discuss else make_requester(runtime), threaded, poll_s,
                            package_index if package_index is not None else pkgindex.PackageIndex())
-    if outcome == "done":
+    if outcome == "done" and not discuss:
         if lease.check():
             deploy_on_finish(S, run_id, registry_factory, runtime, wait_s, sleep)
         if lease.check():

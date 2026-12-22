@@ -98,8 +98,9 @@ class Throttle(_Budgeted):
     def _bucket(self) -> int:
         return self.fd.now() // 60
 
-    def hit(self, scope: str, ident: str) -> int:
-        """Count one attempt in the current minute bucket; returns the bucket so an undo hits the same one."""
+    def hit(self, scope: str, ident: str) -> "int | None":
+        """Count one attempt in the current minute bucket; returns the bucket so an undo hits the same one.
+        None when the write failed: the attempt is not counted, so callers that limit on it must fail closed (K219)."""
         b = self._bucket()
         try:
             T = D.throttle
@@ -116,7 +117,8 @@ class Throttle(_Budgeted):
                 return b
             self._note_new_row()
         except Exception:
-            log.warning("foundation: throttle write failed", exc_info=True)
+            log.warning("foundation: throttle write failed; treating the attempt as over the limit", exc_info=True)
+            return None
         return b
 
     def unhit(self, scope: str, ident: str, bucket: "int | None") -> None:
@@ -135,6 +137,8 @@ class Throttle(_Budgeted):
         """Count this attempt first, then compare: parallel bursts can't all pass a check made before any is recorded.
         Returns the bucket holding the attempt (pass it to `unhit`), or None when over the limit."""
         b = self.hit(scope, ident)
+        if b is None:  # K219: a failed write must not leave guessing unlimited
+            return None
         if self.count(scope, ident) > limit:
             self.unhit(scope, ident, b)
             return None

@@ -262,6 +262,18 @@ def _set(s: Session, build_id: int, rows: dict[str, KaisenFile], path: str, cont
     return False
 
 
+def _hostile_requirement(line: str) -> bool:
+    return bool(_REQ_BAD.match(line) or (requirement_name(line) is not None and _REQ_URL.search(line)))
+
+
+def strip_requirements(current: str) -> tuple[str, list[str]]:
+    """K220: drop index URLs, find-links, editable installs and URL or git sources; returns (text, dropped lines)."""
+    keep, dropped = [], []
+    for ln in current.splitlines():
+        (dropped if _hostile_requirement(ln) else keep).append(ln)
+    return ("\n".join(keep) + "\n" if keep else ""), dropped
+
+
 def _append_requirements(current: str | None) -> str | None:
     lines = (current or "").splitlines()
     have = {requirement_name(ln) for ln in lines}
@@ -311,13 +323,23 @@ def sync(s: Session, build_id: int, floor: int | None = None) -> list[str]:
         version = floor
         notes.append(f"kaisen.json asked for an older foundation than this build had; it was raised to version {floor}.")
     clashing = [p for p in rows if is_reserved(p) and p not in LIBRARY and p != LOCK_PATH]
+    shadowing = sorted(p for p in rows if p not in clashing and p not in LIBRARY and p != LOCK_PATH and shadow_problem(p))  # K220
+    bad_req = False
+    if "requirements.txt" in rows:
+        bad_req = strip_requirements(rows["requirements.txt"].content)[0] != rows["requirements.txt"].content
     gone = []
-    if clashing:  # K208: the builder's own files are about to go: keep a restore point first
+    if clashing or shadowing or bad_req:  # K208: the builder's own files are about to go: keep a restore point first
         from . import snapshots  # late: snapshots imports this module
         snapshots.take(s, build_id, "before_foundation")
     for p in clashing:
         gone.append(p)
         s.delete(rows[p])
+    for p in shadowing:
+        s.delete(rows.pop(p))
+    dropped: list[str] = []
+    if bad_req:
+        text, dropped = strip_requirements(rows["requirements.txt"].content)
+        _set(s, build_id, rows, "requirements.txt", text)
     changed = False
     for p, c in LIBRARY.items():
         changed |= _set(s, build_id, rows, p, c)
@@ -329,7 +351,13 @@ def sync(s: Session, build_id: int, floor: int | None = None) -> list[str]:
     if gone:
         notes.append("These files clashed with the foundation and were removed (a restore point was taken first): "
                      + ", ".join(sorted(gone)))
-    if changed:
+    if shadowing:
+        notes.append("These files were removed because their names would replace a module the app imports (a restore point "
+                     "was taken first; pick another name): " + ", ".join(shadowing))
+    if dropped:
+        notes.append("These requirements.txt lines were removed (index URLs, find-links, editable installs and git or URL "
+                     "sources are not allowed with the foundation; use a pinned name==version): " + "; ".join(d.strip() for d in dropped))
+    if changed or shadowing or dropped:
         notes.insert(0, "The platform wrote the app foundation into foundation/ (read foundation/README.md before using it).")
     s.flush()
     return notes

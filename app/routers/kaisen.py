@@ -4,7 +4,7 @@ Everything 404s when Kaisen is off (KAISEN_ENABLED and the admin setting kaisen_
 platform's own spec path as the build's creator (app/kaisen/deploy.py): no PicoPaaS API key is involved."""
 import hmac
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -17,7 +17,7 @@ from app.dependencies import get_active_user, get_registry
 from app.kaisen import appfoundation, browsererrors, builder, buildsecrets, secretscan, uploads as kuploads, deploy as deploy_mod, members as kmembers, export, pushing, packages, reviewing, settings as ksettings, snapshots, testresults, watchdog
 from app.kaisen.github import GitHubError, RealGitHub
 from app.kaisen.llm import AnthropicClient, ModelError, ModelTimeout
-from app.kaisen.models import (KaisenBuild, KaisenBundle, KaisenEvent, KaisenFile, KaisenInbox, KaisenPush, KaisenRun, KaisenSecret, KaisenSnapshot)
+from app.kaisen.models import (KaisenBuild, KaisenBundle, KaisenEvent, KaisenFile, KaisenInbox, KaisenPush, KaisenRun, KaisenSecret, KaisenSettings, KaisenSnapshot)
 from app.kaisen.redact import redact, transcript_lines
 
 NOT_FOUND = "That page doesn't exist."
@@ -67,6 +67,7 @@ class SettingsIn(BaseModel):
     reviewer_model: Optional[str] = Field(default=None, max_length=64)
     package_steward: Optional[str] = Field(default=None, max_length=8)
     plan_first: Optional[bool] = None
+    instructions: Optional[str] = Field(default=None, max_length=config.KAISEN_INSTRUCTIONS_MAX * 2)  # "" clears; the exact cap is checked on save
     web_allowed_domains: Optional[list[str]] = Field(default=None, max_length=config.KAISEN_WEB_DOMAINS_MAX)
 
 
@@ -81,7 +82,9 @@ def put_settings(project_id: int, payload: SettingsIn, db: Session = Depends(get
                  user: models.User = Depends(get_active_user)):
     projects.get_project_for_member(db, project_id, user, owner=True)
     data = payload.model_dump(exclude_unset=True)
+    _refuse_credential(db, user, "instructions", data.get("instructions"))
     before = ksettings.load(db, project_id)
+    old_instructions = ksettings.describe(db, project_id, can_edit=True)["instructions"]
     try:
         ksettings.save(db, project_id, user.id, data)
     except ksettings.WebDisabledError as exc:
@@ -91,6 +94,9 @@ def put_settings(project_id: int, payload: SettingsIn, db: Session = Depends(get
         raise HTTPException(status_code=422, detail=str(exc))
     audit.record(db, user, "kaisen.settings_update", "project", project_id,
                  "fields=" + ",".join(ksettings.changed_fields(data)))
+    if data.get("instructions") is not None and data["instructions"].strip() != old_instructions:
+        audit.record(db, user, "kaisen.instructions.update", "project", project_id,
+                     f"scope=project length={len(data['instructions'].strip())}")  # the length only, never the text
     after = ksettings.load(db, project_id)
     if (before.web_access, before.web_allowed_domains) != (after.web_access, after.web_allowed_domains):
         audit.record(db, user, "kaisen.web_access_update", "project", project_id,
@@ -355,6 +361,18 @@ def _foundation_view(db: Session, b: KaisenBuild) -> Optional[dict]:
             "reveal_path": f"/kaisen/builds/{b.id}/foundation-admin"}
 
 
+def _instructions_view(db: Session, b: KaisenBuild) -> dict:
+    """Project instructions (read-only here: owners edit them in the project's Kaisen settings) and this build's notes."""
+    row = db.get(KaisenSettings, b.project_id)
+    return {"project": (row.instructions or "") if row is not None else "",
+            "project_updated_at": row.instructions_at.isoformat() if row is not None and row.instructions_at else None,
+            "project_updated_by": ksettings.editor_email(db, row.instructions_by) if row is not None else None,
+            "build": b.instructions or "",
+            "build_updated_at": b.instructions_at.isoformat() if b.instructions_at else None,
+            "build_updated_by": ksettings.editor_email(db, b.instructions_by),
+            "max": config.KAISEN_INSTRUCTIONS_MAX}
+
+
 def _detail(db: Session, b: KaisenBuild, request: Request) -> dict:
     out = _list_item(db, b)
     sec = _secrets(db, b)
@@ -368,10 +386,11 @@ def _detail(db: Session, b: KaisenBuild, request: Request) -> dict:
     plan_ids = builder.plan_confirm_ids(db, b)
     out.update({
         "brief": b.brief,
+        "instructions": _instructions_view(db, b),
         "forked_from": _forked_from(db, b),
         "files": [{"path": p, "size": n} for p, n in builder.Workspace(db, b.id).list()],
         "runs": [{
-            "id": r.id, "kind": r.kind, "status": r.status, "has_diff": r.id in with_diff,
+            "id": r.id, "kind": r.kind, "mode": r.mode or "build", "status": r.status, "has_diff": r.id in with_diff,
             "request": (redact(t, sec) if (t := packages.feedback_text(r)) is not None else None),
             "summary": redact(r.summary, sec) if r.summary else None,
             "suggestions": [redact(x, sec) for x in (r.suggestions or [])],
@@ -567,6 +586,30 @@ def _require_key(db: Session, b: KaisenBuild) -> None:
             NO_KEY_MSG))
 
 
+class InstructionsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(max_length=config.KAISEN_INSTRUCTIONS_MAX * 2)  # "" clears; the exact cap is checked in the route
+
+
+@router.put("/kaisen/builds/{build_id}/instructions")
+def put_instructions(build_id: int, payload: InstructionsIn, db: Session = Depends(get_db),
+                     user: models.User = Depends(get_active_user)):
+    """This build's notes (sent to the model after the platform prompt, with the project instructions). Any member of the
+    project may edit them; the editor and time are shown. A text holding a credential is refused."""
+    b = get_build(db, build_id, user)
+    try:
+        text = ksettings.check_instructions(payload.text)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    _refuse_credential(db, user, "instructions", text, b.id)
+    if text != (b.instructions or ""):
+        b.instructions = text or None
+        b.instructions_by, b.instructions_at = user.id, _now()
+        db.commit()
+        audit.record(db, user, "kaisen.instructions.update", "kaisen_build", b.id, f"scope=build length={len(text)}")
+    return _instructions_view(db, b)
+
+
 @router.post("/kaisen/builds/{build_id}/run")
 def run_build(build_id: int, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
     b = get_build(db, build_id, user)
@@ -652,7 +695,8 @@ def fork_build(build_id: int, payload: ForkIn, request: Request, db: Session = D
     b = KaisenBuild(project_id=src.project_id, created_by=user.id, name=name, brief=src.brief,
                     slug=builder.unique_slug(db, name), status="idle", output_mode="download", github_repo="",
                     github_branch="", push_on_finish=True, open_pr=False, github_auth="project",
-                    forked_from_id=src.id, forked_from_snapshot_id=payload.snapshot_id, used_web=bool(src.used_web))
+                    forked_from_id=src.id, forked_from_snapshot_id=payload.snapshot_id, used_web=bool(src.used_web),
+                    instructions=src.instructions, instructions_by=src.instructions_by, instructions_at=src.instructions_at)
     db.add(b)
     db.flush()
     for path, content in sorted(appfoundation.admit_files(files, appfoundation.MODEL).items()):  # K195
@@ -664,15 +708,27 @@ def fork_build(build_id: int, payload: ForkIn, request: Request, db: Session = D
     return _detail(db, b, request)
 
 
+class FeedbackIn(TextIn):
+    mode: Literal["build", "discuss"] = "build"  # discuss: a read-only question, answered from the files, nothing changes
+
+
 @router.post("/kaisen/builds/{build_id}/feedback")
-def feedback(build_id: int, payload: TextIn, request: Request, db: Session = Depends(get_db),
+def feedback(build_id: int, payload: FeedbackIn, request: Request, db: Session = Depends(get_db),
              user: models.User = Depends(get_active_user)):
     b = get_build(db, build_id, user)
     _refuse_credential(db, user, "feedback", payload.text, b.id)
     if len(payload.text) > config.KAISEN_FEEDBACK_MAX:
         raise HTTPException(status_code=422, detail=f"Keep the change request under {config.KAISEN_FEEDBACK_MAX} characters.")
     _require_key(db, b)
-    if builder.latest_run(db, b.id) is None and not (b.forked_from_id is not None and _has_files(db, b.id)):
+    if payload.mode == "discuss":
+        projects.lock_project(db, b.project_id)
+        run, msg = builder.start_discuss(db, b, payload.text, user.id)
+        if run is None:
+            raise HTTPException(status_code=409, detail=msg)
+        db.commit()
+        audit.record(db, user, "kaisen.run", "kaisen_build", b.id, f"run={run.id} kind=feedback mode=discuss")
+        return _detail(db, b, request)
+    if builder.latest_run(db, b.id, build_only=True) is None and not (b.forked_from_id is not None and _has_files(db, b.id)):
         raise HTTPException(status_code=409, detail="Run the build first, then ask for changes.")  # a fork with files may skip this
     projects.lock_project(db, b.project_id)
     app = _app_view(db, b)

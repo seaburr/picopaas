@@ -474,3 +474,21 @@ def test_pages_escape_user_content_and_set_headers(tmp_path):
     r = a.get("/admin")
     assert "default-src 'self'" in r.headers["content-security-policy"] and "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert "<script" not in r.text
+
+
+def test_throttle_fails_closed_when_the_counter_write_fails(env, monkeypatch, caplog):
+    """K219: a failed counter write is treated as over the limit, so sign-in answers the throttled response."""
+    app, fd = env
+    c = client(app)
+
+    def boom(*a, **k):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(fd.db.engine, "begin", boom)
+    assert fd.throttle.hit("addr", "x") is None
+    assert fd.throttle.reserve("addr", "x", 1000) is None
+    monkeypatch.undo()
+    monkeypatch.setattr(type(fd.throttle), "hit", lambda self, scope, ident: None)
+    r = sign_in(c, "admin", ADMIN_PW)  # even the right password is refused
+    assert r.status_code == 429
+    assert any(a.action == "signin_blocked" for a in fd.audit.page(0))

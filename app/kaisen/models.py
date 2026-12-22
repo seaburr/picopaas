@@ -37,6 +37,10 @@ class KaisenSettings(Base):
     plan_first: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())  # default for new builds
     updated_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)
+    # Standing instructions for every run of every build in the project (owner-written, sent after the platform prompt)
+    instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    instructions_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    instructions_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
 
 
 class KaisenBuild(Base):
@@ -74,6 +78,10 @@ class KaisenBuild(Base):
     # Some run of this build used web search/fetch: page text may sit in files or summaries, so while the admin setting
     # kaisen_web_blocked_with_app_credentials is on the preview can't get a database, bucket or volume. Forks inherit it.
     used_web: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Per-build notes, sent with the project instructions (a fork copies them)
+    instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    instructions_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    instructions_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
 
 
 class KaisenFile(Base):
@@ -95,6 +103,8 @@ class KaisenRun(Base):
     build_id: Mapped[int] = mapped_column(ForeignKey("kaisen_builds.id"), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")  # queued|running|waiting|done|stopped|error
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="build")  # build | feedback | resume
+    # build | discuss: a discuss run reads files and answers; the tool registry refuses every write (app/kaisen/llm.py TOOL_MODES)
+    mode: Mapped[str] = mapped_column(String(8), nullable=False, default="build", server_default="build")
     messages: Mapped[list] = mapped_column(MediumJSON, nullable=False, default=list)
     pending: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

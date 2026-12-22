@@ -92,3 +92,4 @@ def test_migration_backfills_personal_projects(tmp_path, monkeypatch):
     assert personal == 1
     assert con.execute("SELECT role FROM project_members WHERE project_id=? AND user_id=1", (pid,)).fetchone() == ("owner",)
     assert con.execute("SELECT project_id FROM apps WHERE owner_id=1").fetchone() == (pid,)
+    con.close()

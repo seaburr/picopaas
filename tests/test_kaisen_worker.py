@@ -347,11 +347,19 @@ def test_heartbeat_thread_runs_while_main_loop_is_busy(tmp_path, monkeypatch, db
     w = worker.Worker(S=Keep(db_session))
     t = threading.Thread(target=w.heartbeat_loop, daemon=True)
     t.start()
-    time.sleep(0.2)
-    os.utime(hb, (1, 1))  # as if a long model stream had starved the loop
-    time.sleep(0.3)
-    w.stop.set()
-    assert hb.stat().st_mtime > 1000
+
+    def wait_for(cond, seconds=10.0):  # poll with a deadline: a slow runner delays the thread, it must not fail the test
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not cond():
+            time.sleep(0.02)
+        return cond()
+    try:
+        assert wait_for(hb.exists)
+        os.utime(hb, (1, 1))  # as if a long model stream had starved the loop
+        assert wait_for(lambda: hb.stat().st_mtime > 1000)
+    finally:
+        w.stop.set()
+        t.join(5)
 
 
 def test_run_once_survives_a_failing_tick(tmp_path, monkeypatch, db_session):
