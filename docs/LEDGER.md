@@ -5,7 +5,8 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
-- 2026-12-21 [scm-security] DONE: e2e fix SHA_PLACEHOLDER (dropped local-path screenshots in jobs/deploy-hook specs; CI 50962166927 e2e-smoke ENOENT). CI_PLACEHOLDER
+- 2026-12-21 [dependabot-steward] START: Dependabot queue (picopaas #64 frontend group, #65 python group; kaisen #13). Rebasing onto current main first.
+- 2026-12-21 [scm-security] DONE: e2e fix 81ae547 (dropped local-path screenshots in jobs/deploy-hook specs; CI 50962166927 e2e-smoke ENOENT). CI 50964754941, image 50964754938; deploy follows image.
 - 2026-12-21 [scm-security] DONE: wave shipped. b7353ca platform backend+tests, c2146b3 Kaisen, 2540070 UI, plus docs/ledger commit. Pre-push: ruff, frontend typecheck/lint/build/check:layout, 587 focused tests, one alembic head d4e8a1c6b2f9, fresh upgrade ok. gitleaks clean per commit. CI 50962107506, image 50962107412 (deploy follows image). Private log committed in picopaas-security.
 - 2026-12-21 [scm-security] START: ship the whole wave (pre-push checks green: ruff, frontend typecheck/lint/build/layout, 587 focused tests, single alembic head d4e8a1c6b2f9, fresh upgrade ok).
 - 2026-12-21 [qa-tester] DONE: coverage 86.62% (5189 passed, polluted by untested in-flight modules) -> 96.33% (5718 passed, 8 failed, 24 skipped; floor 93 met). Fixed: ~all SQLite ResourceWarnings (NullPool for migration-test engines, closed sqlite3 cons, Foundation engines disposed in conftest), test_api_key_rate minute-bucket flake (frozen _now), heartbeat-thread test polls instead of sleeping, 2 utcnow deprecations. New: tests/test_qa_units_2026_12_21.py (30), tests/test_scheduler_jobs_2026_12_21.py (25). 8 failures all reconciler quota/query-count (see report), not fixed.
