@@ -52,7 +52,6 @@ test('jobs: add with argv preview, history, disable, delete; one-off run polls t
       return route.fulfill({ json: runs })
     })
     for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 800 }]) {
-      const shots = size.width > 500 ? 'desktop' : 'phone'
       await page.setViewportSize(size)
       jobs = []
       runs = []
@@ -74,7 +73,6 @@ test('jobs: add with argv preview, history, disable, delete; one-off run polls t
       await dlg.getByRole('button', { name: 'Add job' }).click()
       await expect(card.getByText('nightly').locator('visible=true').first()).toBeVisible()
       await expect(card.getByText('(spread to avoid a crowd at :00)').locator('visible=true').first()).toBeVisible()
-      await page.screenshot({ path: `/private/tmp/claude-501/s/478514994183/scratchpad/jobs/jobs-${shots}.png`, fullPage: true })
       await card.getByRole('button', { name: 'Run history for nightly' }).locator('visible=true').click()
       const hist = page.getByRole('dialog', { name: /Run history/ })
       await expect(hist.getByText('cleaned 3 rows')).toBeVisible()
@@ -95,7 +93,6 @@ test('jobs: add with argv preview, history, disable, delete; one-off run polls t
       await expect(run.getByTestId('run-status')).toHaveText('succeeded', { timeout: 10000 })
       await expect(run.getByTestId('run-log')).toHaveText('hi there')
       await expect(run.getByTestId('run-list')).toBeVisible()
-      await page.screenshot({ path: `/private/tmp/claude-501/s/478514994183/scratchpad/jobs/run-${shots}.png`, fullPage: true })
     }
   } finally {
     await page.unroute(`**/apps/${id}/jobs**`)

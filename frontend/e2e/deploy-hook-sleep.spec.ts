@@ -3,7 +3,6 @@ import { login, spillers } from './helpers'
 
 // Deploy hook card (Settings) and sleep/wake (App health). The backend endpoints are mocked: the card and the
 // page controls are the unit under test.
-const SHOTS = '/private/tmp/claude-501/s/478514994183/scratchpad/hook-sleep'
 const SIZES = [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 390, height: 800 }]
 
 test('deploy hook: create shows the token once, rotate, revoke', async ({ page }) => {
@@ -39,7 +38,6 @@ test('deploy hook: create shows the token once, rotate, revoke', async ({ page }
       await expect(card.getByTestId('hook-curl')).toContainText('Authorization: Bearer pp_dh_1111')
       await expect(card.getByTestId('hook-prefix')).toBeVisible()
       await card.scrollIntoViewIfNeeded()
-      await page.screenshot({ path: `${SHOTS}/hook-created-${size.name}.png`, fullPage: true })
       expect(await spillers(page)).toEqual([])
       await card.getByRole('button', { name: 'Hide the token' }).click()
       await expect(card.getByTestId('hook-token')).toHaveCount(0)
@@ -91,7 +89,6 @@ test('sleep and wake from the app health page', async ({ page }) => {
       await expect(page.getByRole('button', { name: 'Restart' })).toBeDisabled()
       await expect(page.getByRole('heading', { name: 'Resource usage' })).toHaveCount(0)
       await expect(page.getByText('Sleeping').first()).toBeVisible()
-      await page.screenshot({ path: `${SHOTS}/sleeping-${size.name}.png`, fullPage: true })
       expect(await spillers(page)).toEqual([])
       await page.getByRole('button', { name: 'Wake' }).click()
       await expect(page.getByText(/so this app can't be woken/)).toBeVisible()
