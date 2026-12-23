@@ -13,6 +13,7 @@ import UserKeysDialog from '../components/UserKeysDialog.vue'
 import BackupAdminDialog from '../components/BackupAdminDialog.vue'
 import AdminAdvice from '../components/AdminAdvice.vue'
 import AdminSecurityAlerts from '../components/AdminSecurityAlerts.vue'
+import AdminAbuse from '../components/AdminAbuse.vue'
 import AdminProjects from '../components/AdminProjects.vue'
 import AdminSuspensions from '../components/AdminSuspensions.vue'
 import SuspendDialog from '../components/SuspendDialog.vue'
@@ -23,7 +24,7 @@ import type { UnsuspendTarget } from '../components/UnsuspendUserDialog.vue'
 import type { RowMenuItem } from '../components/RowMenu.vue'
 import {
   approveUser, createDbServer, deleteAdminApp, detachDbServer, deleteUser, rejectUser, listAllApps, listSuspensions, downloadAuditLog, demoteUser, listAudit, promoteUser, listDbServers, listUsers,
-  patchAppResources, patchDbServer, resetUserPassword, securityAlertsSummary, setAppLimit, setAppReplicas, suspendApp, unsuspendApp,
+  patchAppResources, patchDbServer, resetUserPassword, securityAlertsSummary, abuseSummary, setAppLimit, setAppReplicas, suspendApp, unsuspendApp,
 } from '../api/admin'
 import { ApiError } from '../api/client'
 import { dbEngineLabel } from '../composables/appUi'
@@ -67,7 +68,7 @@ const error = ref('')
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
 
 // Tabs live in ?tab= so they are linkable.
-const TABS = ['users', 'apps', 'projects', 'suspensions', 'advice', 'security', 'servers', 'settings', 'audit'] as const
+const TABS = ['users', 'apps', 'projects', 'suspensions', 'advice', 'security', 'abuse', 'servers', 'settings', 'audit'] as const
 type Tab = (typeof TABS)[number]
 const tab = computed<Tab>(() => (TABS.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'users'))
 // ?q= pre-fills the search (the Suspensions tab links to a user this way).
@@ -110,6 +111,7 @@ async function load() {
       listUsers(), listDbServers(), listAllApps(), listAudit(100), listSuspensions(),
     ])
     for (const u of users.value) limits[u.id] = u.app_limit_effective
+    abuseRef.value?.reload()
     error.value = ''
   } catch (e) {
     error.value = msg(e, "Couldn't load admin data. Reload to try again.")
@@ -120,6 +122,9 @@ async function load() {
 // Open security alerts, for the tab count (a failure here only hides the count).
 const alertsOpen = ref<number | null>(null)
 onMounted(() => { securityAlertsSummary().then((r) => { alertsOpen.value = r.open }).catch(() => {}) })
+const abuseOpen = ref<number | null>(null)
+onMounted(() => { abuseSummary().then((r) => { abuseOpen.value = r.open }).catch(() => {}) })
+const abuseRef = ref<InstanceType<typeof AdminAbuse> | null>(null)
 onMounted(load)
 
 async function act(fn: () => Promise<unknown>, ok: string, fail: string) {
@@ -215,6 +220,13 @@ async function confirmSuspendApp(reason: string) {
   } finally {
     susAppBusy.value = false
   }
+}
+// From the Abuse tab: the app is known by id and name only; the dialogs need just those.
+function askSuspendAppById(id: number, name: string) {
+  askSuspendApp({ id, name } as AdminApp)
+}
+function askUnsuspendAppById(id: number, name: string) {
+  confirm.value = { title: `Unsuspend ${name}`, message: 'The app starts again (up to 15 s).', label: 'Unsuspend app', run: () => act(() => unsuspendApp(id), `${name} unsuspended.`, "Couldn't unsuspend the app") }
 }
 function askDeleteApp(a: AdminApp) {
   confirm.value = { title: `Delete ${a.name}`, message: `Permanently deletes ${a.name}, its database and its blob storage bucket. This cannot be undone.`, label: 'Delete app', require: a.name, run: () => act(() => deleteAdminApp(a.id), `${a.name} deleted.`, "Couldn't delete the app") }
@@ -457,7 +469,7 @@ const overrideSummary = (a: AdminApp) => {
       <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- roving tabindex: the tab buttons inside are the focusable elements -->
       <div role="tablist" aria-label="Admin sections" class="flex flex-wrap gap-x-1 border-b border-pico-border" @keydown="onTabKey">
         <button
-          v-for="t in [{ id: 'users', label: 'Users', n: users.length }, { id: 'apps', label: 'Apps', n: allApps.length }, { id: 'projects', label: 'Projects', n: null }, { id: 'suspensions', label: 'Suspensions', n: suspensionCount }, { id: 'advice', label: 'Advice', n: null }, { id: 'security', label: 'Security alerts', n: alertsOpen }, { id: 'servers', label: 'Database servers', n: servers.length }, { id: 'settings', label: 'Settings', n: null }, { id: 'audit', label: 'Audit', n: null }] as const"
+          v-for="t in [{ id: 'users', label: 'Users', n: users.length }, { id: 'apps', label: 'Apps', n: allApps.length }, { id: 'projects', label: 'Projects', n: null }, { id: 'suspensions', label: 'Suspensions', n: suspensionCount }, { id: 'advice', label: 'Advice', n: null }, { id: 'security', label: 'Security alerts', n: alertsOpen }, { id: 'abuse', label: 'Abuse', n: abuseOpen }, { id: 'servers', label: 'Database servers', n: servers.length }, { id: 'settings', label: 'Settings', n: null }, { id: 'audit', label: 'Audit', n: null }] as const"
           :id="`${uid}-tab-${t.id}`"
           :key="t.id"
           type="button"
@@ -476,7 +488,7 @@ const overrideSummary = (a: AdminApp) => {
       </div>
 
       <div :id="`${uid}-panel`" role="tabpanel" :aria-labelledby="`${uid}-tab-${tab}`" class="space-y-3">
-        <div v-if="tab !== 'servers' && tab !== 'settings' && tab !== 'projects' && tab !== 'suspensions' && tab !== 'advice' && tab !== 'security'">
+        <div v-if="tab !== 'servers' && tab !== 'settings' && tab !== 'projects' && tab !== 'suspensions' && tab !== 'advice' && tab !== 'security' && tab !== 'abuse'">
           <label :for="`${uid}-q`" class="sr-only">Search</label>
           <input :id="`${uid}-q`" v-model="q" type="search" class="input sm:max-w-xs" :placeholder="tab === 'users' ? 'Search users' : tab === 'apps' ? 'Search apps, owners, images' : 'Filter by action, actor, target'" />
         </div>
@@ -650,6 +662,15 @@ const overrideSummary = (a: AdminApp) => {
         <AdminSuspensions v-else-if="tab === 'suspensions'" :items="suspensions" :loaded="loaded" @changed="load" />
         <AdminAdvice v-else-if="tab === 'advice'" />
         <AdminSecurityAlerts v-else-if="tab === 'security'" :users="users" @open="(n) => (alertsOpen = n)" />
+        <AdminAbuse
+          v-else-if="tab === 'abuse'"
+          ref="abuseRef"
+          @open="(n) => (abuseOpen = n)"
+          @suspend-app="askSuspendAppById"
+          @unsuspend-app="askUnsuspendAppById"
+          @suspend-user="(id) => { const u = users.find((x) => x.id === id); if (u) askUser('suspend', u) }"
+          @unsuspend-user="(id) => { const u = users.find((x) => x.id === id); if (u) askUnsuspend(u) }"
+        />
         <div v-else-if="tab === 'settings'" class="space-y-4"><AdminBanner /><SettingsPanel /></div>
 
         <!-- AUDIT -->
@@ -806,7 +827,7 @@ const overrideSummary = (a: AdminApp) => {
       :confirm-label="confirm?.label"
       :require-text="confirm?.require"
       :busy="confirmBusy"
-      :danger="confirm?.label !== 'Approve'"
+      :danger="confirm?.label !== 'Approve' && confirm?.label !== 'Unsuspend app'"
       @confirm="runConfirm"
       @cancel="confirm = null"
     />

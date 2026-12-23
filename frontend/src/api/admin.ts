@@ -1,4 +1,4 @@
-import type { SecurityAlert, AdminAdviceFinding, App, AdminApp, ResourcesPatch, ResourcesPatchResult, ClusterHealth, AdminUser, AdminApiKey, AuditEntry, DbServer, DbServerCreate, SettingsGroup, BackupHealth, BackupsInfo, AdminBackupSets, BackupExport, PlatformBackupExport, PlatformPods, PlatformLogs } from '../types'
+import type { AbuseApp, AbuseDetail, AbuseSummary, SecurityAlert, AdminAdviceFinding, App, AdminApp, ResourcesPatch, ResourcesPatchResult, ClusterHealth, AdminUser, AdminApiKey, AuditEntry, DbServer, DbServerCreate, SettingsGroup, BackupHealth, BackupsInfo, AdminBackupSets, BackupExport, PlatformBackupExport, PlatformPods, PlatformLogs } from '../types'
 import { apiFetch, downloadFile } from './client'
 
 export const listUsers = () => apiFetch<AdminUser[]>('/admin/users')
@@ -17,7 +17,7 @@ export const patchDbServer = (id: number, payload: { status?: string; max_databa
 // 204; 409 when the server still holds databases (detail says how many).
 export const detachDbServer = (id: number) => apiFetch<void>(`/admin/db-servers/${id}`, { method: 'DELETE' })
 
-export interface Banner { enabled: boolean; level: 'info' | 'warning'; title: string; text: string }
+export interface Banner { enabled: boolean; level: 'info' | 'warning'; title: string; text: string; abuse_contact?: string }
 export const getAdminBanner = () => apiFetch<Banner>('/admin/banner')
 export const putAdminBanner = (b: Banner) => apiFetch<Banner>('/admin/banner', { method: 'PUT', body: JSON.stringify(b) })
 
@@ -65,7 +65,7 @@ export const downloadAuditLog = (format: 'csv' | 'json') =>
 
 // ---- Admin settings: PUT body maps key -> value, or null to reset that key to its default. 422 detail is a string. ----
 export const getSettings = () => apiFetch<{ groups: SettingsGroup[] }>('/admin/settings')
-export const putSettings = (settings: Record<string, number | boolean | null>) =>
+export const putSettings = (settings: Record<string, number | boolean | string | null>) =>
   apiFetch<{ groups: SettingsGroup[] }>('/admin/settings', { method: 'PUT', body: JSON.stringify({ settings }) })
 
 // ---- Health extras ----
@@ -133,3 +133,7 @@ export const listAdminAdvice = () => apiFetch<{ findings: AdminAdviceFinding[] }
 export const listSecurityAlerts = (status: 'open' | 'all') => apiFetch<SecurityAlert[]>(`/admin/security-alerts?status=${status}`)
 export const securityAlertsSummary = () => apiFetch<{ open: number }>('/admin/security-alerts/summary')
 export const acknowledgeSecurityAlert = (id: number) => apiFetch<SecurityAlert>(`/admin/security-alerts/${id}/acknowledge`, { method: 'POST' })
+export const abuseSummary = () => apiFetch<AbuseSummary>('/admin/abuse/summary')
+export const listAbuseApps = (status: 'open' | 'all') => apiFetch<AbuseApp[]>(`/admin/abuse/apps?status=${status}`)
+export const abuseAppDetail = (id: number) => apiFetch<AbuseDetail>(`/admin/abuse/apps/${id}`)
+export const acknowledgeAbuseApp = (id: number) => apiFetch<{ acknowledged: number }>(`/admin/abuse/apps/${id}/acknowledge-all`, { method: 'POST' })
