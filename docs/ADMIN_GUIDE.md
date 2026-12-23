@@ -542,6 +542,12 @@ value overrides it; resetting returns to the env value. Changes take effect with
 are audit-logged (`settings.update`). Lowering a ceiling leaves values already set on apps alone and limits only future
 changes. The floors (minimums) are fixed in code.
 
+## Search engines
+
+Off by default, so a new platform stays out of search results. Turn on **Admin > Settings > Accounts and volumes > Public pages indexable by search engines** (`public_pages_indexable`, audited as `settings.update`, applies within a few seconds) to let search engines and AI answer engines find the landing page and `/privacy` on the apex host (`APEX_HOST`). Everything else (the app, sign-in, `/api`, `/docs`, the platform host) stays `noindex`.
+
+When it's on, the apex also serves `/robots.txt` (Googlebot, Bingbot, DuckDuckBot, Applebot and the AI search bots OAI-SearchBot, ChatGPT-User, Claude-SearchBot, Claude-User, PerplexityBot and Perplexity-User may fetch the public paths; training crawlers such as GPTBot, ClaudeBot, Google-Extended and CCBot are blocked; other crawlers get the same access as the search bots), `/sitemap.xml` and `/llms.txt` (a short summary and links, built from your settings; set `PLATFORM_NAME` and `BLOG_URL` to name your platform and list a blog). The pages carry a canonical link to the apex URL. Off, `/robots.txt` blocks everything on every host.
+
 ## Abuse
 
 Admin > Abuse (`?tab=abuse`) groups the app-level abuse alerts per app: image on the proxy list, CPU pinned at the limit,

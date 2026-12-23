@@ -119,10 +119,7 @@ background on each item if you want it.
 
 ## To-dos (only you can do these)
 
-- [ ] **Make abuse@picopaas.xyz receive mail, then set it (2026-12-23).** The abuse contact is an Admin > Settings
-  value (empty by default, so a fresh install publishes nothing); once it ships, set it there and security.txt plus the
-  footers show it. picopaas.xyz has no MX record yet, so reports would bounce. Free options: your registrar's email forwarding, or a free
-  forwarder (e.g. ImprovMX) with MX + SPF records in DO DNS (Terraform `infra/`). Forward it to an inbox you read.
+- [x] **abuse@picopaas.xyz receives mail (done 2026-12-23).** Porkbun forwarding to your inbox; MX fwd1/fwd2.porkbun.com + SPF TXT added in the DO console; Admin > Settings `abuse_contact_email` set, published in security.txt, footers, landing and privacy pages. Follow-up: import the 3 records into `infra/dns.tf` when the Terraform workflow is back (K184).
 
 - [ ] **K184 credential rotation after the HashiCorp breach (2026-12-10).** Step-by-step runbook in the private repo:
   `~/source/picopaas-security/RUNBOOK-2026-12-10-hcp-rotation.md` (PicoPaaS, tribal, HCP). Keep the terraform workflow off until the state has a new backend.

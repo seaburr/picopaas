@@ -51,6 +51,8 @@ The leader sweeps every 10 minutes (`app/backup_sweeper.py`): see `sweeper` in `
 
 The abuse address is the `abuse_contact_email` platform setting (Admin > Settings), empty by default. Production's value is `abuse@picopaas.xyz`; set it there once after deploy, and keep that mailbox forwarding (Porkbun). Until it is set, no footer, page or `/.well-known/security.txt` shows an address.
 
+Search indexing is the `public_pages_indexable` platform setting (Admin > Settings), off by default. Production has it ON; set it once after deploying this change. Check `https://picopaas.xyz/robots.txt`, `/sitemap.xml` and `/llms.txt` afterwards (they redirect to the platform host while it's off), then submit the sitemap in Google Search Console and Bing Webmaster Tools. Set `BLOG_URL` (env) to list the blog in `llms.txt` and the sitemap.
+
 ## Abuse signals (outbound flows)
 
 `ABUSE_FLOWS_ENABLED=1` (set in `deploy/platform/deployment.yaml`; needs `RECONCILER_ENABLED=1`). The leader replica runs

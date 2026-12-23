@@ -142,6 +142,7 @@ staying public is fine for now. `control_plane_allowed_cidrs` exists in Terrafor
 - Pentest items 8 and 10 (use of stolen creds) are informational, not blockers.
 
 ### Abuse & moderation (Chas, 2026-10-19)
+- Search indexing (Chas, 2026-12-23, qualifies the old blanket noindex): the app itself (SPA, sign-in, dashboard, `/api`, `/admin`, `/docs`, every other path, the platform host) stays `noindex`. Only the apex landing page and `/privacy` may be indexed, and only when the admin setting `public_pages_indexable` is on (default off, so self-hosters keep today's behavior; production turns it on). Then the apex publishes `robots.txt` (search and answer bots allowed on the public paths, AI training bots blocked), `sitemap.xml` and `llms.txt`. Code: `app/seo.py`.
 - Audience is an internal team, not the public.
 - Signups are inert until the platform admin approves them.
 - The platform admin can suspend or delete users and apps. An audit log records these actions.
