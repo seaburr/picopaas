@@ -34,6 +34,22 @@ Ghost 6.72 and 6.75 (blog apps on `picopaas-example-ghost6`) log `IMAGE_SIZE_URL
 
 The leader sweeps every 10 minutes (`app/backup_sweeper.py`): see `sweeper` in `GET /admin/health/backups` (`last_run_at`, `cleaned`, `errors`, `orphan_repos`) and the `backup.orphan_cleaned` audit rows. A run stuck `running` past its deadline, an orphan `bk-*` Job/Secret in `picopaas-backup` or `app-*`, or a stale restic lock clears within one sweep; if `errors` isn't empty or `last_run_at` is old, check that the leader runs with `RECONCILER_ENABLED=1` and the backup key can list the bucket. `orphan_repos` are repo prefixes with no app config: inspect, never delete automatically. MODE=backup runs `restic unlock` (stale locks only, never `--remove-all`) before its retention step, and a failed `forget --prune` reports one fixed reason (`repository locked`, `access denied`, `connection failed`, `repository not found`, `out of space` or `other`, never restic's own text): `retention cleanup failed: repository locked`; the platform then queues a MODE=prune follow-up. A lock from a live or recently killed Job on another host isn't stale for 30 minutes, so that follow-up may need one more hourly retry. This needs the backup image republished and `BACKUP_IMAGE` re-pinned (bootstrap.yml with `backup_image_digest` AND `kaisen_runtime_image_digest` set to the current pins, else the runtime pin follows `:latest`). Re-pinned 2026-11-07 (bootstrap run 42373455404) to `picopaas-backup@sha256:6537bee8eae184a7598d2a3aa51fd2befa7870f13bc310405575bbbb7721a3f8`, built from 51866c1; the runtime pin was passed explicitly and stayed at `sha256:3f6ee178…`. Rollback: re-run bootstrap with the previous backup digest `sha256:bc6ebfca524f2b7a149e3c160b8b63d5b9030f1a7e75bb90eb6587fe36bfd694` and the same runtime digest.
 
+## Abuse contact (production)
+
+The abuse address is the `abuse_contact_email` platform setting (Admin > Settings), empty by default. Production's value is `abuse@picopaas.xyz`; set it there once after deploy, and keep that mailbox forwarding (Porkbun). Until it is set, no footer, page or `/.well-known/security.txt` shows an address.
+
+## Abuse signals (traffic sampling)
+
+`image_denylist` and `cpu_pinned` alerts need nothing extra. `proxy_traffic` and `high_throughput` need
+`ABUSE_TRAFFIC_ENABLED=1` (default off): the leader reads `GET https://<node InternalIP>:10250/stats/summary` on every
+node with the platform ServiceAccount token every `SECURITY_ALERT_POLL_SECONDS` and stores cumulative rx/tx per app in
+`app_traffic_samples` (kept `ABUSE_TRAFFIC_RETENTION_H` hours). The kubelet authorizes that as `get nodes/stats`, which
+`deploy/platform/rbac.yaml` grants (read-only stats; deliberately not `nodes/proxy`, which can reach kubelet exec). The
+picopaas-system namespace has no egress policy, so no NetworkPolicy change is needed. The kubelet certificate is checked
+against the cluster CA; set `ABUSE_KUBELET_TLS_VERIFY=0` only if your nodes' serving certs aren't signed by it. If any
+node can't be read the cycle stores nothing (logged as "abuse traffic sampling failed"). Thresholds: `ABUSE_*` in
+`app/config.py`; rules: Admin guide, Security alerts.
+
 ## Kaisen runtime image and worker
 
 - **Runtime image**: `images/kaisen-runtime/` (Dockerfile, `boot.py`, `smoke-local.sh` for a real project bundle, `ci-smoke.sh` for CI). `.github/workflows/kaisen-runtime-image.yml` builds on changes to that folder (or by hand), smoke-tests a static bundle served from the runner (expects HTTP 200), and pushes `ghcr.io/seaburr/picopaas-kaisen-runtime:<sha>` and `:latest`. One-time: make the package Public (GitHub > Packages > picopaas-kaisen-runtime).

@@ -842,6 +842,10 @@ When the **App health** page has something to say, an **Advice** card appears ab
 | SMTP connection times out | SMTP is blocked on purpose. Use a mail provider's HTTPS API. |
 | "Your saved secrets can't be read" | The platform's encryption key changed. Re-enter your secret values and save, or rotate the credentials. |
 
+### Reporting abuse
+
+To report phishing, malware, spam, an open proxy, scanning or brute forcing from an app, mining, or a takedown request, email your platform's abuse address with the app URL and what you saw. It's shown as "Report abuse" in the page footers and the left tree, on the public landing and privacy pages, and in `/.well-known/security.txt`. If the operator hasn't set one, none of those show it. The prohibited uses are listed under Acceptable use at `/privacy#acceptable-use`.
+
 ## 14. Templates
 
 The **Templates** page (`/templates`, or **Deploy from a template** on the New app page) lists ready-made apps: Ghost, WordPress, Directus, Grafana (a MySQL and a PostgreSQL entry), n8n (PostgreSQL), Shlink, Miniflux, Memos and Wiki.js (PostgreSQL), Forgejo (MySQL, volume) and Vaultwarden (volume), Vikunja (PostgreSQL + bucket), Umami and ntfy (PostgreSQL), Wakapi (MySQL), Pocket ID (PostgreSQL), IT-Tools and Excalidraw (static), a Gatus status page and a static nginx site. Planka is also tested, with a spec in `examples/` and a section in [`RECIPES.md`](RECIPES.md), but no template card.

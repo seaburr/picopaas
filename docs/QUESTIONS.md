@@ -7,6 +7,8 @@ background on each item if you want it.
 
 ## Open questions
 
+- **Abuse signals (2026-12-23): calls I made, and one thing to verify before turning traffic on.** Built the image denylist and CPU-pinned alerts (live as soon as deployed) and the proxy-traffic/high-throughput alerts behind `ABUSE_TRAFFIC_ENABLED` (default off). All are admin alerts only, nothing is auto-suspended. (1) Traffic path: the platform pod calls each node's kubelet `:10250/stats/summary` with its SA token; I added `nodes/stats get` to the reconciler ClusterRole (not `nodes/proxy`, a known exec-escalation path). Access to the kubelet from picopaas-system is not blocked by any NetworkPolicy. NOT verified on the cluster: that DOKS's kubelet accepts the SA token (webhook authz) and that its serving cert verifies against the cluster CA (else set `ABUSE_KUBELET_TLS_VERIFY=0`, which trades away server authentication on the node network). Needs your OK to apply rbac.yaml and flip the flag; check the platform log for "abuse traffic sampling failed" afterwards. (2) Skipped: a "rx and tx both large, few requests" forward-proxy rule (no cheap per-app request counts) and a job-timeout rule (jobs run the app's own image, which the other rules already cover). (3) The CPU rule needs 3 h of samples and `METRICS_RETENTION_POINTS` x `METRICS_SAMPLE_SECONDS` is exactly 3 h today; raise retention before raising `ABUSE_CPU_PINNED_HOURS`.
+
 
 
 - **K217 (security, deploy hook): decided by the manager 2026-12-21 under the wave latitude:** create/rotate/revoke is owner-only, the hook records its creator and is revoked when that person loses ownership; the token can also go in an `Authorization: Bearer` header (K218). K219/K220 being fixed; K221 accepted unless you object.
@@ -115,6 +117,11 @@ background on each item if you want it.
 - **Wave 2026-12-21 security review (K223-K235): decided by the manager under the wave latitude, being fixed.** K228: headroom only for apps with an enabled job or an active run. K229: suspension, kill switch and sleep also stop in-flight job pods. K234: notes only, made prominent per template (plus image tags verified). K227 and the LOWs (K223-K226, K230, K231, K235) fixed this wave; K232/K233 accepted (INFO). Say if you disagree.
 
 ## To-dos (only you can do these)
+
+- [ ] **Make abuse@picopaas.xyz receive mail, then set it (2026-12-23).** The abuse contact is an Admin > Settings
+  value (empty by default, so a fresh install publishes nothing); once it ships, set it there and security.txt plus the
+  footers show it. picopaas.xyz has no MX record yet, so reports would bounce. Free options: your registrar's email forwarding, or a free
+  forwarder (e.g. ImprovMX) with MX + SPF records in DO DNS (Terraform `infra/`). Forward it to an inbox you read.
 
 - [ ] **K184 credential rotation after the HashiCorp breach (2026-12-10).** Step-by-step runbook in the private repo:
   `~/source/picopaas-security/RUNBOOK-2026-12-10-hcp-rotation.md` (PicoPaaS, tribal, HCP). Keep the terraform workflow off until the state has a new backend.

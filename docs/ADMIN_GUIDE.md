@@ -310,6 +310,10 @@ Admin UI: a user row on the **Users** tab has one **Suspend…**. Its dialog ask
 
 A full-scope platform-admin API key can run the stop actions (suspend a user, project or app; disable a key; suspend everything), so scripts and incident tooling don't need a browser. Restoring a user, project, app or key (unsuspend, enable, restore-all) needs a web login, so a stolen admin key can halt things but never undo your hold on an account. With a key you also can't target yourself, another admin, an admin's keys or an admin's personal project, and read-scope keys are refused. A key can't stop a project or app a platform admin owns or co-owns either (409), and suspend-all with a key skips those projects and lists them under `skipped_projects`. Every stop made with a key raises a high security alert (kind `admin_key_stop`, one per key) and counts against a low hourly cap per key: the setting **Admin API key stop actions per hour** (default 10, Settings > Accounts and volumes). Past it the key gets 429 until the hour rolls over, and `0` turns stops by key off; web logins are never limited. Nobody can suspend or disable themselves. Deleting an app, changing its replicas or resources, and editing a user's app limit also need a web login (a key gets 403). Every action is audited with `via=session` or `via=api_key` (`apikey.disable`, `apikey.enable`, `user.suspend_all`, `user.restore_all` and the usual suspend events). Keys and logins stop at once; apps stop at the reconciler's next tick (up to 15 seconds).
 
+### Reporting abuse
+
+Set your abuse address under **Admin > Settings > Accounts and volumes > Abuse contact email** (`abuse_contact_email`; empty by default, so nothing is published until you set it; the input's placeholder suggests `abuse@<APP_DOMAIN>`). It's validated as an email address, changes apply within a few seconds, and saving is audited as `settings.update`. It appears as "Report abuse" in the app footers and left tree and on the login and register pages, in `/.well-known/security.txt` (which answers 404 while it's empty; its `Canonical` uses `PLATFORM_HOST` and its `Expires` date is renewed in `app/main.py`, a test fails 30 days before it passes), and in the public landing and privacy pages (filled in by the server). Make sure that mailbox exists. Reports arrive there. Triage: find the app in **Admin**, then act at the smallest level that stops the harm. Suspend the app, or the project or user if it's more than one app (see above), and record the report in the reason. For a platform-wide emergency use the [Kill switch](#kill-switch). For a takedown or copyright request, suspend first, then delete the app once the owner has had a chance to respond. Mining, open proxies, scanning and phishing are all prohibited under Acceptable use on `/privacy`.
+
 ## Admins and recovery
 
 The first account to register becomes an administrator. Keep at least two, so one locked-out person doesn't lock you out.
@@ -538,6 +542,21 @@ value overrides it; resetting returns to the env value. Changes take effect with
 are audit-logged (`settings.update`). Lowering a ceiling leaves values already set on apps alone and limits only future
 changes. The floors (minimums) are fixed in code.
 
+## Abuse
+
+Admin > Abuse (`?tab=abuse`) groups the app-level abuse alerts per app: image on the proxy list, CPU pinned at the limit,
+proxy-like traffic, high throughput, and outbound host scan, port scan, brute-force fan-out and blocked ports. The tab shows the open count. It only
+reports; nothing is stopped automatically.
+
+- **Summary**: open alerts by severity and kind, and apps flagged in the last 24 h and 7 d.
+- **Flagged apps**: one row per app with owner, state (app and owner suspended or not), open signals with the evidence as text
+  (for example "212 distinct hosts in 10 min, top ports 22, 443"). Sort by last seen or severity; "Show acknowledged" adds handled ones. Review opens
+  `?tab=abuse&app=<id>`, a linkable detail.
+- **Detail**: all alerts for the app (open and acknowledged), CPU use against the CPU limit for the last 3 hours, received and sent traffic per
+  sample interval for the last 24 hours (a note says so when traffic sampling is off), and whether the image matches the list.
+- **Actions**: Acknowledge (one alert) or Acknowledge all, Suspend app, Suspend owner (and the matching Unsuspend), Open app, Open in Users. These use the same
+  endpoints and dialogs as the Apps and Users tabs, so the reason is required and every action is in the audit log. Acknowledge all is audited as `abuse.acknowledge_all`.
+
 ## Security alerts
 
 A background job (every `SECURITY_ALERT_POLL_SECONDS`, 300) reads the audit log, the login throttle and Kaisen spend and
@@ -560,9 +579,18 @@ acknowledge. Acknowledged alerts are purged after 30 days; the table is capped a
 | `kaisen_hour_spend` | one project spends $5 or more in one clock hour | medium | As above; lower the project's caps. |
 | `kaisen_member_spend` | a member who isn't the project owner spends $5 or more in one hour | medium | Ask the owner; remove the member. |
 | `mass_account_changes` | 20 or more approve/reject/delete in an hour | high | Look at who did it (also fires `admin_burst`). |
+| `image_denylist` | an app's image repository names a proxy, VPN or Tor tool (xray, v2ray, sing-box, shadowsocks, gost, tor, squid, openvpn, wireguard and similar; whole path words only, so `monitor` or `vector` never match) | medium | Look at the app and its owner. The subject is the app; nothing is stopped for you. |
+| `cpu_pinned` | an app's CPU stays at 90% or more of its effective CPU limit (summed over its pods) for 3 hours | medium | Typical of mining. Check the image and logs, then suspend if it isn't legitimate. Nothing is stopped automatically. |
+| `proxy_traffic` | in 6 hours an app sent at least 2 GiB out and at least 4 times what it received | medium | Typical of a proxy or relay. Needs traffic sampling (below). |
+| `high_throughput` | in 6 hours an app moved 10 GiB or more (in plus out) | low | A busy app or a relay; look at it next to `proxy_traffic`. |
+
+These four are alerts only: the platform never suspends or changes an app because of them. Evidence is counts, windows
+and app ids. The traffic rules read pod network counters from each node's kubelet (`ABUSE_TRAFFIC_ENABLED=1`, off by
+default; it needs the `nodes/stats` RBAC rule in `deploy/platform/rbac.yaml`) and drop the interval around a pod restart
+so a counter reset never looks like a spike.
 
 Tunables are constants in `app/config.py` (block `SECURITY_ALERT_*`: poll, lookback, per-rule counts and windows, row cap,
-retention); `LOGIN_EMAIL_MAX_FAILS` sets the per-email lockout count rule 4 uses.
+retention; block `ABUSE_*` for the four abuse rules); `LOGIN_EMAIL_MAX_FAILS` sets the per-email lockout count rule 4 uses.
 
 ## Persistent volumes
 
