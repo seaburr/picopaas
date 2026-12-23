@@ -18,10 +18,13 @@ depends_on: Union[str, Sequence[str], None] = None
 MAP = {"claude-sonnet-5-5": "claude-sonnet-5-6", "claude-opus-5-5": "claude-opus-5-6"}
 
 
+settings = sa.table("kaisen_settings", sa.column("model", sa.String), sa.column("reviewer_model", sa.String))
+
+
 def _remap(src: dict) -> None:
-    for col in ("model", "reviewer_model"):
+    for col in (settings.c.model, settings.c.reviewer_model):
         for old, new in src.items():
-            op.execute(sa.text(f"UPDATE kaisen_settings SET {col} = :new WHERE {col} = :old").bindparams(new=new, old=old))
+            op.execute(sa.update(settings).where(col == old).values({col.name: new}))
 
 
 def upgrade() -> None:
