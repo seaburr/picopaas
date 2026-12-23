@@ -33,6 +33,7 @@ class BannerOut(BaseModel):
     title: str
     text: str
     abuse_contact: str = ""  # public: the footers' "Report abuse" address; "" = none published (not part of the banner PUT)
+    snow: bool = False  # public: holiday snow is on today (setting on and inside the UTC window); read-only
 
 
 class BannerIn(BaseModel):
@@ -42,6 +43,7 @@ class BannerIn(BaseModel):
     title: str = Field(max_length=config.BANNER_TITLE_MAX)
     text: str = Field(max_length=config.BANNER_TEXT_MAX)
     abuse_contact: Optional[str] = Field(default=None, exclude=True)  # read-only echo from GET; ignored (set it under Settings)
+    snow: Optional[bool] = Field(default=None, exclude=True)  # read-only echo from GET; ignored
 
     @field_validator("title", "text")
     @classmethod
@@ -69,6 +71,7 @@ def current(db: Session) -> BannerOut:
         title=raw.get("banner_title", config.BANNER_TITLE),
         text=raw.get("banner_text", config.BANNER_TEXT),
         abuse_contact=platform_settings.abuse_contact(db),
+        snow=platform_settings.snow_active(db),
     )
 
 

@@ -1,5 +1,12 @@
+import pytest
+
 from app import config, models
 from tests.conftest import register_and_login
+
+@pytest.fixture(autouse=True)
+def _no_snow(monkeypatch):
+    monkeypatch.setattr(config, "HOLIDAY_SNOW", False)  # the snow flag is date-dependent; tests/test_holiday_snow.py covers it
+
 
 GOOD = {"enabled": True, "level": "info", "title": "Maintenance", "text": "Back at noon."}
 
@@ -14,7 +21,7 @@ def test_defaults_public_no_auth(client):
     r = client.get("/api/banner")
     assert r.status_code == 200
     assert r.json() == {"enabled": config.BANNER_ENABLED, "level": config.BANNER_LEVEL,
-                        "title": config.BANNER_TITLE, "text": config.BANNER_TEXT, "abuse_contact": ""}
+                        "title": config.BANNER_TITLE, "text": config.BANNER_TEXT, "abuse_contact": "", "snow": False}
     assert r.json()["enabled"] is True and r.json()["level"] == "warning"
     assert "don't store personal data" in r.json()["text"]
 
@@ -27,9 +34,9 @@ def test_admin_get_defaults(make_client):
 def test_put_happy_path_persists_and_audits(make_client, db_session):
     admin = _admin(make_client)
     r = admin.put("/admin/banner", json={**GOOD, "title": "  Maintenance  "})
-    assert r.status_code == 200 and r.json() == {**GOOD, "abuse_contact": ""}
-    assert admin.get("/api/banner").json() == {**GOOD, "abuse_contact": ""}
-    assert admin.get("/admin/banner").json() == {**GOOD, "abuse_contact": ""}
+    assert r.status_code == 200 and r.json() == {**GOOD, "abuse_contact": "", "snow": False}
+    assert admin.get("/api/banner").json() == {**GOOD, "abuse_contact": "", "snow": False}
+    assert admin.get("/admin/banner").json() == {**GOOD, "abuse_contact": "", "snow": False}
     db_session.expire_all()
     assert db_session.get(models.PlatformSetting, "banner_text").value == "Back at noon."
     log = db_session.query(models.AuditLog).filter_by(action="banner.update").all()
@@ -44,7 +51,7 @@ def test_public_get_works_anonymous_after_save(make_client):
     admin = _admin(make_client)
     admin.put("/admin/banner", json=GOOD)
     anon = make_client()
-    assert anon.get("/api/banner").json() == {**GOOD, "abuse_contact": ""}
+    assert anon.get("/api/banner").json() == {**GOOD, "abuse_contact": "", "snow": False}
 
 
 def test_non_admin_403(make_client):
@@ -96,8 +103,8 @@ def test_second_client_sees_put_immediately_despite_cache(make_client):
     reader = make_client()
     assert reader.get("/api/banner").json()["text"] == config.BANNER_TEXT  # primes the settings cache
     assert admin.put("/admin/banner", json=GOOD).status_code == 200
-    assert reader.get("/api/banner").json() == {**GOOD, "abuse_contact": ""}  # cache invalidated by the PUT, no TTL wait
-    assert reader.get("/api/banner").json() == {**GOOD, "abuse_contact": ""}  # and a cache hit returns the same
+    assert reader.get("/api/banner").json() == {**GOOD, "abuse_contact": "", "snow": False}  # cache invalidated by the PUT, no TTL wait
+    assert reader.get("/api/banner").json() == {**GOOD, "abuse_contact": "", "snow": False}  # and a cache hit returns the same
 
 
 def test_partial_stored_rows_fall_back_to_defaults(make_client, db_session):
@@ -107,7 +114,7 @@ def test_partial_stored_rows_fall_back_to_defaults(make_client, db_session):
     db_session.commit()
     platform_settings.invalidate()
     assert admin.get("/api/banner").json() == {"enabled": config.BANNER_ENABLED, "level": config.BANNER_LEVEL,
-                                               "title": "Only title", "text": config.BANNER_TEXT, "abuse_contact": ""}
+                                               "title": "Only title", "text": config.BANNER_TEXT, "abuse_contact": "", "snow": False}
 
 
 def test_stored_enabled_zero_and_bad_level(make_client, db_session):
@@ -173,7 +180,7 @@ FINE = ["No uptime guarantees; don't store personal data.", "Use e.g. a small ap
 
 def test_default_banner_passes_validation(make_client):
     admin = _admin(make_client)
-    body = {"enabled": True, "level": "warning", "title": config.BANNER_TITLE, "text": config.BANNER_TEXT, "abuse_contact": ""}
+    body = {"enabled": True, "level": "warning", "title": config.BANNER_TITLE, "text": config.BANNER_TEXT, "abuse_contact": "", "snow": False}
     assert admin.put("/admin/banner", json=body).status_code == 200
 
 

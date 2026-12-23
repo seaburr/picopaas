@@ -8,6 +8,7 @@ handles a PUT sees it at once).
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy.orm import Session
@@ -137,6 +138,9 @@ REGISTRY: List[Setting] = [
             "host (not the app itself) can be indexed by search engines and AI search bots, and the apex publishes robots.txt, sitemap.xml "
             "and llms.txt (AI training crawlers stay blocked). Off keeps every page noindex with a block-all robots.txt.",
             "Accounts and volumes", "bool", "", _c("PUBLIC_PAGES_INDEXABLE")),
+    Setting("holiday_snow", "Holiday snow", "When on, light snow falls on the web app and the public pages from December 24 through "
+            "January 1 (UTC). Visitors who ask their system for reduced motion never see it.",
+            "Accounts and volumes", "bool", "", _c("HOLIDAY_SNOW")),
     Setting("kaisen_web_blocked_with_app_credentials", "Block Kaisen web access for builds with app credentials",
             "When on, Kaisen builds whose preview has a database, bucket, volume or secret environment variable get no web search or fetch, because "
             "injected web text could otherwise make the builder send those credentials out. A build whose runs used web "
@@ -184,6 +188,7 @@ _SINGLES = [  # (group, row id, row label, key, column)
     (G_BAK, "backup_default_on", "Scheduled backups on for new apps", "backups_enabled_default", "default"),    (G_ACC, "admin_key_stops", "Admin API key stop actions per hour", "admin_key_stop_actions_per_hour", "default"),
     (G_ACC, "abuse_contact", "Abuse contact email", "abuse_contact_email", "default"),
     (G_ACC, "public_indexable", "Public pages indexable by search engines", "public_pages_indexable", "default"),
+    (G_ACC, "holiday_snow", "Holiday snow", "holiday_snow", "default"),
     (G_ACC, "kaisen", "Kaisen (Preview)", "kaisen_enabled", "default"),
     (G_ACC, "kaisen_uploads", "Kaisen file uploads (kill switch)", "kaisen_uploads_enabled", "default"),
     (G_ACC, "kaisen_web_block", "Block Kaisen web access for builds with app credentials", "kaisen_web_blocked_with_app_credentials", "default"),
@@ -279,6 +284,15 @@ def abuse_contact(db: Optional[Session]) -> str:
 def public_pages_indexable(db: Optional[Session]) -> bool:
     """The apex landing and privacy pages may be indexed (and robots.txt/sitemap.xml/llms.txt are published)."""
     return bool(get(db, "public_pages_indexable"))
+
+
+def snow_active(db: Optional[Session], now: Optional[datetime] = None) -> bool:
+    """Holiday snow: the setting is on AND the UTC date is inside the window (config.HOLIDAY_SNOW_START..END, year-wrapping)."""
+    if not get(db, "holiday_snow"):
+        return False
+    now = now or datetime.now(timezone.utc)
+    md, a, b = (now.month, now.day), config.HOLIDAY_SNOW_START, config.HOLIDAY_SNOW_END
+    return (md >= a or md <= b) if a > b else (a <= md <= b)
 
 
 def kaisen_on(db: Optional[Session]) -> bool:

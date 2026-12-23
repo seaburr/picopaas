@@ -247,6 +247,19 @@ def _host(request: Request) -> str:
     return request.headers.get("host", "").split(":")[0].lower()
 
 
+def _snow_tag() -> str:
+    """The snow script tag while holiday snow is active (a session of its own: the page middleware has none), else ""."""
+    gen = app.dependency_overrides.get(get_db, get_db)()
+    db = next(gen)
+    try:
+        on = platform_settings.snow_active(db)
+    except Exception:  # noqa: BLE001
+        on = False
+    finally:
+        gen.close()
+    return '<script src="/static/snow.js" data-autostart defer></script>' if on else ""
+
+
 def _page(name: str, canonical_path: Optional[str] = None):
     """A static public page. {{ABUSE_LINK}} and {{ABUSE_FOOTER}} in it are filled from the abuse contact setting;
     {{ROBOTS_META}} is noindex unless canonical_path is given (an indexable apex page: index + canonical link);
@@ -267,6 +280,7 @@ def _page(name: str, canonical_path: Optional[str] = None):
         ("{{SITE_URL_JSON}}", seo.json_in_script(site)), ("{{LOGO_URL_JSON}}", seo.json_in_script(logo)),
     ):
         html = html.replace(key, val)
+    html = html.replace("{{SNOW}}", _snow_tag())
     headers = {"Cache-Control": "no-cache"}
     if canonical_path is not None:
         headers[_INDEXABLE_MARK] = "1"  # read and removed by robots_and_noindex

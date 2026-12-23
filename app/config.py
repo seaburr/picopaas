@@ -186,6 +186,11 @@ PLATFORM_HOST = os.environ.get("PLATFORM_HOST", "platform.picopaas.xyz").lower()
 APEX_HOST = os.environ.get("APEX_HOST", "picopaas.xyz").lower()
 # Public-page SEO (app/seo.py). The admin setting public_pages_indexable defaults to this (off: everything is noindex).
 PUBLIC_PAGES_INDEXABLE = os.environ.get("PUBLIC_PAGES_INDEXABLE", "0") == "1"
+# Seasonal snow (platform_settings.snow_active): the admin setting holiday_snow defaults to this (on). The window is
+# Dec 24 through Jan 1 inclusive, UTC; (month, day) pairs.
+HOLIDAY_SNOW = os.environ.get("HOLIDAY_SNOW", "1") == "1"
+HOLIDAY_SNOW_START = (12, 24)
+HOLIDAY_SNOW_END = (1, 1)
 PLATFORM_NAME = os.environ.get("PLATFORM_NAME", "PicoPaaS")
 # Optional blog base URL (e.g. https://blog.example.com): linked from llms.txt and sitemap.xml when set. Empty = no blog.
 BLOG_URL = os.environ.get("BLOG_URL", "").rstrip("/")
