@@ -32,11 +32,23 @@ def user(make_client, admin):
 
 # --- UX-1: cache headers / SPA vs JSON ---
 
+# The only per-user JSON routes allowed to be cached by the browser: they send an ETag and `private, no-cache`
+# (revalidate every time, answered 304 when unchanged; app/http_cache.py). Never `public`. Everything else is no-store.
+ETAG_ROUTES = {"/auth/me", "/projects", "/apps"}
+
+
 def test_json_responses_are_no_store_and_vary(admin):
-    r = admin.get("/auth/me")
-    assert r.headers["cache-control"] == "no-store"
-    assert r.headers["vary"] == "Sec-Fetch-Mode, Accept"
-    assert admin.get("/healthz").headers["cache-control"] == "no-store"
+    for path in ("/healthz", "/api/banner", "/api/keys", "/bootstrap"):
+        r = admin.get(path)
+        assert r.headers["cache-control"] == "no-store", path
+        assert "etag" not in r.headers, path
+    aid = admin.post("/apps", json={"name": "d", "image": "x/y:1", "port": 8080}).json()["id"]
+    for path in sorted(ETAG_ROUTES | {f"/apps/{aid}"}):
+        r = admin.get(path)
+        assert r.headers["cache-control"] == "private, no-cache", path
+        assert "public" not in r.headers["cache-control"] and r.headers["etag"].startswith('W/"'), path
+    # Vary stays the host-wide "Sec-Fetch-Mode, Accept" (the ETag embeds the user id, so another user never gets a 304).
+    assert admin.get("/auth/me").headers["vary"] == "Cookie, Authorization, Sec-Fetch-Mode, Accept"
 
 
 def test_spa_html_is_no_cache_and_vary(client, tmp_path, monkeypatch):

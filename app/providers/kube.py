@@ -7,9 +7,12 @@ the dynamic client so any kind (incl. CRDs) works with no per-kind code.
 from __future__ import annotations
 
 import logging
+import time
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
+from app import config as app_config
 from app.providers.base import FINISHED_PHASES, KubeProvider, is_platform_namespace, PodInfo, PodLogs, PodSection, mark_current, select_log_pods
 
 log = logging.getLogger(__name__)
@@ -461,11 +464,44 @@ class KubeClientProvider(KubeProvider):
         meta = pod.get("metadata") or {}
         return str(meta.get("creationTimestamp") or meta.get("creation_timestamp") or "")
 
+    def _listed_pods(self, namespace: str) -> list[dict[str, Any]]:
+        """The app pods of a namespace, reused for app_config.LOGS_POD_LIST_TTL_S (bounded LRU, per process). Only the
+        listing/selection is cached; the log lines are read fresh every time."""
+        now = time.monotonic()
+        cache = self.__dict__.setdefault("_pod_list_cache", OrderedDict())
+        hit = cache.get(namespace)
+        if hit and now - hit[0] < app_config.LOGS_POD_LIST_TTL_S:
+            cache.move_to_end(namespace)
+            return hit[1]
+        pods = _app_pods(_as_dict(self.dyn.resources.get(api_version="v1", kind="Pod").get(namespace=namespace)).get("items", []))
+        cache[namespace] = (now, pods)
+        cache.move_to_end(namespace)
+        while len(cache) > app_config.LOGS_POD_LIST_MAX_ENTRIES:
+            cache.popitem(last=False)
+        return pods
+
+    def pod_infos(self, namespace: str) -> list[PodInfo]:
+        """Pod metadata from the cached pod listing; reads no log lines (used for uptime on GET /apps/{id})."""
+        if not namespace.startswith("app-"):
+            raise ValueError("not an app namespace")
+        pods = self._listed_pods(namespace)
+        pods = [p for p in pods if not (p.get("metadata") or {}).get("deletionTimestamp")] or pods
+        return select_log_pods(mark_current([_pod_info(p) for p in pods]))[:MAX_LOG_PODS]
+
     def pod_logs(self, namespace: str, tail: int, pod: str | None = None) -> PodLogs:
         # Only ever app namespaces (app-<id>); callers derive the name from the app id, never from user input.
         if not namespace.startswith("app-"):
             raise ValueError("not an app namespace")
-        pods = _app_pods(_as_dict(self.dyn.resources.get(api_version="v1", kind="Pod").get(namespace=namespace)).get("items", []))
+        try:
+            return self._pod_logs(namespace, tail, pod)
+        except LookupError:  # maybe a pod newer than the cached listing: list again once, then give up
+            if namespace not in self.__dict__.get("_pod_list_cache", {}):
+                raise
+            self.__dict__["_pod_list_cache"].pop(namespace, None)
+            return self._pod_logs(namespace, tail, pod)
+
+    def _pod_logs(self, namespace: str, tail: int, pod: str | None) -> PodLogs:
+        pods = self._listed_pods(namespace)
         pods = [p for p in pods if not (p.get("metadata") or {}).get("deletionTimestamp")] or pods
         if not pods:
             return PodLogs(pod=None, lines=[], note="No running pod yet.")

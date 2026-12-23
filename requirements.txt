@@ -16,6 +16,7 @@ pytest==9.2.0
 httpx==0.29.0
 
 PyYAML==6.0.5
+brotli==1.2.1  # Google's reference codec; Accept-Encoding: br in app/static_cache.py (cp315 wheels exist)
 kubernetes==37.0.3
 APScheduler==3.11.3
 boto3==1.45.3

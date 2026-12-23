@@ -11,9 +11,9 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 
-from app import audit, config, models, projects, ratelimit
+from app import audit, config, http_cache, models, projects, ratelimit
 from app.db import get_db
 from app.dependencies import get_active_user, require_session_user
 
@@ -106,11 +106,15 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _project_out(db: Session, project: models.Project, role: str) -> ProjectOut:
+def _project_out(db: Session, project: models.Project, role: str, member_count: Optional[int] = None,
+                 app_count: Optional[int] = None) -> ProjectOut:
+    """`member_count`/`app_count` come pre-computed from project_list (one GROUP BY each); otherwise counted here."""
     return ProjectOut(
         id=project.id, name=project.name, slug=project.slug, is_personal=project.is_personal, role=role,
-        member_count=db.query(models.ProjectMember).filter_by(project_id=project.id).count(),
-        app_count=projects.live_app_count(db, project.id), app_limit=project.app_limit,
+        member_count=(member_count if member_count is not None
+                      else db.query(models.ProjectMember).filter_by(project_id=project.id).count()),
+        app_count=app_count if app_count is not None else projects.live_app_count(db, project.id),
+        app_limit=project.app_limit,
         app_limit_effective=projects.effective_project_app_limit(db, project), created_at=project.created_at,
         status=project.status, suspended_at=project.suspended_at,
         suspended_reason=project.suspended_reason if role == "owner" else None)  # the reason is for owners only
@@ -159,13 +163,27 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db), user: 
     return _project_out(db, project, "owner")
 
 
-@router.get("/projects", response_model=List[ProjectOut])
-def list_projects(db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
+def project_list(db: Session, user: models.User) -> List[ProjectOut]:
     rows = (db.query(models.ProjectMember)
             .join(models.Project, models.Project.id == models.ProjectMember.project_id)
+            .options(contains_eager(models.ProjectMember.project))
             .filter(models.ProjectMember.user_id == user.id, models.Project.deleted_at.is_(None))
             .order_by(models.Project.is_personal.desc(), models.Project.name).all())
-    return [_project_out(db, m.project, m.role) for m in rows]
+    ids = [m.project_id for m in rows]
+    members: dict[int, int] = {}
+    apps: dict[int, int] = {}
+    if ids:  # one GROUP BY each, so the query count does not grow with the number of projects
+        members = dict(db.query(models.ProjectMember.project_id, func.count(models.ProjectMember.id))
+                       .filter(models.ProjectMember.project_id.in_(ids)).group_by(models.ProjectMember.project_id).all())
+        apps = dict(db.query(models.App.project_id, func.count(models.App.id))
+                    .filter(models.App.project_id.in_(ids), models.App.deleted_at.is_(None))
+                    .group_by(models.App.project_id).all())
+    return [_project_out(db, m.project, m.role, members.get(m.project_id, 0), apps.get(m.project_id, 0)) for m in rows]
+
+
+@router.get("/projects", response_model=List[ProjectOut])
+def list_projects(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
+    return http_cache.conditional_json(request, user.id, project_list(db, user))
 
 
 @router.get("/projects/{project_id}", response_model=ProjectOut)

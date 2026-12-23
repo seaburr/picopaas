@@ -10,7 +10,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app import audit, config, resources, image_check, image_history, k8s_manifests, models, projects, reconciler, schemas
+from app import audit, config, log_fetch, resources, image_check, image_history, k8s_manifests, models, projects, reconciler, schemas
 from app.db import get_db
 from app.dependencies import get_active_user, get_kube, get_registry
 from app.providers.base import KubeProvider, Registry
@@ -49,13 +49,17 @@ class LogsOut(BaseModel):
     sections: List[PodLogsOut] = []
     pod_info: List[PodInfoOut] = []  # one per entry of `pods`
     uptime_seconds: Optional[int] = None  # Status card: longest uptime among current running pods (null when none is running)
+    stale: bool = False  # Kubernetes was slow or failed: `lines` is the last good read, see `as_of`
+    partial: bool = False  # Kubernetes was slow or failed and nothing older is held: `lines` is empty
+    as_of: Optional[datetime] = None  # when `lines` was read
 
 
-def _get_app_or_404(db: Session, app_id: int, user: models.User, *, allow_suspended: bool = False) -> models.App:
+def _get_app_or_404(db: Session, app_id: int, user: models.User, *, allow_suspended: bool = False,
+                    eager: bool = False) -> models.App:
     """Project member or administrator; anyone else gets 404 (no existence leak). `allow_suspended` keeps backup
     downloads open for members of a suspended project."""
     return projects.get_app_for_member(db, app_id, user, allow_admin=True, allow_suspended=allow_suspended,
-                                       detail="App not found.")
+                                       detail="App not found.", eager=eager)
 
 
 def _uptime(info, now: datetime) -> Optional[int]:
@@ -81,18 +85,21 @@ def app_logs(
     # The namespace comes only from the app id: this can never read a platform pod.
     namespace = k8s_manifests.namespace_name(app.id)
     try:
-        result = kube.pod_logs(namespace, tail, pod)
+        read = log_fetch.read_logs(kube, namespace, tail, pod)
     except LookupError:
         raise HTTPException(status_code=404, detail="Pod not found.")
-    except Exception as exc:  # noqa: BLE001
-        log.warning("app %s: reading logs failed: %s", app.id, type(exc).__name__)
-        return LogsOut(lines=[], pod=None, note="Couldn't read the logs right now. Try again in a moment.")
+    result = read.result
+    if result is None:
+        return LogsOut(lines=[], pod=None, partial=True,
+                       note="Couldn't read the logs right now. Try again in a moment.")
     now = datetime.now(timezone.utc)
     infos = [PodInfoOut(name=i.name, created_at=i.created_at, phase=i.phase, ready=i.ready, current=i.current,
                         started_at=i.started_at, uptime_seconds=_uptime(i, now)) for i in result.pod_info]
     ups = [i.uptime_seconds for i in infos if i.current and i.uptime_seconds is not None]
     return LogsOut(
-        lines=result.lines, pod=result.pod, note=result.note, pods=result.pods, pod_info=infos,
+        lines=result.lines, pod=result.pod, pods=result.pods, pod_info=infos,
+        note=("Kubernetes is slow to answer; showing the last logs read." if read.stale and not result.note else result.note),
+        stale=read.stale, as_of=read.as_of,
         uptime_seconds=max(ups) if ups else None,
         sections=[PodLogsOut(pod=x.pod, lines=x.lines, note=x.note, restarts=x.restarts) for x in result.sections],
     )

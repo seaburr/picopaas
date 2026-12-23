@@ -4,7 +4,7 @@ from typing import Iterable, Optional
 
 from fastapi import HTTPException
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm import Session, joinedload, object_session, selectinload
 
 from app import db_locking, models, notifications
 
@@ -87,10 +87,15 @@ def member_app_filter(db: Session, user: models.User):
 
 
 def get_app_for_member(db: Session, app_id: int, user: models.User, *, allow_admin: bool = False,
-                       allow_suspended: bool = False, detail: str = "We can't find that app. It may have been deleted.") -> models.App:
+                       allow_suspended: bool = False, detail: str = "We can't find that app. It may have been deleted.",
+                       eager: bool = False) -> models.App:
     """The one ownership check: the live app if `user` is a member of its project (or a platform admin when
-    allow_admin), else 404 (no existence leak)."""
+    allow_admin), else 404 (no existence leak). `eager` loads what the read views touch (database and storage in the
+    same query, env/events/image history in one batch each) instead of one lazy query per relationship."""
     q = db.query(models.App).filter(models.App.id == app_id, models.App.deleted_at.is_(None))
+    if eager:
+        q = q.options(joinedload(models.App.database), joinedload(models.App.storage), selectinload(models.App.env_vars),
+                      selectinload(models.App.events), selectinload(models.App.image_history))
     if not (allow_admin and user.is_platform_admin):
         q = q.filter(member_app_filter(db, user))
     app: Optional[models.App] = q.first()

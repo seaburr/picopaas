@@ -46,6 +46,18 @@ def choose_server(session: Session, engine: str = "mysql") -> DbServer:
     return best
 
 
+def engines_with_capacity(session: Session) -> list[str]:
+    """Engines ('mysql', 'pg', in that order) with an active DbServer that has a free slot: the same answer as calling
+    choose_server per engine, from one placement count and one server listing instead of two of each."""
+    counts = dict(session.execute(select(AppDatabase.db_server_id, func.count(AppDatabase.id))
+                                  .group_by(AppDatabase.db_server_id)).all())
+    free = {e: False for e in ("mysql", "pg")}
+    for server in session.execute(select(DbServer).where(DbServer.status == "active")).scalars().all():
+        if server.engine in free and server.max_databases - counts.get(server.id, 0) > 0:
+            free[server.engine] = True
+    return [e for e in ("mysql", "pg") if free[e]]
+
+
 PG_UNAVAILABLE_MSG = "PostgreSQL is not available. Contact your platform administrator."
 
 

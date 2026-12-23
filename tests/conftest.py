@@ -42,6 +42,14 @@ def utcnow_naive() -> datetime:
 
 
 @pytest.fixture(autouse=True)
+def _clear_log_fetch_cache():
+    from app import log_fetch
+    log_fetch.clear()
+    yield
+    log_fetch.clear()
+
+
+@pytest.fixture(autouse=True)
 def _dispose_foundation_engines(request):
     yield
     # Foundation tests open file-SQLite engines nobody disposes (ResourceWarning at GC). Sweeping every live Engine is

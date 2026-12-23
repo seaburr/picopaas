@@ -20,7 +20,7 @@ from app.db import Base, engine, get_db
 from app import banner as banner_module
 from app.static_cache import StaticCacheMiddleware
 from app.routers import root as root_router
-from app.routers import advice, admin, admin_diag, admin_security, admin_docs, docs as docs_router, api_keys, app_ops, apps, auth, hooks as hooks_router, sleep as sleep_router, backups, admin_settings, projects as projects_router, kaisen as kaisen_router, kaisen_uploads as kaisen_uploads_router, notifications as notifications_router, jobs as jobs_router, spec, templates, usage, wiring
+from app.routers import advice, admin, admin_diag, admin_security, admin_docs, docs as docs_router, api_keys, app_ops, apps, auth, hooks as hooks_router, sleep as sleep_router, backups, bootstrap as bootstrap_router, admin_settings, projects as projects_router, kaisen as kaisen_router, kaisen_uploads as kaisen_uploads_router, notifications as notifications_router, jobs as jobs_router, spec, templates, usage, wiring
 
 logging_setup.configure()
 if config.K174_GUARD:
@@ -55,6 +55,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="PicoPaaS API", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 app.include_router(auth.router)
+app.include_router(bootstrap_router.router)
 app.include_router(apps.router)
 app.include_router(projects_router.router)
 app.include_router(kaisen_router.router)
@@ -402,8 +403,13 @@ async def robots_and_noindex(request: Request, call_next):
     if response.headers.get("content-type", "").startswith("application/json"):
         # API responses are per-user and live: never cache them, and key whatever cache exists on the headers
         # that decide between the SPA and the JSON for the same URL.
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Vary"] = _VARY
+        # (a route that set its own policy, e.g. app/http_cache.py's private revalidation, keeps it)
+        if "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-store"
+        have = [v.strip() for v in response.headers.get("vary", "").split(",") if v.strip()]
+        seen = {v.lower() for v in have}
+        have += [v for v in (x.strip() for x in _VARY.split(",")) if v.lower() not in seen]
+        response.headers["Vary"] = ", ".join(have)
     return response
 
 

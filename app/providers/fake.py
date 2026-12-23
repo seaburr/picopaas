@@ -43,6 +43,7 @@ class FakeKubeProvider(KubeProvider):
         self.logs: dict[str, PodLogs] = {}  # ns -> canned logs
         self.pod_lines: dict[str, dict[str, list[str]]] = {}  # ns -> {pod name: log lines} (multi-pod)
         self.log_calls: list[tuple[str, int]] = []
+        self.pod_info_calls = 0
         self.used_limits: dict[str, Optional[dict[str, int]]] = {}
         self.restart_events: dict[str, list[dict[str, Any]]] = {}  # ns -> events (shape: KubeProvider.app_pod_events)
         self.pod_event_calls = 0
@@ -224,8 +225,16 @@ class FakeKubeProvider(KubeProvider):
     def pending_hint(self, namespace: str) -> str:
         return self.hints.get(namespace, "none")
 
+    def pod_infos(self, namespace: str) -> list[PodInfo]:
+        """Pod metadata only (no log read), like the real provider's cached pod listing."""
+        self.pod_info_calls += 1
+        return self._pod_logs(namespace, 1, None).pod_info
+
     def pod_logs(self, namespace: str, tail: int, pod: str | None = None) -> PodLogs:
         self.log_calls.append((namespace, tail))
+        return self._pod_logs(namespace, tail, pod)
+
+    def _pod_logs(self, namespace: str, tail: int, pod: str | None) -> PodLogs:
         multi = self.pod_lines.get(namespace)
         if multi:  # multi-pod fixture: {pod name: lines}; tail applies per pod, like the real provider
             info = self._infos(namespace, sorted(multi))  # live pods only, current first (like the real provider)

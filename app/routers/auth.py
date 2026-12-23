@@ -5,7 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import audit, models, projects, schemas
+from app import audit, http_cache, models, projects, schemas
 from app import config, platform_settings, ratelimit, resources
 from app.providers import cloud
 from app.config import (
@@ -139,27 +139,21 @@ def login(payload: schemas.UserLogin, request: Request, response: Response, db: 
 @router.post("/logout", status_code=204)
 def logout(response: Response):
     response.delete_cookie(SESSION_COOKIE_NAME, path="/", secure=SESSION_COOKIE_SECURE, httponly=True, samesite="lax")
+    response.headers["Clear-Site-Data"] = '"cache"'  # drop cached private (ETag) bodies; nothing else
     return None
 
 
 def _available_db_engines(db: Session) -> list[str]:
     """Engines a new app database could land on now: each engine with an 'active' DbServer that has a
     free slot (draining/full don't count). A subset of ["mysql", "pg"], same order."""
-    from app.db_placement import NoDbCapacity, choose_server
+    from app.db_placement import engines_with_capacity
 
-    engines: list[str] = []
-    for engine in ("mysql", "pg"):
-        try:
-            choose_server(db, engine)
-            engines.append(engine)
-        except NoDbCapacity:
-            pass
-    return engines
+    return engines_with_capacity(db)
 
 
 @router.get("/me", response_model=schemas.MeOut)
-def me(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _me_out(current_user, db)
+def me(request: Request, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return http_cache.conditional_json(request, current_user.id, _me_out(current_user, db))
 
 
 @router.patch("/me", response_model=schemas.MeOut)

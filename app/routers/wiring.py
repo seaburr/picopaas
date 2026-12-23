@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import or_
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app import backups, config, k8s_manifests, crypto, custom_domains, env_refs, models, projects, resources
 from app.config import APP_DOMAIN
@@ -124,10 +124,7 @@ def _referenced_apps(db: Session, user: models.User, app: models.App) -> list[tu
 @router.get("/{app_id}/wiring", response_model=WiringOut)
 def app_wiring(app_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
     """The app, what it is wired to and how it is doing, for the diagram. Read-only; any project member (or an admin)."""
-    app = _get_app_or_404(db, app_id, user)
-    app = (db.query(models.App).options(
-        selectinload(models.App.env_vars), selectinload(models.App.database), selectinload(models.App.storage),
-        selectinload(models.App.events), selectinload(models.App.image_history)).filter(models.App.id == app.id).one())
+    app = _get_app_or_404(db, app_id, user, eager=True)
     eff = resources.effective(app, db)
     me = f"app:{app.id}"
     nodes: list[WiringNode] = []
@@ -209,7 +206,7 @@ def app_wiring(app_id: int, db: Session = Depends(get_db), user: models.User = D
                        "cname_host": app.custom_domain, "cname_target": config.CUSTOM_DOMAIN_CNAME_TARGET,
                        "txt_host": custom_domains.challenge_record(app.custom_domain)}))
     rows = (db.query(models.AppMetricSample).filter(models.AppMetricSample.app_id == app.id)
-            .order_by(models.AppMetricSample.id.desc()).limit(config.WIRING_SERIES_POINTS).all())
+            .order_by(models.AppMetricSample.ts.desc(), models.AppMetricSample.id.desc()).limit(config.WIRING_SERIES_POINTS).all())
     newest = rows[0] if rows else None
     for host, status, detail in hosts:
         nodes.append(WiringNode(id=f"domain:{host}", kind="domain", label=host, status=status, detail=detail,

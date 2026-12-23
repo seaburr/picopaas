@@ -817,7 +817,10 @@ BANNER_LEVELS = ("info", "warning")
 # /static files are unhashed so only a short max-age. gzip never applies to JSON (BREACH).
 STATIC_ASSET_MAX_AGE_S = 31536000
 STATIC_OTHER_MAX_AGE_S = 3600
-STATIC_GZIP_MIN_BYTES = 1000
+STATIC_GZIP_MIN_BYTES = 1000  # also the minimum size for brotli
+STATIC_BROTLI_QUALITY = 5  # on-the-fly level: ~gzip -9 speed, ~15% smaller; results are cached per process
+STATIC_BROTLI_CACHE_ENTRIES = 32
+STATIC_BROTLI_CACHE_BYTES = 8 * 1024 * 1024
 
 
 # --- health advisor (app/advisor.py): every threshold the rules use lives here ---
@@ -956,3 +959,15 @@ JOB_HISTORY_LIST_MAX = 10  # runs listed per cron job
 KAISEN_SPEND_WINDOWS = {"1d": 1, "7d": 7, "30d": 30}
 KAISEN_SPEND_DEFAULT_WINDOW = "7d"
 KAISEN_SPEND_SERIES_DAYS = 30
+
+
+# --- app logs on the request path (app/log_fetch.py, GET /apps/{id}/logs) ---
+# Per-process in-memory only (2 replicas, each keeps its own; no shared cache, no log content in the DB).
+LOGS_READ_TIMEOUT_S = 2.0  # the request stops waiting for Kubernetes after this; the read finishes in the background
+LOGS_FALLBACK_MAX_ENTRIES = 64  # last good result per (app namespace, tail, pod), served as stale after a timeout/error (LRU)
+LOGS_FALLBACK_MAX_BYTES = 8 * 1024 * 1024  # total log text kept in that fallback cache
+LOGS_FALLBACK_MAX_AGE_S = 300  # a fallback older than this is dropped, not served
+LOG_FETCH_MAX_INFLIGHT = 8  # reads running or queued at once; beyond this, serve the stale/partial fallback at once
+LOGS_READ_WORKERS = 8  # threads for the bounded log reads
+LOGS_POD_LIST_TTL_S = 10  # pod listing/selection per namespace reused for this long (log lines are always read fresh)
+LOGS_POD_LIST_MAX_ENTRIES = 256

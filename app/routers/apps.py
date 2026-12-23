@@ -7,7 +7,7 @@ from pydantic import ConfigDict, BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app import quota, audit, config, crypto, custom_domains, db_placement, image_check, image_history, k8s_manifests, models, projects, reconciler, resources, schemas, volumes
+from app import http_cache, quota, audit, config, crypto, custom_domains, db_placement, image_check, image_history, k8s_manifests, models, projects, reconciler, resources, schemas, volumes
 from app.config import APP_DOMAIN
 from app.db import get_db
 from app.kaisen.models import KaisenBuild
@@ -282,6 +282,7 @@ def create_app(
 
 @router.get("", response_model=List[schemas.AppOut])
 def list_apps(
+    request: Request,
     project_id: Optional[int] = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_active_user),
@@ -302,7 +303,7 @@ def list_apps(
         .order_by(models.App.created_at.desc())
         .all()
     )
-    return [_app_out(a) for a in apps]
+    return http_cache.conditional_json(request, current_user.id, [_app_out(a) for a in apps])
 
 
 class AppMove(BaseModel):
@@ -341,14 +342,15 @@ def move_app(
 @router.get("/{app_id}", response_model=schemas.AppOut)
 def get_app(
     app_id: int,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_active_user),
     kube: KubeProvider = Depends(get_kube),
 ):
-    app = _get_owned_app_or_404(db, app_id, current_user)
+    app = projects.get_app_for_member(db, app_id, current_user, eager=True)
     out = _app_out(app)
     out.uptime_seconds = _app_uptime(app, kube)
-    return out
+    return http_cache.conditional_json(request, current_user.id, out)
 
 
 def _app_uptime(app: models.App, kube: KubeProvider) -> Optional[int]:
@@ -356,7 +358,7 @@ def _app_uptime(app: models.App, kube: KubeProvider) -> Optional[int]:
     if app.status == "suspended":
         return None
     try:
-        info = kube.pod_logs(k8s_manifests.namespace_name(app.id), 1).pod_info
+        info = kube.pod_infos(k8s_manifests.namespace_name(app.id))
     except Exception:  # noqa: BLE001 - uptime is cosmetic
         return None
     now = datetime.now(timezone.utc)

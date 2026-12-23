@@ -211,6 +211,11 @@ class KubeProvider(ABC):
         Includes the previous container's last lines when a pod's container restarted."""
         raise NotImplementedError
 
+    def pod_infos(self, namespace: str) -> list["PodInfo"]:
+        """Metadata of the app's pods (same selection as `pod_logs(...).pod_info`) without reading any log lines.
+        Cheap enough for a request path; implementations may reuse a short-lived pod listing."""
+        return self.pod_logs(namespace, 1).pod_info
+
     def pod_events(self, namespace: str, pod: str) -> list[dict[str, Any]]:
         """Kubernetes Events about `pod` in an APP namespace, oldest first: [{"at": datetime|None (UTC), "type",
         "reason", "count": int, "message"}]. Raises LookupError if the pod isn't in that namespace."""
