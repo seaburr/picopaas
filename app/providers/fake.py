@@ -93,12 +93,14 @@ class FakeKubeProvider(KubeProvider):
                 out.append({"name": m["metadata"]["name"], "kind": lab.get("picopaas.io/job"),
                             "ref_id": int(lab["picopaas.io/job-id"]), "created_at": base + dt.timedelta(minutes=i),
                             "started_at": st.get("started_at"), "finished_at": st.get("finished_at"),
-                            "phase": st.get("phase", "running"), "reason": st.get("reason")})
+                            "phase": st.get("phase", "running"), "reason": st.get("reason"),
+                            "exit_code": st.get("exit_code")})
         for (ns, name), st in self.cron_firings.items():  # CronJob firings the test injected
             if ns == namespace:
                 out.append({"name": name, "kind": "cron", "ref_id": st["ref_id"], "created_at": st["created_at"],
                             "started_at": st.get("started_at"), "finished_at": st.get("finished_at"),
-                            "phase": st.get("phase", "succeeded"), "reason": st.get("reason")})
+                            "phase": st.get("phase", "succeeded"), "reason": st.get("reason"),
+                            "exit_code": st.get("exit_code")})
         return sorted(out, key=lambda j: j["created_at"], reverse=True)
 
     def delete_job(self, namespace: str, name: str) -> None:

@@ -945,6 +945,7 @@ JOB_HISTORY_SUCCESS = 3  # successfulJobsHistoryLimit
 JOB_HISTORY_FAILED = 3  # failedJobsHistoryLimit
 JOB_TTL_SECONDS = 3600  # ttlSecondsAfterFinished: Jobs (and their logs) vanish an hour after finishing
 RUN_MAX_PER_DAY = int(os.environ.get("RUN_MAX_PER_DAY", "30"))  # one-off runs per app per rolling 24 hours
+RUN_EXPIRY_GRACE_SECONDS = 15  # past started_at + timeout, a run the Job has not reported is marked failed and its Job deleted
 RUN_HISTORY_KEEP = 30  # run records kept per app
 RUN_LOG_TAIL_DEFAULT = 200
 RUN_LOG_TAIL_MAX = 1000

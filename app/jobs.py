@@ -255,31 +255,64 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _expired(run: models.AppRun, j: Optional[dict[str, Any]], now: datetime) -> bool:
+    """True when the Job should have ended by now but never reported (the cluster's own deadline can lag)."""
+    if j is not None and j.get("phase") not in ACTIVE_PHASES:
+        return False
+    since = _aware(j.get("started_at")) if j and j.get("started_at") else None
+    since = since or _aware(run.created_at)
+    return now > since + timedelta(seconds=run.deadline_seconds + config.RUN_EXPIRY_GRACE_SECONDS)
+
+
 def run_status(run: models.AppRun, jobs_by_name: dict[str, dict[str, Any]], now: Optional[datetime] = None) -> dict[str, Any]:
     """status: pending | running | succeeded | failed | expired (Job gone: finished more than an hour ago, or never started)."""
     now = now or _now()
-    if run.stop_reason:  # stopped by the platform (app suspended / asleep): the Job is deleted, so report why
-        return {"status": "failed", "reason": run.stop_reason, "started_at": None, "finished_at": None}
+    if run.stop_reason:  # stopped by the platform (app suspended / asleep / timed out): the Job is deleted, so report why
+        return {"status": "failed", "reason": run.stop_reason, "started_at": None, "finished_at": None,
+                "exit_code": run.exit_code}
     j = jobs_by_name.get(k8s_manifests.run_job_name(run.id))
     if j is not None:
+        if _expired(run, j, now):
+            return {"status": "failed", "reason": "timed out", "started_at": j.get("started_at"), "finished_at": None,
+                    "exit_code": None, "expire": True}
         return {"status": j["phase"], "reason": j.get("reason"), "started_at": j.get("started_at"),
-                "finished_at": j.get("finished_at")}
+                "finished_at": j.get("finished_at"), "exit_code": j.get("exit_code")}
+    if run.exit_code is not None or run.result_reason:  # finished earlier; the Job (and its pod) are gone
+        return {"status": "failed", "reason": run.result_reason, "started_at": None, "finished_at": None,
+                "exit_code": run.exit_code}
     if now - _aware(run.created_at) < PENDING_GRACE:
-        return {"status": "pending", "reason": None, "started_at": None, "finished_at": None}
-    return {"status": "expired", "reason": None, "started_at": None, "finished_at": None}
+        return {"status": "pending", "reason": None, "started_at": None, "finished_at": None, "exit_code": None}
+    return {"status": "expired", "reason": None, "started_at": None, "finished_at": None, "exit_code": None}
 
 
 def jobs_index(kube: KubeProvider, app_id: int) -> dict[str, dict[str, Any]]:
     return {j["name"]: j for j in kube.list_jobs(k8s_manifests.namespace_name(app_id))}
 
 
-def settle(session: Session, runs: list[models.AppRun], index: dict[str, dict[str, Any]]) -> dict[int, dict[str, Any]]:
-    """Status of each run; a finished one frees the app's active slot so the next run may start."""
+def settle(session: Session, runs: list[models.AppRun], index: dict[str, dict[str, Any]],
+           kube: Optional[KubeProvider] = None) -> dict[int, dict[str, Any]]:
+    """Status of each run; a finished one frees the app's active slot (and keeps its exit code) so the next run may start.
+    A run past its timeout plus grace that the Job never reported is marked failed and its Job deleted."""
     out: dict[int, dict[str, Any]] = {}
     dirty = False
     for r in runs:
         st = run_status(r, index)
+        if st.pop("expire", False) and r.active_slot is not None:
+            r.stop_reason = "timed out"
+            r.result_reason = "timed out"
+            if kube is not None:
+                try:
+                    kube.delete_job(k8s_manifests.namespace_name(r.app_id), k8s_manifests.run_job_name(r.id))
+                except Exception as exc:  # noqa: BLE001 - the reconciler retries through reap_runs
+                    log.warning("run %s: deleting the expired Job failed: %s", r.id, type(exc).__name__)
+            dirty = True
         out[r.id] = st
+        if st["status"] == "failed" and r.exit_code is None and st.get("exit_code") is not None:
+            r.exit_code = st["exit_code"]
+            dirty = True
+        if st["status"] == "failed" and not r.result_reason and st.get("reason"):
+            r.result_reason = str(st["reason"])[:120]
+            dirty = True
         if r.active_slot is not None and st["status"] not in ACTIVE_PHASES:
             r.active_slot = None
             dirty = True
@@ -296,7 +329,7 @@ def reap_runs(session: Session, kube: KubeProvider) -> None:
         by_app.setdefault(r.app_id, []).append(r)
     for app_id, runs in by_app.items():
         try:
-            settle(session, runs, jobs_index(kube, app_id))
+            settle(session, runs, jobs_index(kube, app_id), kube)
         except Exception as exc:  # noqa: BLE001
             session.rollback()
             log.warning("app %s: reading runs failed: %s", app_id, type(exc).__name__)

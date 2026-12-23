@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Optional
 
 from app.providers.base import FINISHED_PHASES, KubeProvider, is_platform_namespace, PodInfo, PodLogs, PodSection, mark_current, select_log_pods
 
@@ -141,6 +141,18 @@ def _ref_id(obj: dict[str, Any]) -> int | None:
         return int(((obj.get("metadata") or {}).get("labels") or {}).get("picopaas.io/job-id"))
     except (TypeError, ValueError):
         return None
+
+
+def _terminated_state(pod: dict[str, Any]) -> tuple[Optional[int], Optional[str]]:
+    """(exit code, reason) of the app container's terminated state in a Job pod, or (None, None)."""
+    for cs in (pod.get("status") or {}).get("containerStatuses") or []:
+        if cs.get("name") != APP_CONTAINER:
+            continue
+        term = (cs.get("state") or {}).get("terminated") or (cs.get("lastState") or {}).get("terminated")
+        if term:
+            code = term.get("exitCode")
+            return (code if isinstance(code, int) else None), term.get("reason")
+    return None, None
 
 
 def _job_summary(job: dict[str, Any]) -> dict[str, Any]:
@@ -308,6 +320,19 @@ class KubeClientProvider(KubeProvider):
         res = self.dyn.resources.get(api_version="batch/v1", kind="Job")
         items = _as_dict(res.get(namespace=namespace, label_selector=JOB_LABEL)).get("items", [])
         out = [_job_summary(i) for i in items]
+        if any(j["phase"] == "failed" for j in out):  # one pod list, only when something failed (pods get/list is granted)
+            pods = _as_dict(self.dyn.resources.get(api_version="v1", kind="Pod").get(
+                namespace=namespace, label_selector=JOB_LABEL)).get("items", [])
+            by_job: dict[str, tuple[Optional[int], Optional[str]]] = {}
+            for p in pods:
+                code, why = _terminated_state(p)
+                if code is not None:
+                    by_job[((p.get("metadata") or {}).get("labels") or {}).get("job-name", "")] = (code, why)
+            for j in out:
+                if j["phase"] == "failed" and j["name"] in by_job:
+                    code, why = by_job[j["name"]]
+                    j["exit_code"] = code
+                    j["reason"] = why if why == "OOMKilled" else f"exit code {code}"
         return sorted(out, key=lambda j: j["created_at"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
 
     def job_logs(self, namespace: str, job: str, tail: int) -> list[str]:

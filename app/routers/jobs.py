@@ -93,6 +93,7 @@ class FiringOut(BaseModel):
     name: str
     status: Literal["pending", "running", "succeeded", "failed"]
     reason: Optional[str] = None
+    exit_code: Optional[int] = None
     created_at: Optional[datetime] = None
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
@@ -117,6 +118,7 @@ class RunOut(BaseModel):
     timeout_seconds: int
     status: Literal["pending", "running", "succeeded", "failed", "expired"]
     reason: Optional[str] = None
+    exit_code: Optional[int] = None  # the container's exit code once it has ended (null when it never started or was stopped)
     created_at: datetime
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
@@ -137,7 +139,7 @@ def _app(db: Session, app_id: int, user: models.User, *, write: bool = False) ->
 
 def _firing(j: dict[str, Any]) -> FiringOut:
     return FiringOut(name=j["name"], status=j["phase"], reason=j.get("reason"), created_at=j.get("created_at"),
-                     started_at=j.get("started_at"), finished_at=j.get("finished_at"))
+                     started_at=j.get("started_at"), finished_at=j.get("finished_at"), exit_code=j.get("exit_code"))
 
 
 def _firings(kube: KubeProvider, app_id: int) -> dict[int, list[FiringOut]]:
@@ -303,7 +305,7 @@ def _logs(app: models.App, kube: KubeProvider, job_name: str, tail: int) -> Logs
 
 def _run_out(run: models.AppRun, st: dict[str, Any]) -> RunOut:
     return RunOut(id=run.id, command=list(run.command), timeout_seconds=run.deadline_seconds, status=st["status"],
-                  reason=st.get("reason"), created_at=run.created_at, started_at=st.get("started_at"),
+                  reason=st.get("reason"), exit_code=st.get("exit_code"), created_at=run.created_at, started_at=st.get("started_at"),
                   finished_at=st.get("finished_at"))
 
 
@@ -369,7 +371,7 @@ def create_run(app_id: int, body: RunCreate, db: Session = Depends(get_db), user
     audit.record(db, db.get(models.User, uid), "app.run.create", "app", aid, f"run {run.id}: {_detail(body.command)}")
     jobs.prune_runs(db, aid)
     run = db.get(models.AppRun, run.id)
-    return _run_out(run, jobs.run_status(run, _safe_index(kube, aid)))
+    return _run_out(run, {k: v for k, v in jobs.run_status(run, _safe_index(kube, aid)).items() if k != "expire"})
 
 
 def _safe_index(kube: KubeProvider, app_id: int) -> dict[str, dict[str, Any]]:
@@ -385,7 +387,7 @@ def list_runs(app_id: int, db: Session = Depends(get_db), user: models.User = De
     app = _app(db, app_id, user)
     runs = (db.query(models.AppRun).filter(models.AppRun.app_id == app.id).order_by(models.AppRun.id.desc())
             .limit(config.RUN_HISTORY_KEEP).all())
-    states = jobs.settle(db, runs, _index(kube, app.id)) if runs else {}
+    states = jobs.settle(db, runs, _index(kube, app.id), kube) if runs else {}
     return [_run_out(r, states[r.id]) for r in runs]
 
 
@@ -394,7 +396,7 @@ def get_run(app_id: int, run_id: int, db: Session = Depends(get_db), user: model
             kube: KubeProvider = Depends(get_kube)):
     app = _app(db, app_id, user)
     run = _run_or_404(db, app, run_id)
-    return _run_out(run, jobs.settle(db, [run], _index(kube, app.id))[run.id])
+    return _run_out(run, jobs.settle(db, [run], _index(kube, app.id), kube)[run.id])
 
 
 @router.get("/{app_id}/runs/{run_id}/logs", response_model=LogsOut)

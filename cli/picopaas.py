@@ -381,7 +381,8 @@ def cmd_run(c, args) -> Optional[int]:
         return 0
     why = f" ({run['reason']})" if run.get("reason") else ""
     print(f"The run {_STATUS_WORDS.get(run['status'], run['status'])}{why}.", file=sys.stderr)
-    return 1
+    code = run.get("exit_code")
+    return code if isinstance(code, int) and 0 < code < 256 else 1
 
 
 def _find_job(c, a: dict, name: str) -> dict:

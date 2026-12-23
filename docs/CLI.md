@@ -218,7 +218,7 @@ when names clash across owners), **replacing** its database tables or bucket con
 ## run
 
 `run NAME [--timeout SECONDS] -- COMMAND...` starts the command once in the app's environment (its image, env vars and secrets,
-same caps and network rules), waits for it and prints its output. The exit code is 0 only when the command succeeded; a failure
+same caps and network rules), waits for it and prints its output. The exit code is 0 only when the command succeeded; when it failed, `picopaas run` exits with the command's own exit code (1 if none was reported); a failure
 prints the reason on stderr (for example `DeadlineExceeded` when it ran past the time limit). Everything after `--` is the argument
 list and **replaces the image entrypoint**, so use `-- sh -c "..."` when you need a shell. One run at a time per app, 30 per day,
 only while the app is running. Output is shown when the run ends (last 1000 lines, 64 KiB, secrets masked).

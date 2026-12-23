@@ -696,4 +696,6 @@ class AppRun(Base):
     active_slot: Mapped[Optional[int]] = mapped_column(nullable=True)
     created_by: Mapped[Optional[int]] = mapped_column(nullable=True)
     stop_reason: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)  # set when the platform stopped the run
+    exit_code: Mapped[Optional[int]] = mapped_column(nullable=True)  # container exit code, kept after the Job is gone
+    result_reason: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)  # "exit code 3", "OOMKilled", "timed out"
     created_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)

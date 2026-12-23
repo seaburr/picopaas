@@ -52,10 +52,10 @@ def _job(kube, app_id, run_id):
     return ms[-1]
 
 
-def _finish(kube, app_id, run_id, phase="succeeded", reason=None):
+def _finish(kube, app_id, run_id, phase="succeeded", reason=None, exit_code=None):
     now = dt.datetime.now(dt.timezone.utc)
     kube.job_state[(f"app-{app_id}", f"pp-run-{run_id}")] = {"phase": phase, "reason": reason, "started_at": now,
-                                                              "finished_at": now}
+                                                              "finished_at": now, "exit_code": exit_code}
 
 
 def test_start_run_creates_a_constrained_job_and_audits(owned, kube, db_session):
@@ -260,6 +260,63 @@ def test_read_scope_key_cannot_start_a_run(owned):
 
 
 # --- CLI (against a mock transport) ---------------------------------------------------------------------------------
+def test_failed_run_reports_exit_code_and_keeps_it_after_the_job_is_gone(owned, kube, db_session):
+    c, app_id = owned
+    rid = c.post(f"/apps/{app_id}/runs", json=CMD).json()["id"]
+    _finish(kube, app_id, rid, "failed", "exit code 3", exit_code=3)
+    got = c.get(f"/apps/{app_id}/runs/{rid}").json()
+    assert got["exit_code"] == 3 and got["reason"] == "exit code 3"
+    kube.job_state.clear()
+    kube.applied[f"app-{app_id}"] = [m for m in kube.applied[f"app-{app_id}"] if m["kind"] != "Job"]
+    again = c.get(f"/apps/{app_id}/runs/{rid}").json()
+    assert again["status"] == "failed" and again["exit_code"] == 3 and again["reason"] == "exit code 3"
+    db_session.expire_all()
+    assert db_session.get(models.AppRun, rid).exit_code == 3
+
+
+def test_oomkilled_run_reports_reason(owned, kube):
+    c, app_id = owned
+    rid = c.post(f"/apps/{app_id}/runs", json=CMD).json()["id"]
+    _finish(kube, app_id, rid, "failed", "OOMKilled", exit_code=137)
+    got = c.get(f"/apps/{app_id}/runs/{rid}").json()
+    assert got["reason"] == "OOMKilled" and got["exit_code"] == 137
+
+
+def test_succeeded_run_has_zero_exit_code(owned, kube):
+    c, app_id = owned
+    rid = c.post(f"/apps/{app_id}/runs", json=CMD).json()["id"]
+    _finish(kube, app_id, rid, exit_code=0)
+    got = c.get(f"/apps/{app_id}/runs/{rid}").json()
+    assert got["status"] == "succeeded" and got["exit_code"] == 0
+
+
+def test_unreported_run_past_timeout_is_expired_and_its_job_deleted(owned, kube, db_session):
+    c, app_id = owned
+    rid = c.post(f"/apps/{app_id}/runs", json={**CMD, "timeout_seconds": 10}).json()["id"]
+    assert c.get(f"/apps/{app_id}/runs/{rid}").json()["status"] in ("pending", "running")
+    old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=10 + config.RUN_EXPIRY_GRACE_SECONDS + 5)
+    db_session.expire_all()
+    db_session.get(models.AppRun, rid).created_at = old
+    db_session.commit()
+    got = c.get(f"/apps/{app_id}/runs/{rid}").json()
+    assert got["status"] == "failed" and got["reason"] == "timed out"
+    assert (f"app-{app_id}", f"pp-run-{rid}") in kube.jobs_deleted
+    db_session.expire_all()
+    assert db_session.get(models.AppRun, rid).active_slot is None
+    assert c.post(f"/apps/{app_id}/runs", json=CMD).status_code == 201
+
+
+def test_run_within_grace_is_not_expired(owned, kube, db_session):
+    c, app_id = owned
+    rid = c.post(f"/apps/{app_id}/runs", json={**CMD, "timeout_seconds": 10}).json()["id"]
+    old = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=10 + 2)
+    db_session.expire_all()
+    db_session.get(models.AppRun, rid).created_at = old
+    db_session.commit()
+    assert c.get(f"/apps/{app_id}/runs/{rid}").json()["status"] != "failed"
+    assert kube.jobs_deleted == []
+
+
 def _cli(argv, routes, monkeypatch, capsys):
     import httpx
     from cli import picopaas
@@ -418,3 +475,20 @@ def test_suspending_stops_the_in_flight_run_on_the_next_tick(owned, kube, db_ses
     assert (f"app-{app_id}", f"pp-run-{rid}") in kube.jobs_deleted
     run = db_session.get(models.AppRun, rid)
     assert run.active_slot is None and run.stop_reason == "stopped: app suspended"
+
+
+def test_cli_run_exits_with_the_runs_exit_code(monkeypatch, capsys):
+    import httpx
+    _, routes = _run_routes(["failed"], ["boom"])
+    routes[("GET", "/apps/5/runs/7")] = httpx.Response(200, json={"id": 7, "status": "failed", "reason": "exit code 3", "exit_code": 3})
+    code, _, err, _ = _cli(["run", "demo", "--", "false"], routes, monkeypatch, capsys)
+    assert code == 3 and "exit code 3" in err
+
+
+def test_terminated_state_reads_exit_code_and_oomkilled():
+    from app.providers import kube as kube_mod
+    pod = {"status": {"containerStatuses": [
+        {"name": "sidecar", "state": {"terminated": {"exitCode": 9}}},
+        {"name": kube_mod.APP_CONTAINER, "state": {"terminated": {"exitCode": 137, "reason": "OOMKilled"}}}]}}
+    assert kube_mod._terminated_state(pod) == (137, "OOMKilled")
+    assert kube_mod._terminated_state({"status": {}}) == (None, None)
