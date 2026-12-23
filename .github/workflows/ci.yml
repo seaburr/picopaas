@@ -86,6 +86,47 @@ jobs:
           shellcheck --version
           { git ls-files '*.sh'; echo .githooks/pre-commit; } | xargs shellcheck
 
+  # Semgrep (our code) and Trivy (IaC/config + the images we build). Pip/npm CVEs are Dependabot's, so Trivy never scans
+  # lockfiles here. Gate: Semgrep ERROR, Trivy HIGH/CRITICAL with a fix. Suppressions: inline `# nosemgrep: <rule>  # reason`
+  # and .trivyignore.yaml; each needs a reason and a security-reviewer OK (docs/PROCESS.md).
+  security-scan:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TRIVY_VERSION: "0.77.0"
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: semgrep (version pinned; registry rule packs, ERROR severity fails the job)
+        run: |
+          pip install semgrep==1.190.0
+          semgrep scan --metrics=off --error --severity ERROR \
+            --config p/python --config p/javascript --config p/typescript --config p/github-actions \
+            --config p/dockerfile --config p/fastapi
+      - name: install trivy (release tarball pinned by version and sha256)
+        run: |
+          curl -fsSL -o trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c -
+          tar -xzf trivy.tgz -C /usr/local/bin trivy
+      - name: trivy config (deploy/, infra/, Dockerfiles)
+        run: trivy config . --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml --skip-dirs node_modules,frontend/node_modules
+      - name: build images
+        run: |
+          docker build -t scan/picopaas .
+          docker build -t scan/kaisen-runtime images/kaisen-runtime
+          docker build -t scan/backup images/backup
+      - name: trivy image (HIGH/CRITICAL with a fix)
+        run: |
+          scan() { trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile .trivyignore.yaml "$@"; }
+          scan scan/picopaas
+          # K248: npm's bundled node-tar 7 (fix is tar 8, which npm does not ship yet).
+          scan --skip-files /usr/local/lib/node_modules/npm/node_modules/tar/package.json scan/kaisen-runtime
+          scan scan/backup
+
   terraform:
     needs: changes
     if: needs.changes.outputs.full == 'true'

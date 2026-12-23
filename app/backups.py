@@ -565,7 +565,7 @@ def tick(session: Session, runner: BackupRunner, now: Optional[datetime] = None)
         if swept:
             log.warning("backup: removed %d leftover job secret(s)", swept)
     except Exception as exc:  # noqa: BLE001
-        log.warning("backup: secret sweep failed (%s)", type(exc).__name__)
+        log.warning("backup: secret sweep failed (%s)", type(exc).__name__)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure  # logs only an exception class name / status, never a credential
     _sweep_tenant_secrets(session, runner, now)
     _sweep_exports(runner, now, session)
     _enforce_retention(session, runner, now)
@@ -606,7 +606,7 @@ def _sweep_tenant_secrets(session: Session, runner: BackupRunner, now: datetime)
             runner.sweep_namespaces([k8s_manifests.namespace_name(i) for i in ids],
                                     active_jobs(session))
     except Exception as exc:  # noqa: BLE001
-        log.warning("backup: tenant secret sweep failed (%s)", type(exc).__name__)
+        log.warning("backup: tenant secret sweep failed (%s)", type(exc).__name__)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure  # logs only an exception class name / status, never a credential
 
 
 _last_export_sweep: list[datetime] = []

@@ -228,7 +228,7 @@ jobs:
           admin_port=$(echo "$conn" | jq -r 'if type == "array" then .[0] else . end | .port')
           admin_user=$(echo "$conn" | jq -r 'if type == "array" then .[0] else . end | .user')
           admin_pw=$(echo "$conn" | jq -r 'if type == "array" then .[0] else . end | .password')
-          echo "::add-mask::$admin_pw"
+          echo "::add-mask::$admin_pw"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
           vpc_cidr=$(doctl vpcs list -o json | jq -r --arg n "$VPC_NAME" '.[] | select(.name == $n) | .ip_range')
           [ -n "$vpc_cidr" ] || { echo "::error::VPC $VPC_NAME not found"; exit 1; }
           # CA bundle for TLS to managed MySQL (public data, but kept in a Secret for mounting).
@@ -250,7 +250,7 @@ jobs:
           if [ -n "$pg_id" ]; then
             pgconn=$(doctl databases connection "$pg_id" --private -o json)
             pg_pw=$(echo "$pgconn" | jq -r 'if type == "array" then .[0] else . end | .password')
-            echo "::add-mask::$pg_pw"
+            echo "::add-mask::$pg_pw"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
             curl -fsS -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" "https://api.digitalocean.com/v2/databases/$pg_id/ca" \
               | jq -r '.ca.certificate' | base64 -d > "$RUNNER_TEMP/pg-ca.crt"
             grep -q 'BEGIN CERTIFICATE' "$RUNNER_TEMP/pg-ca.crt" || { echo "::error::could not fetch PG CA"; exit 1; }
@@ -306,12 +306,12 @@ jobs:
           FERNET_KEY="$PICOPAAS_FERNET_KEY"
           [ -n "$FERNET_KEY" ] || {
             echo "::error::set repo secret PICOPAAS_FERNET_KEY (keep a copy outside GitHub)"; exit 1; }
-          echo "::add-mask::$FERNET_KEY"
+          echo "::add-mask::$FERNET_KEY"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
 
           # Rotation: keep the old key (and earlier previous keys, max 3) so the platform can still decrypt and
           # re-encrypt existing rows to the new key at startup.
           OLD_FERNET_KEY=$(get FERNET_KEY); OLD_PREV=$(get FERNET_KEYS_PREVIOUS)
-          for v in "$OLD_FERNET_KEY" ${OLD_PREV//,/ }; do [ -z "$v" ] || echo "::add-mask::$v"; done
+          for v in "$OLD_FERNET_KEY" ${OLD_PREV//,/ }; do [ -z "$v" ] || echo "::add-mask::$v"; done  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
           FERNET_KEYS_PREVIOUS=""; n=0
           for k in "$OLD_FERNET_KEY" ${OLD_PREV//,/ }; do
             [ -n "$k" ] && [ "$k" != "$FERNET_KEY" ] || continue
@@ -321,7 +321,7 @@ jobs:
           done
           [ -z "$FERNET_KEYS_PREVIOUS" ] || echo "FERNET_KEY changed or previous keys present: keeping $n previous key(s)"
           PLATFORM_DB_PASSWORD=$(get PLATFORM_DB_PASSWORD); [ -n "$PLATFORM_DB_PASSWORD" ] || PLATFORM_DB_PASSWORD=$(openssl rand -hex 24)
-          echo "::add-mask::$PLATFORM_DB_PASSWORD"
+          echo "::add-mask::$PLATFORM_DB_PASSWORD"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
 
           # Idempotently create database `picopaas` + user `picopaas` on the managed cluster. The runner is
           # not in the DB firewall (only the k8s cluster is), so run the SQL from a throwaway in-cluster pod.
@@ -337,7 +337,7 @@ jobs:
           SQL
 
           DATABASE_URL="mysql+pymysql://picopaas:${PLATFORM_DB_PASSWORD}@${ADMIN_HOST}:${ADMIN_PORT}/picopaas?ssl_ca=/etc/picopaas/db-ca/ca.crt"
-          echo "::add-mask::$DATABASE_URL"
+          echo "::add-mask::$DATABASE_URL"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
 
           kubectl -n $ns create secret generic picopaas-db-ca \
             --from-file=ca.crt="$RUNNER_TEMP/db-ca.crt" \
@@ -388,8 +388,8 @@ jobs:
             echo "$all"
           }
           cur_id=$(get BACKUP_ACCESS_KEY_ID); cur_sec=$(get BACKUP_SECRET_ACCESS_KEY)
-          [ -z "$cur_id" ] || echo "::add-mask::$cur_id"   # public repo: key ids stay out of the logs too
-          [ -z "$cur_sec" ] || echo "::add-mask::$cur_sec"
+          [ -z "$cur_id" ] || echo "::add-mask::$cur_id"   # public repo: key ids stay out of the logs too  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
+          [ -z "$cur_sec" ] || echo "::add-mask::$cur_sec"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
           bk_keys=$(list_bk_keys)
           reuse=no
           if [ "${ROTATE_BACKUP_KEY:-false}" != "true" ] && [ -n "$cur_id" ] && [ -n "$cur_sec" ] \
@@ -411,9 +411,9 @@ jobs:
             case "$code" in 200|201) ;; *)
               rm -rf "$KD"; echo "::error::creating the backup Spaces key failed (HTTP $code); DIGITALOCEAN_TOKEN needs spaces_key:create_credentials"; exit 1;; esac
             BACKUP_KEY_SECRET=$(jq -r '.key.secret_key // empty' "$KD/do.out")
-            [ -z "$BACKUP_KEY_SECRET" ] || echo "::add-mask::$BACKUP_KEY_SECRET"
+            [ -z "$BACKUP_KEY_SECRET" ] || echo "::add-mask::$BACKUP_KEY_SECRET"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
             BACKUP_KEY_ID=$(jq -r '.key.access_key // empty' "$KD/do.out")
-            [ -z "$BACKUP_KEY_ID" ] || echo "::add-mask::$BACKUP_KEY_ID"
+            [ -z "$BACKUP_KEY_ID" ] || echo "::add-mask::$BACKUP_KEY_ID"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
             grants_ok=$(jq -r --arg b "$BACKUP_BUCKET" '.key.grants // null | if . == null then "unknown"
               elif (length == 1 and .[0].bucket == $b and .[0].permission == "readwrite") then "yes" else "no" end' "$KD/do.out")
             rm -f "$KD/do.out"
@@ -567,7 +567,7 @@ jobs:
           # shellcheck disable=SC2086,SC2116 # intentional: unquoted echo splits and re-joins $ids with single spaces
           case " $(echo $ids) " in *" $cur "*) ;; *) echo "::warning::the stored backup key was not found among Spaces keys; revoking nothing"; exit 0;; esac
           for id in $ids; do
-            echo "::add-mask::$id"
+            echo "::add-mask::$id"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
             [ "$id" != "$cur" ] || continue
             code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" \
               "https://api.digitalocean.com/v2/spaces/keys/$id")

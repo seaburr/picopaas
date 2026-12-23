@@ -1,0 +1,20 @@
+# Trivy suppressions. Every entry needs a reason and a security-reviewer OK (docs/PROCESS.md "Dependencies and security scanning").
+misconfigurations:
+  - id: KSV-0109
+    paths: ["deploy/dns-sync/dns-sync.yaml"]
+    statement: "False positive: the ConfigMap holds the sync script; the DO token comes from a Secret via env."
+  - id: KSV-0014
+    paths: ["deploy/mysql/statefulset.yaml", "deploy/mysql/backup-cronjob.yaml", "deploy/generic/data/postgres.yaml", "deploy/generic/data/mysql.patch.yaml"]
+    statement: "Accepted (K246): DB engines and dump tools write to the image filesystem; non-root, caps dropped, seccomp on, no privilege escalation."
+  - id: KSV-0118
+    paths: ["deploy/generic/data/mysql.patch.yaml"]
+    statement: "False positive: strategic-merge patch over statefulset.yaml, which sets the full securityContext."
+  - id: KSV-0041
+    paths: ["deploy/platform/rbac.yaml"]
+    statement: "By design: the reconciler writes per-app Secrets; ClusterRole is bound per app namespace only, never cluster-wide."
+  - id: KSV-0056
+    paths: ["deploy/platform/rbac.yaml", "deploy/platform/backup.yaml"]
+    statement: "By design: the reconciler manages per-app NetworkPolicies/Ingresses; namespaced bindings only."
+vulnerabilities:
+  - id: CVE-2025-47273
+    statement: "False positive: Trivy reads pip's vendored-components BOM (pip/_vendor/bom.cdx.json); no setuptools is installed in the image."

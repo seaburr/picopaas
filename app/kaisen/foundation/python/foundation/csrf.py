@@ -36,7 +36,7 @@ def request_scheme(request, trusted_proxies: int) -> str:
 
 
 def request_origin(request, trusted_proxies: int) -> str:
-    return f"{request_scheme(request, trusted_proxies)}://{request.headers.get('host', request.url.netloc)}"
+    return f"{request_scheme(request, trusted_proxies)}://{request.headers.get('host', request.url.netloc)}"  # nosemgrep: python.flask.security.audit.directly-returned-format-string.directly-returned-format-string  # plain str helper for an origin string, not a Flask template/HTML response
 
 
 def origin_ok(request, trusted_proxies: int) -> bool | None:

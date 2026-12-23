@@ -257,7 +257,7 @@ class RegistryClient(Registry):
             raise RegistryError("registry advertised an insecure token realm")
         token_resp = self._get(realm, params=query)
         if token_resp.status_code != 200:
-            log.warning("registry token fetch %s: HTTP %s", registry, token_resp.status_code)
+            log.warning("registry token fetch %s: HTTP %s", registry, token_resp.status_code)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure  # logs only an exception class name / status, never a credential
             raise RegistryError("image not found or not public")
         data = token_resp.json()
         return data.get("token") or data.get("access_token")

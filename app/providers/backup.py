@@ -377,7 +377,7 @@ class KubeBackupRunner(BackupRunner):
                 if type(exc).__name__ in ("NotFoundError", "ForbiddenError") or getattr(exc, "status", None) in (403, 404):
                     log.debug("backup: namespace %s is gone or not readable, nothing to sweep", ns)  # a deleted app: not news
                     continue
-                log.warning("backup: secret sweep in %s failed (%s)", ns, type(exc).__name__)
+                log.warning("backup: secret sweep in %s failed (%s)", ns, type(exc).__name__)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure  # logs only an exception class name / status, never a credential
         return n
 
     def sweep_orphans(self, namespaces: list[str], active: set[str], min_age_seconds: int, limit: int) -> dict[str, int]:

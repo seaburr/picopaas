@@ -32,7 +32,9 @@ jobs:
 
       - name: Point the tag at an existing test image
         if: inputs.source != 'oversized'
-        run: docker buildx imagetools create -t "$TARGET" "ghcr.io/seaburr/picopaas-testapp-${{ inputs.source }}:latest"
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: docker buildx imagetools create -t "$TARGET" "ghcr.io/seaburr/picopaas-testapp-${SOURCE}:latest"
 
       # hello plus ~300MB of incompressible data: over the 256MB image cap, otherwise a valid non-root image.
       - name: Build an oversized image onto the tag
