@@ -566,6 +566,7 @@ reports; nothing is stopped automatically.
   5 minutes, so a quiet zero is distinguishable from a dead stream. Tunables: `ABUSE_FLOWS_*` and `ABUSE_SCAN_*` in `app/config.py`.
 - **Actions**: Acknowledge (one alert) or Acknowledge all, Suspend app, Suspend owner (and the matching Unsuspend), Open app, Open in Users. These use the same
   endpoints and dialogs as the Apps and Users tabs, so the reason is required and every action is in the audit log. Acknowledge all is audited as `abuse.acknowledge_all`.
+- **Deleted apps**: alerts on deleted apps stay listed, marked "deleted", with only Acknowledge / Acknowledge all and Open in Users; the rules skip deleted apps and their CPU/traffic samples are purged.
 
 ## Security alerts
 
