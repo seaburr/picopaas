@@ -405,7 +405,7 @@ class AppOut(BaseModel):
     auto_update: bool = True
     image_checked_at: Optional[datetime] = None
     image_update_error: Optional[str] = None  # null once dismissed, until a different error is recorded
-    uptime_seconds: Optional[int] = None  # GET /apps/{id} only: longest uptime of the current running pods (null when none runs)
+    running_since: Optional[datetime] = None  # GET /apps/{id} only: start of the longest-running current pod (null when none runs); a timestamp, not a duration, so the ETag stays stable
     port: int
     want_db: bool
     db_engine: str = "mysql"

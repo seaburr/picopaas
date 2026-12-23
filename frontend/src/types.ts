@@ -168,7 +168,7 @@ export interface App {
   health_check_timeout_seconds?: number | null
   env: EnvVar[]
   retry_at?: string | null
-  uptime_seconds?: number | null // seconds since the app last became ready (backend, optional)
+  running_since?: string | null // when the current pod started (backend, optional)
   replicas?: number // desired replica count
   last_event?: AppEvent | null // newest restart event, only if under 24h old
   resources?: AppResources

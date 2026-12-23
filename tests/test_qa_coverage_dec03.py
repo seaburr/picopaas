@@ -300,7 +300,7 @@ def test_app_detail_survives_a_cluster_read_error(make_client):
         r = c.get(f"/apps/{aid}")
     finally:
         fastapi_app.dependency_overrides.pop(get_kube, None)
-    assert r.status_code == 200 and r.json()["uptime_seconds"] is None
+    assert r.status_code == 200 and r.json()["running_since"] is None
 
 
 def test_first_user_race_loser_becomes_a_pending_user_and_a_double_loss_is_a_duplicate(db_session, monkeypatch):

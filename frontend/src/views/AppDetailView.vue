@@ -355,7 +355,10 @@ const hasAddons = computed(() => !!app.value && (app.value.want_db || app.value.
 const uptime = computed(() => {
   const a = app.value
   if (!a || a.status !== 'running') return 0
-  if (typeof a.uptime_seconds === 'number') return Math.max(0, Math.floor(a.uptime_seconds + (now.value - fetchedAt.value) / 1000))
+  if (a.running_since) {
+    const t = parseTs(a.running_since).getTime()
+    if (!isNaN(t)) return Math.max(0, Math.floor((now.value - t) / 1000))
+  }
   // Backend field not present: fall back to the newest restart event or creation time.
   const since = a.last_event ? parseTs(a.last_event.at) : parseTs(a.created_at)
   return isNaN(since.getTime()) ? 0 : Math.max(0, Math.floor((now.value - since.getTime()) / 1000))

@@ -74,7 +74,7 @@ def test_app_detail_reads_no_pod_logs(owner, kube, db_session):
     kube.pod_meta[ns] = {"web-a": PodInfo(name="web-a", created_at=now - timedelta(hours=2), started_at=now - timedelta(hours=1),
                                           phase="Running", ready=True, rollout="x")}
     r = owner.get(f"/apps/{aid}")
-    assert 3590 <= r.json()["uptime_seconds"] <= 3700  # uptime still comes from the pod's start time
+    assert r.json()["running_since"] is not None  # uptime still comes from the pod's start time
     assert kube.log_calls == [] and kube.pod_info_calls == 1
 
 
@@ -121,3 +121,19 @@ def test_hot_request_cpu_budget(owner):
             assert owner.get(url).status_code == 200
         per_request_ms = (time.process_time() - t0) / 20 * 1000
         assert per_request_ms < 40, (url, per_request_ms)
+
+
+def test_app_detail_etag_stable_then_changes(owner, kube):
+    aid = _mk_app(owner)
+    ns = f"app-{aid}"
+    now = datetime.now(timezone.utc)
+    kube.pod_lines[ns] = {"web-a": ["a line"]}
+    kube.pod_meta[ns] = {"web-a": PodInfo(name="web-a", created_at=now - timedelta(hours=2), started_at=now - timedelta(hours=1),
+                                          phase="Running", ready=True, rollout="x")}
+    first = owner.get(f"/apps/{aid}")
+    import time
+    time.sleep(1.1)
+    second = owner.get(f"/apps/{aid}", headers={"If-None-Match": first.headers["etag"]})
+    assert second.status_code == 304 and second.headers["etag"] == first.headers["etag"]
+    owner.patch(f"/apps/{aid}", json={"name": "renamed-app"})
+    assert owner.get(f"/apps/{aid}").headers["etag"] != first.headers["etag"]

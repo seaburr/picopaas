@@ -349,25 +349,24 @@ def get_app(
 ):
     app = projects.get_app_for_member(db, app_id, current_user, eager=True)
     out = _app_out(app)
-    out.uptime_seconds = _app_uptime(app, kube)
+    out.running_since = _running_since(app, kube)
     return http_cache.conditional_json(request, current_user.id, out)
 
 
-def _app_uptime(app: models.App, kube: KubeProvider) -> Optional[int]:
-    """Seconds since the current pods' containers started (longest of the current Running pods); None if unknown/none."""
+def _running_since(app: models.App, kube: KubeProvider) -> Optional[datetime]:
+    """When the current pods' containers started (earliest of the current Running pods); None if unknown/none."""
     if app.status == "suspended":
         return None
     try:
         info = kube.pod_infos(k8s_manifests.namespace_name(app.id))
     except Exception:  # noqa: BLE001 - uptime is cosmetic
         return None
-    now = datetime.now(timezone.utc)
     ups = []
     for i in info:
         start = i.started_at or i.created_at
         if i.current and i.phase == "Running" and start is not None:
-            ups.append(max(0, int((now - (start if start.tzinfo else start.replace(tzinfo=timezone.utc))).total_seconds())))
-    return max(ups) if ups else None
+            ups.append((start if start.tzinfo else start.replace(tzinfo=timezone.utc)).replace(microsecond=0))
+    return min(ups) if ups else None
 
 
 @router.patch("/{app_id}", response_model=schemas.AppOut)

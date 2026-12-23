@@ -217,14 +217,14 @@ def test_dismiss_image_update_error(owner, kube, db_session):
 
 def test_uptime_in_app_and_logs(owner, kube):
     aid = owner.post("/apps", json=APP).json()["id"]
-    assert owner.get(f"/apps/{aid}").json()["uptime_seconds"] is None  # no pods
+    assert owner.get(f"/apps/{aid}").json()["running_since"] is None  # no pods
     ns = f"app-{aid}"
     now = datetime.now(timezone.utc)
     kube.pod_lines[ns] = {"web-a": ["a"]}
     kube.pod_meta[ns] = {"web-a": PodInfo(name="web-a", created_at=now - timedelta(hours=2), started_at=now - timedelta(hours=1),
                                           phase="Running", ready=True, rollout="x")}
-    up = owner.get(f"/apps/{aid}").json()["uptime_seconds"]
-    assert 3590 <= up <= 3700
+    since = datetime.fromisoformat(owner.get(f"/apps/{aid}").json()["running_since"])
+    assert 3590 <= (datetime.now(timezone.utc) - since).total_seconds() <= 3700
     logs = owner.get(f"/apps/{aid}/logs").json()
     assert 3590 <= logs["uptime_seconds"] <= 3700 and logs["pod_info"][0]["uptime_seconds"] == logs["uptime_seconds"]
 
