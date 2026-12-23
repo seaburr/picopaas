@@ -956,7 +956,7 @@ Kaisen uses your project's own Anthropic API key, so model cost is billed to you
 
 Also in settings:
 
-- **Model.** `claude-haiku-5-5` (default; in our evals it built every starter brief, including a login-gated CRM, at about a fifth of Sonnet's cost), `claude-sonnet-5-5` or `claude-sonnet-5-6` (fewer steps, faster on bigger builds) or `claude-opus-5-5` / `claude-opus-5-6`. Switching model during a run starts the next turn in a fresh context (the plan and files carry over). Existing projects keep their saved model.
+- **Model.** `claude-haiku-5-5` (default; in our evals it built every starter brief, including a login-gated CRM, at about a fifth of Sonnet's cost), `claude-sonnet-5-6` (fewer steps, faster on bigger builds) or `claude-opus-5-6`. Switching model during a run starts the next turn in a fresh context (the plan and files carry over). Projects that had Sonnet or Opus 5.5 saved were moved to the 5.6 model at the same price; past runs keep showing the model that ran them.
 - **Effort.** Low, medium (default) or high.
 - **Spend caps (US dollars).** Per run (default $2), per day (default $8) and per build in total (default $30); each up to $1000. A build that reaches a cap stops and says so in the thread; resume it after raising the cap. The Kaisen home, settings and build pages show project spend over the **last 30 days** (rolling, not the calendar month).
 - **Member limits.** Owners can cap what each person spends ("Kaisen limits").
