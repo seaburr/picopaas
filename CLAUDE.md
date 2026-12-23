@@ -26,6 +26,10 @@ MySQL DB (50MB) and Spaces bucket (100MB). Caps: 384MB RAM, 512MB image, CPU per
   values that don't look like secrets (e.g. `not-the-password`), so a finding means change the value.
 - Never commit secrets: no `.env`, kubeconfig, `*.tfvars`, `*.tfstate`, or tokens. Secrets live in GitHub repo
   secrets (requested from Chas) or k8s Secrets.
+- Dependencies and scanning (`docs/PROCESS.md` "Dependencies and security scanning"): at the start of every request,
+  list open Dependabot PRs and security alerts (picopaas + kaisen) and ask Chas whether to address them. Code is
+  scanned with Semgrep, images/IaC with Trivy, package CVEs stay with Dependabot; suppressions need a reason and a
+  security-reviewer OK.
 - Locking and caps (K174): a `FOR UPDATE` that guards a cap must be the first statement of its transaction (`app/db_locking.py` `lock_first`), or the checks after it must be locking reads marked `locked_read(stmt, reason)`. A test-suite guard enforces this. See `docs/DEVELOPMENT.md`.
 
 ## Layout (target, modeled on github.com/seaburr/tribal)

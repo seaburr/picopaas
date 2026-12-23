@@ -554,6 +554,16 @@ reports; nothing is stopped automatically.
   `?tab=abuse&app=<id>`, a linkable detail.
 - **Detail**: all alerts for the app (open and acknowledged), CPU use against the CPU limit for the last 3 hours, received and sent traffic per
   sample interval for the last 24 hours (a note says so when traffic sampling is off), and whether the image matches the list.
+- **Outbound scanning** (host scan, port scan, brute-force fan-out, blocked ports): the leader replica follows Cilium
+  Hubble's live flow stream (new outbound TCP connections from tenant pods to the internet, and flows the network policy
+  dropped) and keeps a rolling 10-minute count per app in memory: distinct hosts, distinct ports, hosts per login port
+  (SSH, MySQL, PostgreSQL, Redis, MongoDB, MSSQL, VNC) and dropped attempts. Every 5 minutes a job turns those counts into
+  alerts; evidence is counts and ports, never the third-party addresses. A stream is used because Hubble's buffer holds only
+  about 90 seconds on a busy node, too short to poll. The counts are bounded, so a flood from one app can't exhaust memory.
+  The summary (`GET /admin/abuse/summary`, `flow_stream`) shows whether the stream is up, when the last flow arrived and how
+  many flows were seen. It reflects the replica that answers: only the leader streams, so another replica reports it down.
+  The server log line `abuse flows: stream up=..., N flows seen since last run, M namespaces, K alerts` is written every
+  5 minutes, so a quiet zero is distinguishable from a dead stream. Tunables: `ABUSE_FLOWS_*` and `ABUSE_SCAN_*` in `app/config.py`.
 - **Actions**: Acknowledge (one alert) or Acknowledge all, Suspend app, Suspend owner (and the matching Unsuspend), Open app, Open in Users. These use the same
   endpoints and dialogs as the Apps and Users tabs, so the reason is required and every action is in the audit log. Acknowledge all is audited as `abuse.acknowledge_all`.
 
@@ -580,7 +590,7 @@ acknowledge. Acknowledged alerts are purged after 30 days; the table is capped a
 | `kaisen_member_spend` | a member who isn't the project owner spends $5 or more in one hour | medium | Ask the owner; remove the member. |
 | `mass_account_changes` | 20 or more approve/reject/delete in an hour | high | Look at who did it (also fires `admin_burst`). |
 | `image_denylist` | an app's image repository names a proxy, VPN or Tor tool (xray, v2ray, sing-box, shadowsocks, gost, tor, squid, openvpn, wireguard and similar; whole path words only, so `monitor` or `vector` never match) | medium | Look at the app and its owner. The subject is the app; nothing is stopped for you. |
-| `cpu_pinned` | an app's CPU stays at 90% or more of its effective CPU limit (summed over its pods) for 3 hours | medium | Typical of mining. Check the image and logs, then suspend if it isn't legitimate. Nothing is stopped automatically. |
+| `cpu_pinned` | any one pod of an app (web, cron or job pod) stays at 90% or more of the per-pod CPU limit for 3 hours; the pod may change between samples, so a cron that relaunches a miner still counts | medium | Typical of mining. Check the image and logs, then suspend if it isn't legitimate. Nothing is stopped automatically. |
 | `proxy_traffic` | in 6 hours an app sent at least 2 GiB out and at least 4 times what it received | medium | Typical of a proxy or relay. Needs traffic sampling (below). |
 | `high_throughput` | in 6 hours an app moved 10 GiB or more (in plus out) | low | A busy app or a relay; look at it next to `proxy_traffic`. |
 

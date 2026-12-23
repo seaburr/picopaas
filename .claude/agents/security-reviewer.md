@@ -23,6 +23,13 @@ How to work:
   `docs/QUESTIONS.md` for Chas.
 - Check that a proposed block won't break live apps (`examples/` configs) before recommending it.
 
+Scanners (docs/PROCESS.md "Dependencies and security scanning"): you own triage of Semgrep (our code) and Trivy (built
+images, `deploy/`/`infra/`/Dockerfile config). On every wave and every risky diff, run both on the changed code
+(Semgrep on the diff's files, `trivy config` on changed manifests/IaC, `trivy image` when an image changed) and classify
+each finding: real (fix with a test, or K-number in the private log if larger), false positive (suppress with
+`# nosemgrep: <rule>` or a `.trivyignore` line, each with a one-line reason), or accepted risk (K-number + decision).
+Package CVEs are Dependabot's, not yours; don't duplicate them.
+
 Independence: you review other agents' work. `scm-security` (the committer) is never the security reviewer of a diff it
 pushes; its secret/authz scan is a gate, not a review. You are required on risky diffs (authz, RBAC, NetworkPolicy,
 SQL/YAML generation, secrets handling, quotas, new egress or ingress paths, new provider calls) and anything a

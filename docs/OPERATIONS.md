@@ -30,6 +30,17 @@ Rollback (bring it back): set `use_managed_postgres = true`, plan then apply the
 
 Ghost 6.72 and 6.75 (blog apps on `picopaas-example-ghost6`) log `IMAGE_SIZE_URL` with "non-permitted private IP block" on renders when the site icon lives on Spaces. Pages still render (150 to 330 ms in Ghost's own log, 2026-11-05), so it's noise, not an outage. The cause isn't investigated. Don't confuse it with the 5 s self-fetch delay when no icon is set. Details: `examples/ghost/README.md`.
 
+## Re-pin the backup image after K247
+
+The backup image now builds restic 0.20.0 and s5cmd 2.3.0 from source with Go 1.27.5 (`images/backup/Dockerfile`; tags pinned by commit SHA, restic also with x/net v0.64.0), so CI's trivy scan needs no skips for it. The digest is only known after CI publishes, so after scm-security pushes:
+
+1. Wait for the `backup-image` workflow on that commit (its smoke test runs a real backup + restore against MySQL 8.4 and PostgreSQL 17) and read the digest: `gh run view <id> --log | grep digest`, or `docker buildx imagetools inspect ghcr.io/seaburr/picopaas-backup:latest`.
+2. Note the current pins first (`kubectl -n picopaas get cm picopaas-env -o jsonpath='{.data.BACKUP_IMAGE}'` and `KAISEN_RUNTIME_IMAGE`): the previous backup digest is the rollback target.
+3. With Chas's approval run `gh workflow run bootstrap.yml -f backup_image_digest=sha256:<new> -f kaisen_runtime_image_digest=sha256:<current runtime pin>` (the runtime digest must be passed too, else it follows `:latest`).
+4. qa-tester then runs a live backup and restore on a throwaway app (db, plus bucket if it has one) and a platform-DB backup; restic 0.20.0 reads repos made by 0.19.1 (checked locally), so existing snapshots stay restorable.
+
+Rollback: re-run bootstrap with the previous backup digest and the same runtime digest. Repos written by 0.20.0 stay readable by 0.19.1 (checked locally with `restic check`).
+
 ## Backups stuck or leaving leftovers
 
 The leader sweeps every 10 minutes (`app/backup_sweeper.py`): see `sweeper` in `GET /admin/health/backups` (`last_run_at`, `cleaned`, `errors`, `orphan_repos`) and the `backup.orphan_cleaned` audit rows. A run stuck `running` past its deadline, an orphan `bk-*` Job/Secret in `picopaas-backup` or `app-*`, or a stale restic lock clears within one sweep; if `errors` isn't empty or `last_run_at` is old, check that the leader runs with `RECONCILER_ENABLED=1` and the backup key can list the bucket. `orphan_repos` are repo prefixes with no app config: inspect, never delete automatically. MODE=backup runs `restic unlock` (stale locks only, never `--remove-all`) before its retention step, and a failed `forget --prune` reports one fixed reason (`repository locked`, `access denied`, `connection failed`, `repository not found`, `out of space` or `other`, never restic's own text): `retention cleanup failed: repository locked`; the platform then queues a MODE=prune follow-up. A lock from a live or recently killed Job on another host isn't stale for 30 minutes, so that follow-up may need one more hourly retry. This needs the backup image republished and `BACKUP_IMAGE` re-pinned (bootstrap.yml with `backup_image_digest` AND `kaisen_runtime_image_digest` set to the current pins, else the runtime pin follows `:latest`). Re-pinned 2026-11-07 (bootstrap run 42373455404) to `picopaas-backup@sha256:6537bee8eae184a7598d2a3aa51fd2befa7870f13bc310405575bbbb7721a3f8`, built from 51866c1; the runtime pin was passed explicitly and stayed at `sha256:3f6ee178…`. Rollback: re-run bootstrap with the previous backup digest `sha256:bc6ebfca524f2b7a149e3c160b8b63d5b9030f1a7e75bb90eb6587fe36bfd694` and the same runtime digest.
@@ -37,6 +48,24 @@ The leader sweeps every 10 minutes (`app/backup_sweeper.py`): see `sweeper` in `
 ## Abuse contact (production)
 
 The abuse address is the `abuse_contact_email` platform setting (Admin > Settings), empty by default. Production's value is `abuse@picopaas.xyz`; set it there once after deploy, and keep that mailbox forwarding (Porkbun). Until it is set, no footer, page or `/.well-known/security.txt` shows an address.
+
+## Abuse signals (outbound flows)
+
+`ABUSE_FLOWS_ENABLED=1` (set in `deploy/platform/deployment.yaml`; needs `RECONCILER_ENABLED=1`). The leader replica runs
+one background thread that follows `hubble-relay.kube-system.svc:80` (`ABUSE_FLOWS_RELAY_ADDR`, plaintext gRPC
+`GetFlows` with `follow=true`) and aggregates egress flows from `app-*` namespaces in memory; the 5-minute
+`abuse_flows` job evaluates them (no relay call in the job). Polling does not work: the relay's ring buffer holds about
+90 seconds on a busy node. Check health in **Admin > Abuse** (`GET /admin/abuse/summary`, `flow_stream`: `up`,
+`last_flow_at`, `flows_seen`; per replica, only the leader streams) and the log line `abuse flows: stream up=<bool>, N flows
+seen since last run, M namespaces, K alerts` (every 5 minutes).
+
+Relay down runbook: the stream logs one warning per outage ("abuse flows: stream unavailable") and reconnects with capped
+exponential backoff (1 s up to 60 s, with jitter); recovery logs "stream reachable again". No alert is raised for a down
+relay, and counts from before the outage stay in the 10-minute window. When `up=False` persists, check
+`kubectl -n kube-system get deploy hubble-relay` and its logs, and that the Cilium agents' Hubble is enabled; restart the
+relay if needed. After a leader change the new leader starts a fresh, empty window, so scans split across the handover can
+be missed for up to ten minutes. Memory: bounded per namespace (`ABUSE_FLOWS_CAP_FACTOR`) and in namespaces
+(`ABUSE_FLOWS_MAX_NAMESPACES`).
 
 ## Abuse signals (traffic sampling)
 

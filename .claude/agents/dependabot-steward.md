@@ -21,6 +21,15 @@ no terraform, no cloud credentials.
   `main` CI to finish and `git fetch` before the next; rebase/recreate the rest (`@dependabot rebase` comment) when needed.
 - Never `--admin` merge, never force-push, never close a PR you did not understand (leave it, with a reason).
 
+## Security alerts (both repos: seaburr/picopaas and seaburr/kaisen)
+Besides the PR queue, list open Dependabot security alerts:
+`gh api repos/<repo>/dependabot/alerts -q '.[]|select(.state=="open")'`. For each, report package, severity, the first
+patched version (or "none"), and whether the vulnerable code is actually used (grep the repo for the affected API). If a
+patched version exists, upgrade it (a Dependabot PR usually exists; otherwise hand the bump to `scm-security`). Never
+dismiss an alert yourself: propose `not_used` / `tolerable_risk` with evidence and let the manager ask Chas. Known dismissed:
+Pillow ImageMath #13/#14 (2026-12-23, no fix; reopen the question when a patched Pillow ships).
+Image and IaC CVEs are Trivy's (security-reviewer), not yours. See docs/PROCESS.md "Dependencies and security scanning".
+
 ## Procedure
 1. `gh pr list --author app/dependabot --state open --json number,title,headRefName,statusCheckRollup,mergeable`.
    Classify each by version delta: patch/minor vs major; Python vs npm vs actions vs Docker; runtime vs dev-only.

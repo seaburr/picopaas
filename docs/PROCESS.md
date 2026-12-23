@@ -8,7 +8,7 @@ Use exactly these in `[role]`. No ad-hoc names (`backend`, `frontend`, `main`, `
 
 | Role | Is | Owns |
 |---|---|---|
-| manager | the main Claude session (no agent file) | intake, grouping, dispatch (max 3 parallel workers), comms with Chas via `docs/QUESTIONS.md`, wave exit gates |
+| manager | the main Claude session (no agent file) | intake, grouping, dispatch (max 3 parallel workers), comms with Chas via `docs/QUESTIONS.md`, wave exit gates, the Dependabot check at the start of every request (see "Dependencies and security scanning") |
 | backend-dev | agent | `app/`, `alembic/`, `tests/`, `cli/` |
 | frontend-dev | agent | `frontend/src` |
 | ui-ux-designer | agent | mockups, browser checks, visual diffs, small UI fixes |
@@ -52,6 +52,32 @@ One START and one DONE per chunk. Keep each line to what the next reader needs; 
 - Token thrift: one chunk per invocation; read ranges not whole files; focused tests while iterating, full suite once;
   sonnet for workers; no re-reading what the ledger already says; no new .md files unless asked.
 
+## Dependencies and security scanning
+
+Decided by Chas, 2026-12-23. Each kind of finding has exactly one home, so nothing is reported twice:
+
+| What | Tool | Where it runs | Owner |
+|---|---|---|---|
+| CVEs in pip/npm packages, version bumps | Dependabot (PRs + security alerts) | GitHub | dependabot-steward |
+| Bugs in our own code (Python, Vue/TS, GitHub Actions) | Semgrep (OSS rules) | locally + CI | security-reviewer triages |
+| CVEs in built images (OS packages, tools installed in images) and misconfig in `deploy/`, `infra/`, Dockerfiles | Trivy (`image`, `config`) | locally + CI | security-reviewer triages; infra-ops fixes images/IaC |
+| Secrets | gitleaks | pre-commit hook + CI | scm-security |
+
+- **Every request starts with a Dependabot check (manager).** Before starting work Chas asked for, list open Dependabot
+  PRs *and* open Dependabot security alerts in `seaburr/picopaas` and `seaburr/kaisen`
+  (`gh pr list -R <repo> --author app/dependabot`; `gh api repos/<repo>/dependabot/alerts -q '.[]|select(.state=="open")'`)
+  and ask Chas whether to address them. For each alert say: package, severity, whether a fix exists, and whether the
+  vulnerable code is actually used (grep). Never merge or dismiss unasked. Dismissed as `not_used` with Chas's OK:
+  Pillow ImageMath alerts #13/#14 (no fix yet; bring the upgrade to Chas when a patched Pillow ships).
+- **CI gate:** fail only on HIGH/CRITICAL findings that have a fix available (Trivy `--ignore-unfixed`; Semgrep
+  `ERROR` severity). Trivy in CI scans images and config only, not pip/npm (that is Dependabot's job); a one-off full
+  scan may cross-check. If Semgrep stays noisy after the first cleanup, it moves to a weekly scheduled run.
+- **Suppressions** (`# nosemgrep: <rule>`, `.trivyignore`) need a reason on the same line and a security-reviewer OK,
+  like any other security exception. Never suppress to get a red build green; fix it or record the decision.
+- **Running locally:** `semgrep scan --config p/python --config p/javascript --config p/typescript --config p/github-actions --error`
+  and `trivy config . --ignorefile .trivyignore.yaml` / `trivy image <ref> --severity HIGH,CRITICAL --ignore-unfixed --ignorefile .trivyignore.yaml` (both via Homebrew; free). CI job `security-scan` runs the same, pinned.
+- CodeQL is not used for now (Chas, 2026-12-23); it would be a one-click repo setting if that changes.
+
 ## Feedback wave (the /wave workflow)
 
 Run when Chas hands over a review/feedback doc. The manager drives it; each phase has an exit gate.
@@ -72,7 +98,8 @@ Run when Chas hands over a review/feedback doc. The manager drives it; each phas
    recorded exception.
 5. **UX.** ui-ux-designer checks every UI change in a browser (desktop + 390px), including all `NOT browser-checked`
    items, and fixes small issues. *Gate:* no P1/P2 open; P3s listed in the ledger.
-6. **Pentest.** security-reviewer reviews the wave's diff and probes on throwaway apps. *Gate:* no open HIGH/CRIT;
+6. **Pentest.** security-reviewer reviews the wave's diff, runs the scanners (see "Dependencies and security scanning")
+   on it, and probes on throwaway apps. *Gate:* no open HIGH/CRIT from either;
    MED+ either fixed or in the private PENTEST.md + `docs/QUESTIONS.md`. Public files (QUESTIONS, LEDGER, commit messages) name the K-number and the decision, not how to exploit an open weakness.
 7. **Docs and devlog.** tech-writer audits docs against the code (API, guides, recipes, config tables);
    marketing-writer touches public copy only if limits/claims changed; release-blogger publishes the roundup.
