@@ -34,7 +34,6 @@ Wiki.js, Vikunja, Umami, ntfy, IT-Tools, Excalidraw, Gatus and a static site. Pl
 - [Pocket ID (passkey sign-in)](#pocket-id-passkey-sign-in)
 - [Shiori (bookmarks)](#shiori-bookmarks)
 - [HedgeDoc 1 (collaborative Markdown)](#hedgedoc-1-collaborative-markdown)
-- [Actual Budget (personal finance)](#actual-budget-personal-finance)
 - [Gatus (status page)](#gatus-status-page)
 - [Static site (nginx)](#static-site-nginx)
 - [Lessons for bringing your own image](#lessons-for-bringing-your-own-image)
@@ -1380,12 +1379,12 @@ Open the app's URL and draw. Details: `examples/excalidraw/README.md`.
 |---|---|
 | Image | `ghcr.io/muety/wakapi:2.20.0 (20 MB, runs as `nonroot`)` |
 | Port | 3000 |
-| Database | PostgreSQL |
+| Database | MySQL |
 | Bucket | none |
 | Volume | none |
 | Template id | `wakapi` |
 | RAM measured | about 30 MiB (local run) |
-| Verified | NOT live-tested on PicoPaaS. Started locally as UID 10001 with a read-only root filesystem and a 384 MiB limit against PostgreSQL (2026-12-21) |
+| Verified | NOT live-tested on PicoPaaS. Started locally as UID 10001 with a read-only root filesystem and a 384 MiB limit against PostgreSQL (2026-12-21); the MySQL variant is untested |
 
 ### Deploy on PicoPaaS
 
@@ -1397,17 +1396,18 @@ port: 3000
 healthCheck: { enabled: true, path: /api/health }
 resources:
   db: true
-  db_engine: pg
+  db_engine: mysql
 env:
   WAKAPI_PUBLIC_URL: "${{ app.url }}"
   WAKAPI_INSECURE_COOKIES: "false"
-  WAKAPI_DB_TYPE: "postgres"
+  WAKAPI_DB_TYPE: "mysql"
   WAKAPI_DB_HOST: "${{ db.host }}"
   WAKAPI_DB_PORT: "${{ db.port }}"
   WAKAPI_DB_NAME: "${{ db.name }}"
   WAKAPI_DB_USER: "${{ db.user }}"
   WAKAPI_DB_PASSWORD: "${{ db.password }}"
   WAKAPI_DB_SSL: "true"
+  SSL_CERT_FILE: "${{ db.ca_file }}"
   WAKAPI_ALLOW_SIGNUP: "true"
 secrets:   # names only; set the values in the dashboard or API
   - WAKAPI_PASSWORD_SALT
@@ -1416,7 +1416,7 @@ secrets:   # names only; set the values in the dashboard or API
 ### Gotchas
 
 - **Warning:** sign-ups are open on a public URL until you turn them off. Create your account right after deploy, then set `WAKAPI_ALLOW_SIGNUP` to `false` and redeploy.
-- Database TLS is on but the CA isn't verified: Wakapi only has an on/off switch.
+- Database TLS is CA-verified: Wakapi switches TLS on and Go reads the platform CA from `SSL_CERT_FILE`. Wakapi also supports PostgreSQL, but the template uses MySQL so it works where no PostgreSQL server is attached.
 - Every heartbeat is a database row, so the 50 MB database fits one or two people.
 - `WAKAPI_DB_PORT` is required; without it Wakapi dials port 0.
 
@@ -1474,6 +1474,8 @@ secrets:   # names only; set the values in the dashboard or API
 
 Open `/setup`, register a passkey, then add OIDC clients for your other apps.
 
+> Pocket ID supports only SQLite and PostgreSQL, so this template stays PostgreSQL-only and shows as unavailable where no PostgreSQL server is attached.
+
 ## Shiori (bookmarks)
 
 [Shiori](https://github.com/go-shiori/shiori) is a bookmark manager that stores a readable copy of each page. MIT license.
@@ -1482,12 +1484,12 @@ Open `/setup`, register a passkey, then add OIDC clients for your other apps.
 |---|---|
 | Image | `ghcr.io/go-shiori/shiori:v1.8.0 (13 MB)` |
 | Port | 8080 |
-| Database | PostgreSQL |
+| Database | MySQL |
 | Bucket | none |
 | Volume | none |
 | Template id | `shiori` |
 | RAM measured | about 4-7 MiB (local run) |
-| Verified | NOT live-tested on PicoPaaS. Started locally as UID 10001 with a read-only root filesystem and a 384 MiB limit against PostgreSQL (2026-12-21) |
+| Verified | NOT live-tested on PicoPaaS. Started locally as UID 10001 with a read-only root filesystem and a 384 MiB limit against PostgreSQL (2026-12-21); the MySQL variant is untested |
 
 ### Deploy on PicoPaaS
 
@@ -1499,10 +1501,11 @@ port: 8080
 healthCheck: { enabled: true, path: /system/liveness }
 resources:
   db: true
-  db_engine: pg
+  db_engine: mysql
 env:
   SHIORI_DIR: "/tmp/shiori"
-  SHIORI_DATABASE_URL: "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?sslmode=verify-full&sslrootcert=${{ db.ca_file }}"
+  SHIORI_DATABASE_URL: "mysql://${{ db.user }}:${{ db.password }}@(${{ db.host }}:${{ db.port }})/${{ db.name }}?charset=utf8mb4&tls=true"
+  SSL_CERT_FILE: "${{ db.ca_file }}"
 secrets:   # names only; set the values in the dashboard or API
   - SHIORI_HTTP_SECRET_KEY
 ```
@@ -1512,6 +1515,8 @@ secrets:   # names only; set the values in the dashboard or API
 - **Warning:** change the default login (`shiori` / `gopher`) right after deploy; the app is public from the first request and the image has no env setting for initial credentials.
 - `SHIORI_DIR` must be writable, and the image's default isn't, so it points at scratch disk. Thumbnails and archives there are lost on restart; bookmarks are safe in the database.
 - A migration logs `error during commit ... already been committed` at boot. The app starts fine.
+
+- Database TLS is CA-verified: `tls=true` in the URL plus `SSL_CERT_FILE` for the platform CA. Shiori also supports PostgreSQL; MySQL is used so it works where no PostgreSQL server is attached.
 
 ### After the first boot
 
@@ -1564,52 +1569,12 @@ secrets:   # names only; set the values in the dashboard or API
 - `CMD_DOMAIN` comes from `${{ app.host }}` (the bare hostname, no scheme), so there's nothing to set by hand.
 - TLS to the database is CA-verified: `?ssl=true` plus `NODE_EXTRA_CA_CERTS` (checked locally, and it fails without the CA).
 - The uploads folder in the image isn't writable for our UID, so it points at scratch disk. For durable images set `CMD_IMAGE_UPLOAD_TYPE=s3` with `CMD_S3_ENDPOINT`, `CMD_S3_REGION`, `CMD_S3_BUCKET`, `CMD_S3_ACCESS_KEY_ID` and `CMD_S3_SECRET_ACCESS_KEY` from the `storage.*` refs (untested).
+- PostgreSQL only here. HedgeDoc 1 also supports MySQL, but the database TLS options can only be set in its config file and apps have no config-file mount, so the template stays on PostgreSQL and shows as unavailable where no PostgreSQL server is attached.
 - Anonymous notes are off, so everyone needs an account. Turn registration off after you and your team have signed up.
 
 ### After the first boot
 
 Register, then close registration.
-
-## Actual Budget (personal finance)
-
-[Actual](https://actualbudget.org/) is a local-first budgeting app with a sync server. MIT license.
-
-| | |
-|---|---|
-| Image | `actualbudget/actual-server:26.12.0-alpine (70 MB)` |
-| Port | 5006 |
-| Database | none (SQLite files) |
-| Bucket | none |
-| Volume | 1 GiB at `/data` (required) |
-| Template id | `actual-budget` |
-| RAM measured | about 47 MiB (local run) |
-| Verified | NOT live-tested on PicoPaaS. Started locally as UID 10001 with a read-only root filesystem and a 384 MiB limit against PostgreSQL (2026-12-21) |
-
-### Deploy on PicoPaaS
-
-```yaml
-apiVersion: picopaas/v1
-name: actual-budget
-image: actualbudget/actual-server:26.12.0-alpine
-port: 5006
-healthCheck: { enabled: true, path: /info }
-resources:
-  volume: { sizeGi: 1, mountPath: /data }
-env:
-  HOME: "/tmp"
-  ACTUAL_DATA_DIR: "/data"
-  ACTUAL_PORT: "5006"
-```
-
-### Gotchas
-
-- The data directory must exist and be writable before boot, which is why the volume is required. Without volumes the app fails at start.
-- **Warning:** the first visitor sets the server password, so do it right after deploy. The image has no env setting for an initial password.
-- Your budget files are the only copy of the data: enable volume backups.
-
-### After the first boot
-
-Open the URL, set the password, create a budget file and import transactions.
 
 ## Gatus (status page)
 
@@ -1737,7 +1702,7 @@ both collide with that, so the setting is off for our cluster. We conform to the
 Desk research and a live pass ([research notes](research/app-candidates-2026-11.md)) ruled these out for the 384 MB, 512 MB image and
 no-sidecar limits: Mealie (needs about 1 GB), Stirling-PDF (JVM), Karakeep and Linkwarden (image at or over the cap, plus
 Meilisearch and a browser), Docmost and Outline (Redis), Hoppscotch (several services), Plausible (ClickHouse), and Uptime Kuma's
-default image (617 MB; only `2-slim` fits). Pingvin Share, PocketBase and File Browser are archived or moving upstream. A second pass ([notes](research/template-candidates-2026-12-21.md)) ruled out Healthchecks (sign-in needs email), Linkding (root image fails at startup), Kutt, Gotify and others.
+default image (617 MB; only `2-slim` fits). Pingvin Share, PocketBase and File Browser are archived or moving upstream. A second pass ([notes](research/template-candidates-2026-12-21.md)) ruled out Healthchecks (sign-in needs email), Linkding (root image fails at startup), Actual Budget (the official `actual-server` image runs as root and PicoPaaS refuses root images; upstream has no non-root tag, and we don't build wrapper images or patch upstream), Kutt, Gotify and others.
 
 ### FreshRSS — not supported
 

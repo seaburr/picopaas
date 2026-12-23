@@ -7,7 +7,7 @@ from tests.conftest import register_and_login
 EXPECTED = {"ghost", "wordpress", "directus", "grafana", "grafana-pg", "n8n", "shlink", "miniflux", "forgejo", "memos",
             "vaultwarden", "wikijs", "status",
             "static-site", "vikunja", "umami", "ntfy", "it-tools", "excalidraw",
-            "wakapi", "pocket-id", "shiori", "hedgedoc", "actual-budget"}
+            "wakapi", "pocket-id", "shiori", "hedgedoc"}
 
 
 def test_templates_catalog(client):
@@ -163,23 +163,35 @@ def test_cards_have_short_descriptions_and_upstream_docs():
         assert t.description.count(". ") == 0 and t.description.endswith("."), t.id
 
 
-def test_wakapi_pocketid_shiori_hedgedoc_actual_templates(client):
-    """NOT live-tested on the platform. Each image was started locally as UID 10001, read-only root, 384 MiB, against
-    PostgreSQL (CA-verified TLS except Wakapi, which only offers on/off)."""
+def test_wakapi_pocketid_shiori_hedgedoc_templates(client):
+    """NOT live-tested on the platform. Wakapi and Shiori run on MySQL (CA-verified via SSL_CERT_FILE, which Go reads);
+    Pocket ID and HedgeDoc stay PostgreSQL-only. Actual Budget was dropped (official image runs as root)."""
     register_and_login(client, "five2@example.com")
     by_id = {x["id"]: x for x in client.get("/templates").json()}
-    for tid in ("wakapi", "pocket-id", "shiori", "hedgedoc"):
+    assert "actual-budget" not in by_id
+    for tid, engine in (("wakapi", "mysql"), ("pocket-id", "pg"), ("shiori", "mysql"), ("hedgedoc", "pg")):
         t = by_id[tid]
-        assert t["db_engine"] == "pg" and t["wants_db"] and not t["wants_storage"] and t["volume"] is None, tid
+        assert t["db_engine"] == engine and t["wants_db"] and not t["wants_storage"] and t["volume"] is None, tid
         assert len(t["secrets"]) == 1 and t["health_check"]["path"].startswith("/"), tid
         assert ":latest" not in t["image"], tid  # pinned
-    assert by_id["wakapi"]["env"]["WAKAPI_DB_SSL"] == "true" and by_id["wakapi"]["secrets"][0]["key"] == "WAKAPI_PASSWORD_SALT"
+    w = by_id["wakapi"]["env"]
+    assert w["WAKAPI_DB_TYPE"] == "mysql" and w["WAKAPI_DB_SSL"] == "true" and w["SSL_CERT_FILE"] == "${{ db.ca_file }}"
+    assert by_id["wakapi"]["secrets"][0]["key"] == "WAKAPI_PASSWORD_SALT"
     assert "sslmode=verify-full&sslrootcert=${{ db.ca_file }}" in by_id["pocket-id"]["env"]["DB_CONNECTION_STRING"]
     assert by_id["pocket-id"]["env"]["FILE_BACKEND"] == "database" and "/setup" in by_id["pocket-id"]["notes"]
-    assert "sslrootcert=${{ db.ca_file }}" in by_id["shiori"]["env"]["SHIORI_DATABASE_URL"] and "shiori / gopher" in by_id["shiori"]["notes"]
+    sh = by_id["shiori"]
+    assert sh["env"]["SHIORI_DATABASE_URL"].startswith("mysql://") and "tls=true" in sh["env"]["SHIORI_DATABASE_URL"]
+    assert sh["env"]["SSL_CERT_FILE"] == "${{ db.ca_file }}" and "shiori / gopher" in sh["notes"]
     h = by_id["hedgedoc"]
     assert h["env"]["NODE_EXTRA_CA_CERTS"] == "${{ db.ca_file }}" and h["env"]["CMD_DB_URL"].endswith("?ssl=true")
     assert h["env"]["CMD_ALLOW_ANONYMOUS"] == "false" and h["env"]["CMD_DOMAIN"] == "${{ app.host }}"
-    a = by_id["actual-budget"]
-    assert not a["wants_db"] and a["volume"] == {"size_gi": 1, "mount_path": "/data", "required": True}
-    assert a["env"]["ACTUAL_DATA_DIR"] == a["volume"]["mount_path"]
+
+
+def test_mysql_only_platform_offers_mysql_templates(client):
+    """Production has no PostgreSQL server: PG-only templates are unavailable, the MySQL ones are not."""
+    register_and_login(client, "five3@example.com")
+    by_id = {x["id"]: x for x in client.get("/templates").json()}
+    for t in by_id.values():
+        assert t["available"] == (not (t["wants_db"] and t["db_engine"] == "pg")), t["id"]
+    assert by_id["wakapi"]["available"] and by_id["shiori"]["available"]
+    assert not by_id["hedgedoc"]["available"] and not by_id["pocket-id"]["available"]

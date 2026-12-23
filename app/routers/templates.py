@@ -638,18 +638,19 @@ CATALOG: List[TemplateOut] = [
         image="ghcr.io/muety/wakapi:2.20.0",
         port=3000,
         wants_db=True,
-        db_engine="pg",
+        db_engine="mysql",
         wants_storage=False,
         env={
             "WAKAPI_PUBLIC_URL": "${{ app.url }}",
             "WAKAPI_INSECURE_COOKIES": "false",
-            "WAKAPI_DB_TYPE": "postgres",
+            "WAKAPI_DB_TYPE": "mysql",
             "WAKAPI_DB_HOST": "${{ db.host }}",
             "WAKAPI_DB_PORT": "${{ db.port }}",
             "WAKAPI_DB_NAME": "${{ db.name }}",
             "WAKAPI_DB_USER": "${{ db.user }}",
             "WAKAPI_DB_PASSWORD": "${{ db.password }}",
             "WAKAPI_DB_SSL": "true",
+            "SSL_CERT_FILE": "${{ db.ca_file }}",
             "WAKAPI_ALLOW_SIGNUP": "true",
         },
         secrets=[
@@ -659,7 +660,7 @@ CATALOG: List[TemplateOut] = [
         notes=(
             "WARNING: signup is open on a public URL until you close it. Create your account right after the first start, then set WAKAPI_ALLOW_SIGNUP to false and redeploy (the image needs an account to exist first, so it can't start closed). "
             "Point the WakaTime plugin in your editor at this app's URL with your API key. "
-            "TLS to the database is encrypted but not CA-verified (Wakapi only offers on/off). Each heartbeat is a database row, so the 50 MB database suits one or two people. No email."
+            "TLS to the database is CA-verified (Wakapi turns TLS on; the platform CA file is added through SSL_CERT_FILE). Each heartbeat is a database row, so the 50 MB database suits one or two people. No email."
         ),
         upstream_docs_url="https://wakapi.dev/",
     ),
@@ -688,7 +689,7 @@ CATALOG: List[TemplateOut] = [
         notes=(
             "WARNING: complete /setup immediately after deploy. Until someone creates the admin passkey, anyone who finds the URL can claim the instance (the image has no env setting for initial credentials). "
             "Passkeys need the https app URL, so set up a custom domain before relying on it. Keep ENCRYPTION_KEY: changing it locks you out of stored secrets. "
-            "Uploads (logos, profile pictures) live in the database. No email, so no one-time sign-in codes by mail."
+            "PostgreSQL only: Pocket ID supports SQLite and PostgreSQL, not MySQL. Uploads (logos, profile pictures) live in the database. No email, so no one-time sign-in codes by mail."
         ),
         upstream_docs_url="https://pocket-id.org/docs",
     ),
@@ -699,11 +700,12 @@ CATALOG: List[TemplateOut] = [
         image="ghcr.io/go-shiori/shiori:v1.8.0",
         port=8080,
         wants_db=True,
-        db_engine="pg",
+        db_engine="mysql",
         wants_storage=False,
         env={
             "SHIORI_DIR": "/tmp/shiori",
-            "SHIORI_DATABASE_URL": "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?sslmode=verify-full&sslrootcert=${{ db.ca_file }}",
+            "SHIORI_DATABASE_URL": "mysql://${{ db.user }}:${{ db.password }}@(${{ db.host }}:${{ db.port }})/${{ db.name }}?charset=utf8mb4&tls=true",
+            "SSL_CERT_FILE": "${{ db.ca_file }}",
         },
         secrets=[
             TemplateSecret(key="SHIORI_HTTP_SECRET_KEY", hint=f"Random string (signs session cookies, keep it stable), generate with: {HEX_CMD}"),
@@ -743,31 +745,9 @@ CATALOG: List[TemplateOut] = [
         notes=(
             "WARNING: registration is open on a public URL until you close it. Register your account right after the first start, then set CMD_ALLOW_EMAIL_REGISTER to false and redeploy (the first account can't be created otherwise). "
             "Uploaded images are on scratch disk and are lost on restart (HedgeDoc can use S3 instead; see the recipe). "
-            "TLS to the database is CA-verified. No email, so no password reset by mail."
+            "PostgreSQL only: HedgeDoc 1 supports MySQL, but its database TLS options can only be set in a config file, which apps do not have. TLS to the database is CA-verified. No email, so no password reset by mail."
         ),
         upstream_docs_url="https://docs.hedgedoc.org/",
-    ),
-    TemplateOut(
-        id="actual-budget",
-        name="Actual Budget (personal finance)",
-        description="Actual is a local-first budgeting app with envelope budgets and bank-style reports.",
-        image="actualbudget/actual-server:26.12.0-alpine",
-        port=5006,
-        wants_db=False,
-        wants_storage=False,
-        env={
-            "HOME": "/tmp",
-            "ACTUAL_DATA_DIR": "/data",
-            "ACTUAL_PORT": "5006",
-        },
-        health_check=TemplateHealthCheck(path="/info"),
-        volume=TemplateVolume(size_gi=1, mount_path="/data", required=True),
-        notes=(
-            "WARNING: set the server password on your first visit, immediately after deploy. Until you do, anyone who finds the URL can claim the instance (the image has no env setting for an initial password). "
-            "Budgets are SQLite files on the volume, so it needs volumes enabled and is a good fit for backups. "
-            "Bank sync (GoCardless, SimpleFIN) is off; import files instead."
-        ),
-        upstream_docs_url="https://actualbudget.org/docs/",
     ),
     TemplateOut(
         id="static-site",
