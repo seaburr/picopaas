@@ -844,7 +844,7 @@ When the **App health** page has something to say, an **Advice** card appears ab
 
 ## 14. Templates
 
-The **Templates** page (`/templates`, or **Deploy from a template** on the New app page) lists ready-made apps: Ghost, WordPress, Directus, Grafana (a MySQL and a PostgreSQL entry), n8n (PostgreSQL), Shlink, Miniflux, Memos and Wiki.js (PostgreSQL), Forgejo (MySQL, volume) and Vaultwarden (volume), Vikunja (PostgreSQL + bucket), Umami and ntfy (PostgreSQL), Wakapi, Shiori and HedgeDoc (PostgreSQL), Pocket ID (PostgreSQL), Actual Budget (volume), IT-Tools and Excalidraw (static), a Gatus status page and a static nginx site. Planka is also tested, with a spec in `examples/` and a section in [`RECIPES.md`](RECIPES.md), but no template card.
+The **Templates** page (`/templates`, or **Deploy from a template** on the New app page) lists ready-made apps: Ghost, WordPress, Directus, Grafana (a MySQL and a PostgreSQL entry), n8n (PostgreSQL), Shlink, Miniflux, Memos and Wiki.js (PostgreSQL), Forgejo (MySQL, volume) and Vaultwarden (volume), Vikunja (PostgreSQL + bucket), Umami and ntfy (PostgreSQL), Wakapi and Shiori (MySQL), HedgeDoc and Pocket ID (PostgreSQL), IT-Tools and Excalidraw (static), a Gatus status page and a static nginx site. Planka is also tested, with a spec in `examples/` and a section in [`RECIPES.md`](RECIPES.md), but no template card.
 
 Templates that need PostgreSQL show as unavailable while the platform has no PostgreSQL (creating one returns 422 "PostgreSQL is not available. Contact your platform administrator."), as on the hosted platform today.
 

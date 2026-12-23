@@ -7,9 +7,7 @@ background on each item if you want it.
 
 ## Open questions
 
-- **Cluster memory headroom (SRE, 2026-12-21).** The cluster is one node: memory 83% requested, 78% actually used. The new scheduled jobs/runs are being shipped with small fixed requests, a lower PriorityClass (jobs never evict apps), a cluster-wide cap of 3 active job pods and minute jitter, so they fit. But general headroom is thin. Want a request drafted for a second node or a bigger node (cost in the request)? Not urgent; no action needed for this wave.
 
-- **Kaisen AI gateway (research only, 2026-12-21): build it?** Research: [research/kaisen-ai-gateway-2026-12-21.md](research/kaisen-ai-gateway-2026-12-21.md). Recommendation: an opt-in proxy in the PicoPaaS API that lets built apps call Claude on the project's key with per-app hashed tokens, a Haiku-default model allowlist, a per-app daily cap (~$0.50), non-streaming text only in v1, no content stored; effort M. Six questions in the doc (opt-in vs default, caps, streaming, separate runtime key, reseller concerns). Not building until you say so.
 
 - **K217 (security, deploy hook): decided by the manager 2026-12-21 under the wave latitude:** create/rotate/revoke is owner-only, the hook records its creator and is revoked when that person loses ownership; the token can also go in an `Authorization: Bearer` header (K218). K219/K220 being fixed; K221 accepted unless you object.
 
@@ -135,6 +133,9 @@ background on each item if you want it.
   Also decide: (a) existing password accounts: require a password-confirmed "Link Google" from Account (recommended) or auto-link; (b) restrict by Google Workspace domain? Reply here.
 
 ## Resolved
+
+- **Cluster memory headroom (2026-12-21): Chas 2026-12-22: change server SKUs later.** No request now; job mitigations shipped.
+- **Kaisen AI gateway (2026-12-21): Chas 2026-12-22: hold off.** Research stays in docs/research/kaisen-ai-gateway-2026-12-21.md; not building.
 - **Security round 2026-12-03 (K181, K182):** (1) K181, session cookie renamed `__Host-session` in code (uncommitted): deploying it logs every user out once. OK to ship with the next deploy? (2) K182, the Ghost Admin API key in ~/.picopaas-e2e.env can change blog site settings (injected script on blog.picopaas.xyz). Decide: rotate it, move it out of the shared e2e env, and add a daily check that the blog's code injection matches the repo copy? Details in the private security log. **Chas (2026-12-03):** (1) ship it: shipped 5f90158. (2) Hold: accepted, deferred. The key exists only in one owner-only file on Chas's machine for local agent sessions; revisit if it ever moves to CI or another machine.
 - 2026-11-29 K174: Chas chose (b), fix each lock site (lock before the first read), plus guidance in the code and in the development tooling so the bug can't come back.
 

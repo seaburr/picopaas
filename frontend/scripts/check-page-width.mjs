@@ -26,6 +26,15 @@ for (const file of readdirSync(VIEWS).filter((f) => f.endsWith('.vue')).sort()) 
   }
 }
 
+// e2e specs must not write to a developer's machine: CI has no such path (CI 50962166927 failed on one).
+// Screenshots are opt-in through an env var such as SHOTS_DIR.
+const E2E = new URL('../e2e/', import.meta.url).pathname
+for (const file of readdirSync(E2E).filter((f) => f.endsWith('.ts')).sort()) {
+  readFileSync(join(E2E, file), 'utf8').split('\n').forEach((text, i) => {
+    if (/['"`](\/private\/tmp\/|\/tmp\/|\/Users\/|\/home\/)/.test(text)) problems.push(`e2e/${file}:${i + 1}: absolute local path; use an env var (e.g. SHOTS_DIR) instead`)
+  })
+}
+
 if (problems.length) {
   console.error('Page width check failed (see frontend/src/style.css page-main):\n' + problems.map((p) => '  ' + p).join('\n'))
   process.exit(1)
