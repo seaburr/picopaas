@@ -548,6 +548,10 @@ Off by default, so a new platform stays out of search results. Turn on **Admin >
 
 When it's on, the apex also serves `/robots.txt` (Googlebot, Bingbot, DuckDuckBot, Applebot and the AI search bots OAI-SearchBot, ChatGPT-User, Claude-SearchBot, Claude-User, PerplexityBot and Perplexity-User may fetch the public paths; training crawlers such as GPTBot, ClaudeBot, Google-Extended and CCBot are blocked; other crawlers get the same access as the search bots), `/sitemap.xml` and `/llms.txt` (a short summary and links, built from your settings; set `PLATFORM_NAME` and `BLOG_URL` to name your platform and list a blog). The pages carry a canonical link to the apex URL. Off, `/robots.txt` blocks everything on every host.
 
+## Holiday snow
+
+Light snow falls on the web app and the public pages from December 24 through January 1 (UTC), and stops by itself on January 2. It's on by default. To turn it off, clear **Admin > Settings > Accounts and volumes > Holiday snow** (`holiday_snow`, audited as `settings.update`, applies within a few seconds). Visitors whose system asks for reduced motion never see it, and it never blocks clicks. `HOLIDAY_SNOW=0` changes the default for a new deployment.
+
 ## Abuse
 
 Admin > Abuse (`?tab=abuse`) groups the app-level abuse alerts per app: image on the proxy list, CPU pinned at the limit,
