@@ -542,6 +542,12 @@ jobs:
           kubectl apply -f deploy/traefik/tlsoption.yaml
           kubectl apply -f deploy/platform/service.yaml -f deploy/platform/ingress.yaml
           kubectl -n picopaas-system rollout status deployment/picopaas --timeout=300s
+          # kaisen-worker reads picopaas-env (KAISEN_RUNTIME_IMAGE etc.) only at start; restart it so a re-pin takes effect
+          # (2026-12-23: a runtime re-pin left previews on the old digest until the worker was restarted by hand).
+          if kubectl -n picopaas-system get deployment/kaisen-worker >/dev/null 2>&1; then
+            kubectl -n picopaas-system rollout restart deployment/kaisen-worker
+            kubectl -n picopaas-system rollout status deployment/kaisen-worker --timeout=300s
+          fi
 
       # Revoke backup keys superseded by a rotation / re-create, orphans from an interrupted run included. Runs only after
       # the platform rolled out with the key now stored in picopaas-env, and refuses to delete anything unless that key is
