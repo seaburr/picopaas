@@ -63,8 +63,9 @@ async function load() {
   loadError.value = ''
   gone.value = false
   try {
-    project.value = await api.getProject(pid.value)
-    members.value = (await api.listMembers(pid.value)) ?? []
+    const [p, m] = await Promise.all([api.getProject(pid.value), api.listMembers(pid.value)]) // independent: side by side
+    project.value = p
+    members.value = m ?? []
     invites.value = project.value.role === 'owner' && !project.value.is_personal ? ((await api.listInvites(pid.value)) ?? []) : []
     store.upsert(project.value)
     nameDraft.value = project.value.name

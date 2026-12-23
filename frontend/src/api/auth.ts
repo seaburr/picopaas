@@ -1,4 +1,5 @@
-import type { User } from '../types'
+import type { Project, User } from '../types'
+import type { Banner } from './admin'
 import { apiFetch } from './client'
 
 // Matches app/routers/auth.py exactly.
@@ -15,6 +16,10 @@ export const login = (email: string, password: string) =>
   })
 
 export const logout = () => apiFetch<void>('/auth/logout', { method: 'POST' })
+
+// One round trip for the app shell's first load: the same three bodies as GET /auth/me, /projects and /api/banner.
+// 401 when anonymous (the caller then asks /api/banner itself).
+export const getBootstrap = () => apiFetch<{ me: User; projects: Project[]; banner: Banner }>('/bootstrap')
 
 export const getMe = () => apiFetch<User>('/auth/me')
 

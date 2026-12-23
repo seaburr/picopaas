@@ -16,6 +16,12 @@ test('projects loading together each keep their apps', async ({ page }) => {
   const isApi = (t: string) => t === 'fetch' || t === 'xhr'
   await page.route(/\/projects$/, (r) =>
     isApi(r.request().resourceType()) && r.request().method() === 'GET' ? r.fulfill({ json: [...real, ...extra] }) : r.continue())
+  await page.route(/\/bootstrap$/, async (r) => { // the first load carries the project list here
+    if (!isApi(r.request().resourceType())) return r.continue()
+    const res = await r.fetch()
+    const j = (await res.json()) as { projects: unknown[] }
+    return r.fulfill({ response: res, json: { ...j, projects: [...real, ...extra] } })
+  })
   // The first project opened answers last.
   await page.route(/\/apps\?project_id=90[12]$/, async (r) => {
     if (!isApi(r.request().resourceType())) return r.continue()

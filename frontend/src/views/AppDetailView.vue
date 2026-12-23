@@ -230,10 +230,14 @@ watch(autoRefresh, (v) => {
 })
 
 onMounted(async () => {
+  // Independent requests: run side by side instead of one after another. Logs need the app's status (a suspended app
+  // has none), so they start at once only when the sidebar already told us it is not suspended.
+  const early = app.value && app.value.status !== 'suspended'
+  const logsEarly = early ? loadLogs() : undefined
+  const side = Promise.all([loadEvents(), loadMetrics()])
   await loadApp(false, true)
   syncPoll()
-  // Independent requests: run side by side instead of one after another.
-  await Promise.all([app.value && app.value.status !== 'suspended' ? loadLogs() : undefined, loadEvents(), loadMetrics()])
+  await Promise.all([early ? logsEarly : app.value && app.value.status !== 'suspended' ? loadLogs() : undefined, side])
   metricsTimer = setInterval(loadMetrics, 60000)
   if (route.hash === '#logs') document.getElementById('logs')?.scrollIntoView()
 })

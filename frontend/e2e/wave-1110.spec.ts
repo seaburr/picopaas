@@ -70,7 +70,14 @@ test('admin edits the banner with a live preview and saves; PUT detail is shown 
 test('new app: PostgreSQL option explains why it is disabled', async ({ page }) => {
   await login(page)
   const me = await (await page.request.get('/auth/me')).json()
-  await page.route('**/auth/me', (r) => r.fulfill({ json: { ...me, features: { ...me.features, databases: true, db_engines: ['mysql'] } } }))
+  const features = { ...me.features, databases: true, db_engines: ['mysql'] }
+  await page.route('**/auth/me', (r) => r.fulfill({ json: { ...me, features } }))
+  await page.route('**/bootstrap', async (r) => { // the first load carries the account here
+    if (r.request().resourceType() !== 'fetch') return r.continue()
+    const res = await r.fetch()
+    const j = (await res.json()) as { me: Record<string, unknown> }
+    return r.fulfill({ response: res, json: { ...j, me: { ...j.me, features } } })
+  })
   const list = (await (await page.request.get('/projects')).json()) as { id: number; is_personal: boolean }[]
   await page.goto(`/projects/${list.find((p) => p.is_personal)!.id}/apps/new?from=image`)
   await page.getByRole('checkbox', { name: /^Database/ }).check()

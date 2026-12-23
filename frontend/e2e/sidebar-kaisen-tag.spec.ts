@@ -10,8 +10,10 @@ const app = (id: number, name: string, kaisen: boolean) => ({
 const APPS = [app(901, 'jamtunez', true), app(902, 'Platformer', true), app(903, 'Guitar Tuner', true), app(904, 'A really long app name here', true), app(905, 'Plain long name app', false)]
 
 async function stubApps(page: Page) {
-  await page.route(/\/apps\?project_id=\d+$/, (r) =>
-    r.request().resourceType() === 'fetch' || r.request().resourceType() === 'xhr' ? r.fulfill({ json: APPS }) : r.continue())
+  await page.route(/\/apps\?project_id=\d+$/, (r) => {
+    const pid = Number(new URL(r.request().url()).searchParams.get('project_id'))
+    return r.request().resourceType() === 'fetch' || r.request().resourceType() === 'xhr' ? r.fulfill({ json: APPS.map((a) => ({ ...a, project_id: pid })) }) : r.continue()
+  })
 }
 const row = (page: Page, name: string) => page.locator('.side .tree a:visible', { has: page.locator('.nm', { hasText: new RegExp(`^${name}$`) }) }).first()
 

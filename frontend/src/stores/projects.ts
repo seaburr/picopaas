@@ -18,6 +18,8 @@ export const useProjectsStore = defineStore('projects', () => {
   const projects = ref<Project[]>([])
   const loaded = ref(false)
   const loadError = ref('')
+  let loadedAt = 0 // when the list last arrived (seed or load)
+  const freshWithin = (ms: number) => loaded.value && Date.now() - loadedAt < ms
   const currentId = ref<number | null>(readStored())
 
   const personal = computed(() => projects.value.find((p) => p.is_personal) ?? null)
@@ -45,11 +47,21 @@ export const useProjectsStore = defineStore('projects', () => {
       // A recent copy shows at once; a changed answer lands when the background refresh returns.
       apply((await listProjects(apply)) ?? [])
       loadError.value = ''
+      loadedAt = Date.now()
     } catch (e) {
       loadError.value = e instanceof Error ? e.message : "Couldn't load projects."
     } finally {
       loaded.value = true
     }
+  }
+
+  // First load: the list /bootstrap already carried, so the store is filled without a request.
+  function seed(list: Project[]) {
+    projects.value = list ?? []
+    if (currentId.value !== null && !projects.value.some((p) => p.id === currentId.value)) currentId.value = null
+    loadError.value = ''
+    loaded.value = true
+    loadedAt = Date.now()
   }
 
   async function create(name: string) {
@@ -73,5 +85,5 @@ export const useProjectsStore = defineStore('projects', () => {
     loaded.value = false
   }
 
-  return { projects, loaded, loadError, currentId, current, personal, appsHome, hasShared, select, load, create, upsert, drop, reset }
+  return { projects, loaded, loadError, currentId, current, personal, appsHome, hasShared, select, load, seed, freshWithin, create, upsert, drop, reset }
 })

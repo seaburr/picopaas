@@ -64,8 +64,10 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 
   let response: Response
   try {
-    // cache: 'no-store' so the browser never serves a cached SPA HTML page (same URL, navigation) to an API call.
-    response = await fetch(url, { cache: 'no-store', ...options, credentials: 'include', headers })
+    // cache: 'no-cache' = always revalidate: the browser never serves a cached SPA HTML page (same URL, navigation)
+    // to an API call, and the weak ETags on /auth/me, /projects, /apps and /apps/{id} turn into 304s without a body.
+    // (Responses marked no-store by the server, like /bootstrap, are still never kept.)
+    response = await fetch(url, { cache: 'no-cache', ...options, credentials: 'include', headers })
   } catch {
     throw new ApiError("Can't reach the server. Check your connection and try again.", 0)
   }
@@ -82,7 +84,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
       // body wasn't JSON: keep the generic message
     }
     // A 401 from anything but /auth/* means the session expired: send the user to log in, then back here.
-    if (response.status === 401 && !url.startsWith('/auth/')) onUnauthorized?.()
+    if (response.status === 401 && !url.startsWith('/auth/') && url !== '/bootstrap') onUnauthorized?.()
     throw new ApiError(message, response.status, fields)
   }
 
@@ -145,12 +147,24 @@ const cache = new Map<string, { at: number; json: string }>()
 const inflight = new Map<string, Promise<string>>()
 let generation = 0
 
+// Start a GET now, before the code that needs it runs (the router guard does this for the page's own data while
+// /bootstrap is still in flight). The next plain GET of the same URL takes it over instead of asking again.
+const WARM_MS = 3_000 // long enough for the sidebar and the page to ask for the same thing, short enough that a poll is fresh
+const warmed = new Map<string, { at: number; gen: number; p: Promise<string> }>()
+export function apiWarm(url: string) {
+  if (inflight.has(url) || warmed.has(url)) return
+  const p = getJson(url)
+  p.catch(() => {}) // nobody may be waiting for it; the real caller sees the error when it asks
+  warmed.set(url, { at: Date.now(), gen: generation, p })
+}
+
 const clearListeners = new Set<() => void>()
 
 export function clearApiCache() {
   generation++
   cache.clear()
   inflight.clear()
+  warmed.clear()
   clearListeners.forEach((fn) => fn())
 }
 
@@ -168,13 +182,22 @@ const parse = <T>(json: string): T => (json === '' ? (undefined as T) : (JSON.pa
 
 // GET as a JSON string (cheap to share between callers: each gets its own parsed copy, nobody can mutate another's).
 function getJson(url: string, options?: RequestInit): Promise<string> {
+  const warm = warmed.get(url)
+  if (warm) {
+    // A request started before it was known to be needed (see apiWarm); a failed one is simply asked again.
+    if (Date.now() - warm.at < WARM_MS && warm.gen === generation) return warm.p.catch(() => {
+        warmed.delete(url)
+        return getJson(url, options)
+      })
+    warmed.delete(url)
+  }
   const shared = !options?.signal
   const hit = shared ? inflight.get(url) : undefined
   if (hit) return hit
   const gen = generation
   const p = request<unknown>(url, options).then((v) => {
     const json = v === undefined ? '' : JSON.stringify(v)
-    if (gen === generation && !url.startsWith('/auth/')) cache.set(url, { at: Date.now(), json })
+    if (gen === generation && !url.startsWith('/auth/') && url !== '/bootstrap') cache.set(url, { at: Date.now(), json })
     return json
   })
   if (shared) {

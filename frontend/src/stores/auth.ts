@@ -2,10 +2,11 @@ import { defineStore } from 'pinia'
 import { ref, watch, watchEffect } from 'vue'
 import { userZone } from '../utils/tz'
 import { applyTheme } from '../utils/theme'
-import { getMe, login as apiLogin, logout as apiLogout, register as apiRegister } from '../api/auth'
+import { getBootstrap, getMe, login as apiLogin, logout as apiLogout, register as apiRegister } from '../api/auth'
 import { ApiError, clearApiCache } from '../api/client'
 import type { User } from '../types'
 import { useAppsStore } from './apps'
+import { useBannerStore } from './banner'
 import { useKaisenStore } from './kaisen'
 import { useProjectsStore } from './projects'
 import { useSidebarStore } from './sidebar'
@@ -25,7 +26,9 @@ export const useAuthStore = defineStore('auth', () => {
     () => user.value?.id ?? null,
     (id, prev) => {
       if (id === prev) return
-      clearApiCache() // a different account (or none): nothing fetched for the previous one may be shown
+      // A different account (or none): nothing fetched for the previous one may be shown. Signing in from nothing
+      // keeps the cache: it holds no account's data, only what the router guard started while /bootstrap ran.
+      if (prev !== null) clearApiCache()
       if (id !== null) return
       useSidebarStore().reset()
       useAppsStore().reset()
@@ -35,11 +38,17 @@ export const useAuthStore = defineStore('auth', () => {
     { flush: 'sync' },
   )
 
+  // First load: /bootstrap carries the account, its projects and the banner in one request and seeds all three
+  // stores. Anonymous (401) or any failure: signed out, and the public banner is asked for on its own.
   async function load() {
     try {
-      user.value = (await getMe()) ?? null
+      const b = await getBootstrap()
+      user.value = b.me ?? null
+      useProjectsStore().seed(b.projects)
+      useBannerStore().set(b.banner)
     } catch {
       user.value = null
+      void useBannerStore().load()
     } finally {
       loaded.value = true
     }

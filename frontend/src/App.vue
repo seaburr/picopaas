@@ -20,7 +20,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const bannerStore = useBannerStore()
-bannerStore.load()
+// The banner arrives with /bootstrap (stores/auth.ts load); an anonymous visit asks /api/banner there.
 watch(() => route.fullPath, () => (crashed.value = false))
 const reload = () => window.location.reload()
 

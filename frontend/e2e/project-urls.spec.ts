@@ -104,7 +104,9 @@ test('the tree puts Kaisen inside a project, after its Apps, and nowhere at the 
 test('without the Kaisen flag there is no Kaisen row and its URLs go to Apps', async ({ page }) => {
   await login(page)
   const { personal } = await projects(page)
-  await patchJson(page, '**/auth/me', (j) => { j.features = { ...(j.features as object), kaisen: false } })
+  const noKaisen = (j: Record<string, unknown>) => { j.features = { ...(j.features as object), kaisen: false } }
+  await patchJson(page, '**/auth/me', noKaisen)
+  await patchJson(page, '**/bootstrap', (j) => noKaisen(j.me as Record<string, unknown>)) // the first load carries the account here
   await page.goto(`/projects/${personal}/kaisen/settings`)
   await expect(page).toHaveURL(new RegExp(`/projects/${personal}/apps$`))
   await expect(tree(page).getByRole('link', { name: /Kaisen/ })).toHaveCount(0)

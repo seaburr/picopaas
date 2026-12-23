@@ -1,4 +1,5 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
+import { apiWarm } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { useProjectsStore } from '../stores/projects'
 import { projectApps, projectKaisen, projectNewApp } from '../utils/paths'
@@ -66,9 +67,32 @@ const router = createRouter({
   ],
 })
 
+// On a first load the page's own data does not depend on /bootstrap, so start it now and let the view take it over
+// (apiWarm). Wrong guesses cost one request: an anonymous visit gets a 401 here, and the legacy /apps URL only has
+// the stored project choice to go on.
+function warmPageData(to: RouteLocationNormalized) {
+  const p = to.params
+  if (/^\/apps\/\d+$/.test(to.path)) apiWarm(`/apps/${p.id}`)
+  else if (/^\/projects\/\d+\/apps$/.test(to.path)) apiWarm(`/apps?project_id=${p.pid}`)
+  else if (to.meta.legacy === 'apps') {
+    const stored = Number(localStorage.getItem('picopaas.project'))
+    if (Number.isInteger(stored) && stored > 0) apiWarm(`/apps?project_id=${stored}`)
+  } else if (/^\/projects\/\d+$/.test(to.path)) {
+    apiWarm(`/projects/${p.id}`)
+    apiWarm(`/projects/${p.id}/members`)
+  }
+}
+
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
-  if (!auth.loaded) await auth.load()
+  if (!auth.loaded) {
+    try {
+      warmPageData(to)
+    } catch {
+      // storage blocked: no head start, nothing else lost
+    }
+    await auth.load()
+  }
   if (to.meta.requiresAuth && !auth.user) {
     return to.fullPath === '/' ? '/login' : { path: '/login', query: { next: to.fullPath } }
   }
