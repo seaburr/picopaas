@@ -882,7 +882,7 @@ ADMIN_KEY_STOP_ACTIONS_PER_HOUR = int(os.environ.get("ADMIN_KEY_STOP_ACTIONS_PER
 SECURITY_ALERT_MAX_AUDIT_ROWS = 20000        # hard cap on audit rows one rule loads per run (bounds memory under a flood)
 
 # Abuse signals (app/abuse_signals.py): admin alerts only, never an automatic suspend. Evidence is counts, ids, windows.
-ABUSE_CPU_PINNED_FRACTION = 0.9              # mining: app CPU >= this fraction of its effective CPU limit (summed over pods) ...
+ABUSE_CPU_PINNED_FRACTION = 0.9              # mining: any one pod's CPU >= this fraction of the per-pod CPU limit ...
 ABUSE_CPU_PINNED_HOURS = 3                   # ... for this many hours (needs METRICS_RETENTION_POINTS * METRICS_SAMPLE_SECONDS to cover it)
 ABUSE_CPU_PINNED_SHARE = 0.95                # share of samples in the window that must be pinned (tolerates a dip or two)
 ABUSE_CPU_MIN_COVERAGE = 0.9                 # share of the expected samples that must exist (a missing sample or two is fine)
@@ -903,10 +903,15 @@ ABUSE_HIGH_THROUGHPUT_GIB = 10.0             # rx + tx in the window at least th
 # not "world"), so tens of distinct internet hosts in ten minutes is a lot; a scanner touches hundreds.
 ABUSE_FLOWS_ENABLED = os.environ.get("ABUSE_FLOWS_ENABLED", "0") == "1"  # on in the prod deployment env only
 ABUSE_FLOWS_RELAY_ADDR = os.environ.get("ABUSE_FLOWS_RELAY_ADDR", "hubble-relay.kube-system.svc:80")  # plaintext gRPC
-ABUSE_FLOWS_POLL_SECONDS = 300               # leader-only job interval
-ABUSE_FLOWS_WINDOW_MINUTES = 10              # flows newer than this are evaluated each run
-ABUSE_FLOWS_MAX_FLOWS = 20000                # most flows pulled per run per query (newest first); bounds memory and relay load
-ABUSE_FLOWS_TIMEOUT_S = 20                   # whole relay call
+# The relay's ring buffer holds ~90 s of flows on a busy node, so polling it misses scans: the leader instead FOLLOWS the
+# flow stream (one background thread) and aggregates in memory; the job below only evaluates the aggregates.
+ABUSE_FLOWS_POLL_SECONDS = 300               # leader-only evaluation job interval
+ABUSE_FLOWS_WINDOW_MINUTES = 10              # rolling window the aggregates cover
+ABUSE_FLOWS_MAX_NAMESPACES = 5000            # most tenant namespaces tracked at once (new ones are ignored beyond this)
+ABUSE_FLOWS_CAP_FACTOR = 2                   # per namespace, each distinct set stops growing at this x its alert threshold
+ABUSE_FLOWS_BACKOFF_MIN_S = 1.0              # stream reconnect backoff: first retry ...
+ABUSE_FLOWS_BACKOFF_MAX_S = 60.0             # ... doubling up to this cap, with jitter
+ABUSE_FLOWS_LEADER_RECHECK_S = 30            # a running stream re-checks leadership this often; a non-leader re-checks as often
 ABUSE_NAMESPACE_PREFIX = "app-"              # tenant namespaces (app-<id>)
 ABUSE_SCAN_DISTINCT_DSTS = 200               # new connections to this many distinct internet hosts in the window = host scan
 ABUSE_SCAN_DISTINCT_PORTS = 100              # this many distinct destination ports ...

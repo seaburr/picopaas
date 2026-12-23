@@ -6,10 +6,13 @@ windows, never content, third-party IPs or emails. Thresholds: app/config.py (AB
 
 Rules: image_denylist (medium), proxy_traffic (medium), high_throughput (low), cpu_pinned (medium).
 Not implemented: a "rx and tx both large but few requests" rule (no cheap per-app request counts), and a scheduled-job
-timeout rule (jobs run the app's own image and pod spec, so the image and CPU rules already cover them).
+timeout rule. Jobs run the app's own image (image rule) and the app's per-pod CPU limit, and cpu_pinned looks at the
+busiest single pod per sample, so a miner running as a long job or cron pod beside an idle web pod is covered (a one-off
+pod that lives under the window cannot trip a multi-hour rule, by design).
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections import defaultdict
@@ -142,34 +145,52 @@ def rules_traffic(db: Session, now: datetime) -> list[Finding]:
 
 
 # CPU pinned (mining) ---------------------------------------------------------------------------------------------
+def _busiest_pod_cpu(per_pod: Optional[str]) -> Optional[int]:
+    """Highest per-pod CPU (millicores) in a sample's `per_pod` JSON, or None when the row has none (old rows)."""
+    if not per_pod:
+        return None
+    try:
+        vals = [int(v[0]) for v in json.loads(per_pod).values() if v and v[0] is not None]
+    except (ValueError, TypeError, AttributeError, IndexError):
+        return None
+    return max(vals) if vals else None
+
+
 def rule_cpu_pinned(db: Session, now: datetime) -> list[Finding]:
     """One bounded query over the metric samples inside the window; only apps with enough, mostly busy samples are
-    loaded (one more query) to look up the effective CPU limit."""
+    loaded (one more query) to look up the effective CPU limit.
+
+    A sample is pinned when ANY single pod is at or above ABUSE_CPU_PINNED_FRACTION of the per-pod CPU limit (web, cron
+    and job pods all run with the app's limit). The pinned pod may differ between samples: a cron that re-launches the
+    miner still counts as continuous, but the busy share must hold across the whole window, so a pod that lives under
+    the window only trips the rule when something else is pinned right after it. Old rows without `per_pod` fall back to
+    the sum over pods compared with limit x pods (a mean per pod)."""
     hours = config.ABUSE_CPU_PINNED_HOURS
     step = config.METRICS_SAMPLE_SECONDS
     start = now - timedelta(hours=hours)
     by: dict[int, list] = defaultdict(list)
-    for app_id, ts, cpu, pods in db.execute(
+    for app_id, ts, cpu, pods, per_pod in db.execute(
             select(models.AppMetricSample.app_id, models.AppMetricSample.ts, models.AppMetricSample.cpu_m,
-                   models.AppMetricSample.pods).where(models.AppMetricSample.ts >= start)
+                   models.AppMetricSample.pods, models.AppMetricSample.per_pod).where(models.AppMetricSample.ts >= start)
             .order_by(models.AppMetricSample.app_id, models.AppMetricSample.ts)):
-        by[app_id].append((ts, cpu, max(pods, 1)))
+        busiest = _busiest_pod_cpu(per_pod)
+        by[app_id].append((ts, busiest if busiest is not None else cpu / max(pods, 1)))  # (ts, CPU of the pod that counts)
     need = int(hours * 3600 / step * config.ABUSE_CPU_MIN_COVERAGE)
     floor = config.ABUSE_CPU_PINNED_FRACTION * config.OWNER_CPU_MIN_M  # no app can be pinned below this per pod
     edge = start + timedelta(seconds=config.ABUSE_CPU_EDGE_SLACK_SAMPLES * step)
     cand = {a: s for a, s in by.items()
-            if len(s) >= need and s[0][0] <= edge and sum(1 for _, c, p in s if c / p >= floor) >= len(s) * config.ABUSE_CPU_PINNED_SHARE}
+            if len(s) >= need and s[0][0] <= edge and sum(1 for _, c in s if c >= floor) >= len(s) * config.ABUSE_CPU_PINNED_SHARE}
     if not cand:
         return []
     out = []
     for app_ in db.scalars(select(models.App).where(models.App.id.in_(list(cand)), models.App.deleted_at.is_(None))):
         limit = resources.effective(app_, db)["cpu_limit_m"]
         samples = cand[app_.id]
-        pinned = sum(1 for _, c, p in samples if c >= config.ABUSE_CPU_PINNED_FRACTION * limit * p)
+        pinned = sum(1 for _, c in samples if c >= config.ABUSE_CPU_PINNED_FRACTION * limit)
         if pinned >= len(samples) * config.ABUSE_CPU_PINNED_SHARE:
             out.append(Finding(
                 "cpu_pinned", "medium", f"cpu_pinned:app:{app_.id}",
-                f"CPU pinned at {int(config.ABUSE_CPU_PINNED_FRACTION * 100)}% or more of its limit for {hours} hours.",
+                f"A pod was pinned at {int(config.ABUSE_CPU_PINNED_FRACTION * 100)}% or more of its CPU limit for {hours} hours.",
                 samples[0][0], samples[-1][0], "app", str(app_.id),
                 {"window_hours": hours, "samples": len(samples), "pinned_samples": pinned, "cpu_limit_m": limit}))
     return out

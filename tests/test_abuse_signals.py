@@ -1,5 +1,6 @@
 """Abuse signals (app/abuse_signals.py): image denylist (and its false positives), kubelet counter deltas with resets,
 proxy/throughput rules, CPU pinned vs bursty, merge/acknowledge through the shared upsert, and the leader job."""
+import json
 from datetime import timedelta
 
 import pytest
@@ -190,14 +191,15 @@ def test_traffic_default_off():
 
 
 # CPU pinned
-def add_cpu(db, app_id, per_sample, *, hours=None, pods=1, skip=()):
+def add_cpu(db, app_id, per_sample, *, hours=None, pods=1, skip=(), per_pod=None):
     hours = hours or config.ABUSE_CPU_PINNED_HOURS
     n = int(hours * 3600 / config.METRICS_SAMPLE_SECONDS)
     for i in range(n):
         if i in skip:
             continue
         ts = NOW - timedelta(seconds=(n - 1 - i) * config.METRICS_SAMPLE_SECONDS)
-        db.add(models.AppMetricSample(app_id=app_id, ts=ts, cpu_m=per_sample(i), mem_mi=50, pods=pods))
+        db.add(models.AppMetricSample(app_id=app_id, ts=ts, cpu_m=per_sample(i), mem_mi=50, pods=pods,
+                                per_pod=json.dumps(per_pod(i)) if per_pod else None))
     db.commit()
 
 
@@ -224,6 +226,46 @@ def test_cpu_pinned_sums_limit_over_pods(db_session):
     add_cpu(db_session, b.id, lambda i: config.DEFAULT_CPU_LIMIT_M, pods=2)  # half of the summed limit
     security_alerts.run(db_session, NOW)
     assert [x.subject_id for x in alerts(db_session, "cpu_pinned")] == [str(a.id)]
+
+
+def test_cpu_pinned_job_pod_beside_idle_web_pod_fires(db_session):
+    limit = config.DEFAULT_CPU_LIMIT_M
+    a = make_app(db_session)
+    add_cpu(db_session, a.id, lambda i: limit + 5, pods=2,  # sum is ~50% of limit x pods: the old rule missed this
+            per_pod=lambda i: {"web-1": [5, 40], "job-xyz": [limit, 60]})
+    security_alerts.run(db_session, NOW)
+    [al] = alerts(db_session, "cpu_pinned")
+    assert al.subject_id == str(a.id)
+
+
+def test_cpu_pinned_pod_may_change_between_samples(db_session):
+    limit = config.DEFAULT_CPU_LIMIT_M
+    a = make_app(db_session)
+    add_cpu(db_session, a.id, lambda i: limit + 5, pods=2,  # a cron re-launches the miner under a new pod name
+            per_pod=lambda i: {"web-1": [5, 40], f"cron-{i // 20}": [limit, 60]})
+    security_alerts.run(db_session, NOW)
+    assert len(alerts(db_session, "cpu_pinned")) == 1
+
+
+def test_cpu_busy_pods_taking_turns_with_idle_gaps_do_not_fire(db_session):
+    limit = config.DEFAULT_CPU_LIMIT_M
+    a = make_app(db_session)
+    add_cpu(db_session, a.id, lambda i: limit, pods=2,
+            per_pod=lambda i: {"web-1": [5, 40], "job": [limit if i % 3 else 5, 60]})
+    security_alerts.run(db_session, NOW)
+    assert alerts(db_session, "cpu_pinned") == []
+
+
+def test_cpu_per_pod_null_falls_back_to_the_sum(db_session):
+    limit = config.DEFAULT_CPU_LIMIT_M
+    a = make_app(db_session)
+    add_cpu(db_session, a.id, lambda i: limit, pods=2)  # per_pod NULL: mean per pod is 50%, no alert
+    security_alerts.run(db_session, NOW)
+    assert alerts(db_session, "cpu_pinned") == []
+    b = make_app(db_session)
+    add_cpu(db_session, b.id, lambda i: 2 * limit, pods=2)
+    security_alerts.run(db_session, NOW)
+    assert [x.subject_id for x in alerts(db_session, "cpu_pinned")] == [str(b.id)]
 
 
 def test_cpu_bursty_does_not_fire(db_session):

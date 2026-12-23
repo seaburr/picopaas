@@ -74,6 +74,12 @@ def test_summary_and_list_shape(world, db_session):
     assert {r["app_id"] for r in admin.get("/admin/abuse/apps?status=all").json()} == {a1, a2}
 
 
+def test_summary_reports_flow_stream_status(world):
+    admin, _ = world
+    fs = admin.get("/admin/abuse/summary").json()["flow_stream"]
+    assert fs["up"] is False and fs["running"] is False and fs["flows_seen"] == 0 and fs["last_flow_at"] is None
+
+
 def test_detail_series_and_acknowledge_all(world, db_session):
     admin, user = world
     aid = _mk(user, "proxy", image="ghcr.io/example/xray:1.0")

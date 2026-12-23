@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
-from app import audit, config, models, resources, security_alerts
+from app import abuse_flows, audit, config, models, resources, security_alerts
 from app.abuse_signals import denylisted_tool
 from app.db import get_db
 from app.dependencies import require_admin_action, require_admin_session, require_platform_admin
@@ -63,7 +63,8 @@ def summary(db: Session = Depends(get_db)):
             models.SecurityAlert.last_seen >= now - timedelta(hours=hours))) or 0
 
     return {"open": sum(r["total"] for r in by_kind.values()), "by_kind": by_kind, "by_severity": by_sev,
-            "apps_flagged_24h": flagged(24), "apps_flagged_7d": flagged(24 * 7)}
+            "apps_flagged_24h": flagged(24), "apps_flagged_7d": flagged(24 * 7),
+            "flow_stream": abuse_flows.status()}  # this replica only: just the leader streams
 
 
 @router.get("/apps", dependencies=[Depends(require_admin_session)])

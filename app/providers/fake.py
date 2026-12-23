@@ -697,15 +697,31 @@ class FakeNotifier(Notifier):
 
 
 class FakeFlowSource(FlowSource):
-    """Returns `flows` (filtered by `since`); set `error` to a FlowSourceError to simulate the relay being down."""
+    """Streams `flows`. Each connect: raises the next entry of `errors` if any (a FlowSourceError), else yields the
+    established marker (None), then `flows`, then stays open (`hold`, default) or ends (the stream closes = error).
+    `feed()` adds flows to a live stream. `connects` counts connection attempts."""
 
-    def __init__(self, flows: Optional[list[FlowRecord]] = None) -> None:
+    def __init__(self, flows: Optional[list[FlowRecord]] = None, hold: bool = True) -> None:
         self.flows: list[FlowRecord] = list(flows or [])
-        self.error: Optional[FlowSourceError] = None
-        self.calls: list[tuple[Any, int]] = []
+        self.errors: list[FlowSourceError] = []
+        self.hold = hold
+        self.connects = 0
 
-    def recent_flows(self, since, max_flows):
-        self.calls.append((since, max_flows))
-        if self.error is not None:
-            raise self.error
-        return [f for f in self.flows if f.at >= since][:max_flows]
+    def feed(self, *flows: FlowRecord) -> None:
+        self.flows.extend(flows)
+
+    async def stream(self):
+        import asyncio
+
+        self.connects += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        yield None
+        sent = 0
+        while True:
+            while sent < len(self.flows):
+                sent += 1
+                yield self.flows[sent - 1]
+            if not self.hold:
+                raise FlowSourceError("stream closed")
+            await asyncio.sleep(0.005)

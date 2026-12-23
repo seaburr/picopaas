@@ -232,17 +232,14 @@ def security_alerts_job() -> None:
 
 
 def abuse_flows_job() -> None:
-    """Leader-only: outbound scan / brute-force alerts from Hubble flows (app/abuse_flows.py). Admin alerts only."""
+    """Leader-only: evaluate the Hubble flow aggregates (app/abuse_flows.py) into outbound scan / brute-force alerts. Admin alerts only."""
     if not config.ABUSE_FLOWS_ENABLED or not try_acquire_leader():
         return
     from app import abuse_flows
-    from app.dependencies import get_flow_source
 
     session = SessionLocal()
     try:
-        n = abuse_flows.run(session, get_flow_source())
-        if n:
-            log.info("abuse flows: %d alerts opened or updated", n)
+        abuse_flows.run(session)  # evaluates the in-memory aggregates the stream thread fills; no relay call here
     except Exception:
         session.rollback()
         log.exception("abuse flows job failed")

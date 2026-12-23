@@ -13,7 +13,7 @@ import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Optional
+from typing import Any, AsyncIterator, Optional
 
 
 @dataclass
@@ -532,7 +532,9 @@ class FlowRecord:
 
 class FlowSource(ABC):
     @abstractmethod
-    def recent_flows(self, since: datetime, max_flows: int) -> list[FlowRecord]:
-        """Egress flows from namespaces starting with the tenant prefix to the internet (world identity) newer than
-        `since` (naive UTC): new TCP connections (SYN, not replies) and flows dropped by policy; at most `max_flows`
-        per kind, newest first. Raises FlowSourceError."""
+    def stream(self) -> AsyncIterator[Optional[FlowRecord]]:
+        """Follow egress flows live (an async generator). Yields None once when the stream is established and for any
+        message that carries nothing to count, and a FlowRecord for each egress flow from a tenant namespace to the
+        internet (world identity): new TCP connections (SYN, not replies) and flows dropped by policy. Runs until
+        cancelled; raises FlowSourceError when the stream cannot be opened or breaks (or ends)."""
+

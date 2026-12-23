@@ -1,4 +1,5 @@
-"""Real FlowSource: reads recent flows from the Cilium Hubble relay (observer.Observer/GetFlows, server-streaming gRPC).
+"""Real FlowSource: follows flows from the Cilium Hubble relay (observer.Observer/GetFlows with follow=true, server-streaming gRPC).
+The relay's ring buffer holds only ~90 s on a busy node, so a poll-and-look-back design misses scans; we stream instead.
 
 Why grpclib and a hand-written codec instead of grpcio + generated stubs: grpcio is a ~12 MB wheel (plus protobuf and
 generated pb2 files to vendor or build); grpclib is pure Python (~80 KB, deps h2/hpack/hyperframe/multidict, all with
@@ -8,10 +9,9 @@ api/v1/flow/flow.proto (noted next to each use).
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Iterator, Optional
+from typing import AsyncIterator, Iterator, Optional
 
 from app import config
 from app.providers.base import FlowRecord, FlowSource, FlowSourceError
@@ -94,13 +94,9 @@ def _fields(buf: bytes) -> Iterator[tuple[int, int, object]]:
             raise ValueError("wire type")
 
 
-def _timestamp(dt: datetime) -> bytes:
-    secs = int(dt.replace(tzinfo=timezone.utc).timestamp())
-    return _vi(1, secs)
-
-
-def build_request(since: datetime, max_flows: int, prefix: str) -> bytes:
-    """GetFlowsRequest: number=1, whitelist=6 (FlowFilter, OR across filters), since=7 (Timestamp).
+def build_request(prefix: str) -> bytes:
+    """GetFlowsRequest: follow=3 (bool), whitelist=6 (FlowFilter, OR across filters). follow=true streams new flows as
+    they happen (no `since`, no `number`).
     FlowFilter: source_pod=2, verdict=5, protocol=12, reply=15, tcp_flags=23 (TCPFlags: SYN=2), traffic_direction=30.
     source_pod is "<namespace>/<pod prefix>"; a leading "/" means any namespace, and tenant pods are named like their
     namespace (app-<id>-...), so "/app-" selects tenant pods. A bare "app-" would mean pods in "default" (verified live
@@ -111,7 +107,7 @@ def build_request(since: datetime, max_flows: int, prefix: str) -> bytes:
     common = _ld(2, ("/" + prefix).encode()) + _packed(30, [_EGRESS])
     new_conn = common + _ld(12, b"tcp") + _packed(15, [0]) + _ld(23, _vi(2, 1))
     dropped = common + _packed(5, [_VERDICT_DROPPED])
-    return _vi(1, max_flows) + _ld(6, new_conn) + _ld(6, dropped) + _ld(7, _timestamp(since))
+    return _vi(3, 1) + _ld(6, new_conn) + _ld(6, dropped)
 
 
 def parse_flow(buf: bytes, prefix: str) -> Optional[FlowRecord]:
@@ -178,46 +174,36 @@ class _RawCodec:
         return data
 
 
-async def _fetch(addr: str, req: bytes, max_total: int, prefix: str) -> list[FlowRecord]:
-    from grpclib.client import Channel
-    from grpclib.const import Cardinality
-
-    host, _, port = addr.rpartition(":")
-    channel = Channel(host, int(port), codec=_RawCodec())
-    out: list[FlowRecord] = []
-    try:
-        async with channel.request(_METHOD, Cardinality.UNARY_STREAM, bytes, bytes) as stream:
-            await stream.send_message(req, end=True)
-            async for raw in stream:
-                for f, wt, v in _fields(raw):  # GetFlowsResponse: flow=1
-                    if f == 1 and wt == 2:
-                        try:
-                            rec = parse_flow(bytes(v), prefix)
-                        except (ValueError, IndexError, OverflowError, OSError):  # one malformed flow must not drop the batch
-                            continue
-                        if rec is not None:
-                            out.append(rec)
-                if len(out) >= max_total:
-                    break
-    finally:
-        channel.close()
-    return out
-
-
 class HubbleFlowSource(FlowSource):
     def __init__(self, addr: Optional[str] = None) -> None:
         self.addr = addr or config.ABUSE_FLOWS_RELAY_ADDR
 
-    def recent_flows(self, since: datetime, max_flows: int) -> list[FlowRecord]:
-        req = build_request(since, max_flows, config.ABUSE_NAMESPACE_PREFIX)
+    async def stream(self) -> AsyncIterator[Optional[FlowRecord]]:
+        from grpclib.client import Channel
+        from grpclib.const import Cardinality
 
-        async def go() -> list[FlowRecord]:
-            return await asyncio.wait_for(
-                _fetch(self.addr, req, 2 * max_flows, config.ABUSE_NAMESPACE_PREFIX), config.ABUSE_FLOWS_TIMEOUT_S)
-
+        prefix = config.ABUSE_NAMESPACE_PREFIX
+        host, _, port = self.addr.rpartition(":")
+        channel = None
         try:
-            return asyncio.run(go())
+            channel = Channel(host, int(port), codec=_RawCodec())
+            async with channel.request(_METHOD, Cardinality.UNARY_STREAM, bytes, bytes) as call:
+                await call.send_message(build_request(prefix), end=True)
+                yield None  # established
+                async for raw in call:
+                    rec = None
+                    for f, wt, v in _fields(raw):  # GetFlowsResponse: flow=1 (others: node status, lost events)
+                        if f == 1 and wt == 2:
+                            try:
+                                rec = parse_flow(bytes(v), prefix)
+                            except (ValueError, IndexError, OverflowError, OSError):  # one malformed flow is skipped
+                                rec = None
+                    yield rec
+            raise FlowSourceError("hubble stream closed by the relay")
         except FlowSourceError:
             raise
-        except Exception as e:  # relay down, timeout, protocol error, malformed flow: one safe message
+        except Exception as e:  # relay down, reset, protocol error: one safe message
             raise FlowSourceError(f"hubble relay unavailable ({type(e).__name__})") from None
+        finally:
+            if channel is not None:
+                channel.close()

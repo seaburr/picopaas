@@ -47,9 +47,16 @@ async def lifespan(_app: FastAPI):
         scheduler.bootstrap_db_server()
         scheduler.bootstrap_pg_server()
         sched = scheduler.start_scheduler()
+        from app import abuse_flows
+
+        abuse_flows.start_stream()  # leader-only follow of the Hubble flow stream (no-op unless ABUSE_FLOWS_ENABLED)
     try:
         yield
     finally:
+        if sched is not None:
+            from app import abuse_flows
+
+            abuse_flows.stop_stream()
         if sched is not None:
             sched.shutdown(wait=False)
 
