@@ -96,7 +96,7 @@ def test_happy_path_returns_text_and_meters(world, fakes):
 def test_request_shape():
     from app.kaisen.llm import build_request
     kw = build_request(config.KAISEN_DEFAULT_MODEL, [], "low", role="improve")
-    assert kw["max_tokens"] == config.KAISEN_IMPROVE_MAX_TOKENS == 800 and "tools" not in kw
+    assert kw["max_tokens"] == config.KAISEN_IMPROVE_MAX_TOKENS == 4000 and "tools" not in kw
     assert "{{" not in kw["system"] and "untrusted" in kw["system"]
 
 
