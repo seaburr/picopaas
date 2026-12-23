@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
+{{ROBOTS_META}}
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#121417">
 <script src="/static/public-theme.js"></script>
@@ -12,6 +12,8 @@
 <!-- Link previews (chat apps, social): same text as the title and description above. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PicoPaaS">
+<meta property="og:url" content="{{SITE_URL}}">
+<meta property="og:image" content="{{LOGO_URL}}">
 <meta property="og:title" content="PicoPaaS: put a small project on the internet today">
 <meta property="og:description" content="Bring a container, start from a template, or describe an app and let Kaisen (in preview) build it. Get an HTTPS address, an optional MySQL database, file storage and backups. A small, approval-only platform for demos, side projects and class work.">
 <meta name="twitter:card" content="summary">
@@ -19,6 +21,112 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icon-180.png">
 <link rel="manifest" href="/static/site.webmanifest">
+<script type="application/ld+json">
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "PicoPaaS",
+  "url": "{{SITE_URL_JSON}}",
+  "logo": "{{LOGO_URL_JSON}}"
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "PicoPaaS",
+  "url": "{{SITE_URL_JSON}}",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Web",
+  "description": "A small, approval-only platform for demos, side projects and class work. Deploy a container, start from a template, or describe an app and let Kaisen (in preview) build it. Each app gets an HTTPS address, with an optional MySQL database, file storage and backups."
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+   {
+    "@type": "Question",
+    "name": "What is PicoPaaS?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "PicoPaaS is a small platform that runs one Docker image per app on its own HTTPS address, with an optional database, file storage and backups. It is meant for demos, side projects and class work, and access is approved by hand."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "What can I deploy?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Any web app packaged as a Docker image on a public registry such as GHCR or Docker Hub, as long as it runs as a non-root user and listens on a port. You can also start from a ready-made template or have Kaisen build an app for you."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "What do I get with each app?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Each app gets an HTTPS address, 384 MB of memory, 0.2 of a CPU core, 250 MB of temporary disk and an image of up to 512 MB. You can add a 50 MB MySQL database, a 100 MB S3-compatible bucket, an opt-in 1 GB persistent volume, and daily or weekly backups."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "What is Kaisen?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Kaisen is an AI app builder inside PicoPaaS, currently in preview. You describe a small app in plain words, and it writes the app, runs tests and deploys it as an ordinary PicoPaaS app, using your own Anthropic API key."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Can I run PicoPaaS on my own cloud?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes. DigitalOcean Kubernetes is the reference setup, and the generic target runs PicoPaaS on any Kubernetes with Garage for blob storage and databases inside the cluster. AWS and GCP support is planned."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "How do I report abuse?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Email the abuse contact listed in the footer of this page, or the contact in /.well-known/security.txt."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Can I run a production service here?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "No. This is a dev and test platform with no uptime guarantee. Please don’t store personal data."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Which databases are supported?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "MySQL on the hosted platform. PostgreSQL is supported when an admin attaches a server, which a self-hosted install can do. Once added, a database can’t be switched or removed."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Can my app send email?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Not over SMTP; outbound mail ports are blocked. Use a mail provider’s HTTPS API instead."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Who restores a backup?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "You do. Restore your app's database or storage backup yourself from its health page; a safety backup of what is there now is taken first. You can also download any backup."
+    }
+   }
+  ]
+ }
+]
+</script>
 <style>
 /* Same neutral tokens as the app, plus the logo's blue-to-violet as an accent. The landing page may be louder than the app. */
 :root{--bg:#121417;--raise:#1a1d21;--raise2:#20242a;--line:#3a4048;--edge:#6b727b;--fg:#e4e4e7;--mut:#a0a5ac;--ok:#62c07f;--warn:#e0b040;--err:#f47d7a;--a1:#4d7cff;--a2:#9b6bff;--glow:rgba(91,110,255,.22);color-scheme:dark}
@@ -263,8 +371,14 @@ summary::after{content:"+";color:var(--mut);font-weight:400}details[open] summar
 
 <section class="s faq">
 <p class="kick">Good to know</p>
-<h2>Questions people ask.</h2>
+<h2>Frequently asked questions</h2>
 <div style="margin-top:20px">
+<details><summary>What is PicoPaaS?</summary><p>PicoPaaS is a small platform that runs one Docker image per app on its own HTTPS address, with an optional database, file storage and backups. It is meant for demos, side projects and class work, and access is approved by hand.</p></details>
+<details><summary>What can I deploy?</summary><p>Any web app packaged as a Docker image on a public registry such as GHCR or Docker Hub, as long as it runs as a non-root user and listens on a port. You can also start from a ready-made template or have Kaisen build an app for you.</p></details>
+<details><summary>What do I get with each app?</summary><p>Each app gets an HTTPS address, 384 MB of memory, 0.2 of a CPU core, 250 MB of temporary disk and an image of up to 512 MB. You can add a 50 MB MySQL database, a 100 MB S3-compatible bucket, an opt-in 1 GB persistent volume, and daily or weekly backups.</p></details>
+<details><summary>What is Kaisen?</summary><p>Kaisen is an AI app builder inside PicoPaaS, currently in preview. You describe a small app in plain words, and it writes the app, runs tests and deploys it as an ordinary PicoPaaS app, using your own Anthropic API key.</p></details>
+<details><summary>Can I run PicoPaaS on my own cloud?</summary><p>Yes. DigitalOcean Kubernetes is the reference setup, and the generic target runs PicoPaaS on any Kubernetes with Garage for blob storage and databases inside the cluster. AWS and GCP support is planned.</p></details>
+<details><summary>How do I report abuse?</summary><p>Email the abuse contact listed in the footer of this page, or the contact in /.well-known/security.txt.</p></details>
 <details><summary>Can I run a production service here?</summary><p>No. This is a dev and test platform with no uptime guarantee. Please don&rsquo;t store personal data.</p></details>
 <details><summary>Which databases are supported?</summary><p>MySQL on the hosted platform. PostgreSQL is supported when an admin attaches a server, which a self-hosted install can do. Once added, a database can&rsquo;t be switched or removed.</p></details>
 <details><summary>Can my app send email?</summary><p>Not over SMTP; outbound mail ports are blocked. Use a mail provider&rsquo;s HTTPS API instead.</p></details>
