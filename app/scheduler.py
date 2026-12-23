@@ -212,12 +212,40 @@ def security_alerts_job() -> None:
 
     session = SessionLocal()
     try:
+        if config.ABUSE_TRAFFIC_ENABLED:
+            from app import abuse_signals
+            from app.dependencies import get_kube
+
+            try:
+                abuse_signals.sample_traffic(session, get_kube(), security_alerts._now())
+            except Exception:
+                session.rollback()
+                log.exception("abuse traffic sampling failed")
         n = security_alerts.run(session)
         if n:
             log.info("security alerts: %d opened or updated", n)
     except Exception:
         session.rollback()
         log.exception("security alerts job failed")
+    finally:
+        session.close()
+
+
+def abuse_flows_job() -> None:
+    """Leader-only: outbound scan / brute-force alerts from Hubble flows (app/abuse_flows.py). Admin alerts only."""
+    if not config.ABUSE_FLOWS_ENABLED or not try_acquire_leader():
+        return
+    from app import abuse_flows
+    from app.dependencies import get_flow_source
+
+    session = SessionLocal()
+    try:
+        n = abuse_flows.run(session, get_flow_source())
+        if n:
+            log.info("abuse flows: %d alerts opened or updated", n)
+    except Exception:
+        session.rollback()
+        log.exception("abuse flows job failed")
     finally:
         session.close()
 
@@ -492,6 +520,9 @@ def start_scheduler() -> BackgroundScheduler:
                   next_run_time=now + timedelta(minutes=5))
     sched.add_job(security_alerts_job, "interval", seconds=config.SECURITY_ALERT_POLL_SECONDS, max_instances=1,
                   coalesce=True, id="security_alerts", next_run_time=now + timedelta(seconds=90))
+    if config.ABUSE_FLOWS_ENABLED:
+        sched.add_job(abuse_flows_job, "interval", seconds=config.ABUSE_FLOWS_POLL_SECONDS, max_instances=1,
+                      coalesce=True, id="abuse_flows", next_run_time=now + timedelta(seconds=120))
     sched.add_job(kaisen_upload_sweep_job, "interval", hours=1, max_instances=1, coalesce=True, id="kaisen_upload_sweep",
                   next_run_time=now + timedelta(minutes=10))
     sched.add_job(notifications_job, "interval", seconds=config.NOTIFY_POLL_SECONDS, max_instances=1, coalesce=True,

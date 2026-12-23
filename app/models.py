@@ -334,6 +334,19 @@ class AppMetricSample(Base):
     per_pod: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
 
+class AppTrafficSample(Base):
+    """Cumulative pod network counters of an app (sum over its pods, kubelet /stats/summary) at `ts`. Counters reset when
+    a pod restarts, so consumers (app/abuse_signals.py) sum only the non-negative deltas between consecutive samples."""
+    __tablename__ = "app_traffic_samples"
+    __table_args__ = (Index("ix_app_traffic_samples_app_ts", "app_id", "ts"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    app_id: Mapped[int] = mapped_column(ForeignKey("apps.id", ondelete="CASCADE"), nullable=False)
+    ts: Mapped[datetime] = mapped_column(nullable=False)
+    rx_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    tx_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
 class AppEnvVar(Base):
     __tablename__ = "app_env_vars"
     __table_args__ = (UniqueConstraint("app_id", "key", name="uq_app_env_vars_app_id_key"),)
@@ -585,7 +598,7 @@ class SecurityAlert(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(48), nullable=False)
     severity: Mapped[str] = mapped_column(String(8), nullable=False)  # high | medium | low
-    subject_type: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # user | api_key | project
+    subject_type: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # user | api_key | project | app
     subject_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     message: Mapped[str] = mapped_column(String(255), nullable=False)
     evidence: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)

@@ -619,6 +619,41 @@ class KubeClientProvider(KubeProvider):
         text = self.core.read_namespaced_pod_log(name=pod, namespace=namespace, container=container, **kw)
         return [ln[:MAX_LOG_LINE] for ln in (text or "").splitlines()]
 
+    def pod_network_totals(self) -> dict[str, tuple[int, int]]:
+        """Per-app-namespace rx/tx from each node's kubelet /stats/summary (https://<node InternalIP>:10250, the platform
+        ServiceAccount token; the kubelet authorizes it as `get nodes/stats`, NOT nodes/proxy). Any unreadable node raises."""
+        import httpx
+        from kubernetes import client
+
+        _load_config()
+        token_path = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+        ca_path = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+        with open(token_path, encoding="utf-8") as fh:
+            token = fh.read().strip()
+        verify: Any = ca_path if app_config.ABUSE_KUBELET_TLS_VERIFY else False
+        ips = []
+        for n in client.CoreV1Api().list_node().items:
+            addrs = {a.type: a.address for a in (n.status.addresses or [])}
+            ips.append(addrs.get("InternalIP") or addrs.get("ExternalIP"))
+        totals: dict[str, list[int]] = {}
+        with httpx.Client(verify=verify, timeout=app_config.ABUSE_KUBELET_TIMEOUT_S,
+                          headers={"Authorization": f"Bearer {token}"}) as http:
+            for ip in ips:
+                if not ip:
+                    raise RuntimeError("node without an address")
+                r = http.get(f"https://{ip}:{app_config.ABUSE_KUBELET_PORT}/stats/summary")
+                r.raise_for_status()
+                for pod in r.json().get("pods") or []:
+                    ns = (pod.get("podRef") or {}).get("namespace") or ""
+                    if not ns.startswith("app-"):
+                        continue
+                    net = pod.get("network") or {}
+                    ifaces = net.get("interfaces") or [net]
+                    t = totals.setdefault(ns, [0, 0])
+                    t[0] += sum(int(i.get("rxBytes") or 0) for i in ifaces)
+                    t[1] += sum(int(i.get("txBytes") or 0) for i in ifaces)
+        return {ns: (v[0], v[1]) for ns, v in totals.items()}
+
     def cluster_snapshot(self) -> dict[str, Any]:
         """Nodes + non-terminated pods (+ metrics.k8s.io usage when available). Read-only, resources only."""
         import datetime as dt

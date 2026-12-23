@@ -341,9 +341,11 @@ def purge(db: Session, now: datetime) -> int:
 
 def run(db: Session, now: Optional[datetime] = None) -> int:
     """Evaluate every rule once. A failing rule is logged and skipped. Returns the number of alerts opened or merged."""
+    from app import abuse_signals  # late: abuse_signals imports Finding from this module
+
     now = now or _now()
     changed = 0
-    for rule in RULES:
+    for rule in (*RULES, *abuse_signals.RULES):
         try:
             for f in rule(db, now):
                 if upsert(db, f) is not None:

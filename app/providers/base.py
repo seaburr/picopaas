@@ -12,7 +12,7 @@ import re
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Optional
 
 
@@ -219,6 +219,12 @@ class KubeProvider(ABC):
     def pod_events(self, namespace: str, pod: str) -> list[dict[str, Any]]:
         """Kubernetes Events about `pod` in an APP namespace, oldest first: [{"at": datetime|None (UTC), "type",
         "reason", "count": int, "message"}]. Raises LookupError if the pod isn't in that namespace."""
+        raise NotImplementedError
+
+    def pod_network_totals(self) -> dict[str, tuple[int, int]]:
+        """Cumulative pod network bytes per APP namespace: {"app-12": (rx_bytes, tx_bytes)} summed over its pods (kubelet
+        /stats/summary; counters reset when a pod restarts). Raises if any node could not be read, so a partial sum never
+        looks like a traffic spike. Used only by the abuse signals (app/abuse_signals.py)."""
         raise NotImplementedError
 
     def platform_pods(self) -> list[dict[str, Any]]:
@@ -506,3 +512,27 @@ class Notifier(ABC):
     def post(self, url: str, body: bytes, headers: dict[str, str]) -> int:
         """POST `body` to `url` once and return the HTTP status. Must refuse non-public destinations at connect time,
         follow no redirects, and use a short timeout. Raises NotifyError."""
+
+
+class FlowSourceError(Exception):
+    """Recent network flows could not be read (relay down, timeout, bad reply). `message` is short and safe to log."""
+
+
+@dataclass(frozen=True)
+class FlowRecord:
+    """One egress flow from a tenant pod. `dst` is held in memory for counting only and is never stored."""
+
+    namespace: str
+    dst: str
+    dst_port: int
+    verdict: str  # "forwarded" | "dropped"
+    at: datetime  # naive UTC
+    new_connection: bool = True  # TCP SYN (not SYN-ACK); dropped flows may be any protocol
+
+
+class FlowSource(ABC):
+    @abstractmethod
+    def recent_flows(self, since: datetime, max_flows: int) -> list[FlowRecord]:
+        """Egress flows from namespaces starting with the tenant prefix to the internet (world identity) newer than
+        `since` (naive UTC): new TCP connections (SYN, not replies) and flows dropped by policy; at most `max_flows`
+        per kind, newest first. Raises FlowSourceError."""

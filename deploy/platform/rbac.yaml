@@ -122,6 +122,13 @@ rules:
   - apiGroups: ["metrics.k8s.io"]
     resources: ["nodes", "pods"]
     verbs: ["get", "list"]
+
+  # Abuse signals (ABUSE_TRAFFIC_ENABLED=1): the kubelet authorizes GET /stats/summary on :10250 as `get nodes/stats`.
+  # Deliberately NOT nodes/proxy (that subresource can reach kubelet exec/attach and is a known privilege escalation).
+  # nodes/stats only serves read-only stats endpoints. Harmless while the feature is off.
+  - apiGroups: [""]
+    resources: ["nodes/stats"]
+    verbs: ["get"]
 ---
 # The platform's own namespace: grants picopaas-app-ns (incl. the secrets/deployments/... it used to hold cluster-wide)
 # inside picopaas-system, so narrowing picopaas-reconciler above doesn't change what the SA can do there.

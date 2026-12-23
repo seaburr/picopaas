@@ -6,6 +6,9 @@ from typing import Any, Optional
 
 from app.providers.backup import BackupJobSpec, BackupRunner, BackupRunnerError, JobStatus
 from app.providers.base import (
+    FlowRecord,
+    FlowSource,
+    FlowSourceError,
     ImageInfo,
     ImageProcessError,
     ImageProcessor,
@@ -33,6 +36,9 @@ class FakeKubeProvider(KubeProvider):
         self.statuses: dict[str, str] = {}
         self.snapshot: dict[str, Any] = {"nodes": [], "pods": [], "metrics_available": True, "errors": []}
         self.snapshot_calls = 0
+        self.network_totals: dict[str, tuple[int, int]] = {}  # ns -> (rx, tx) returned by pod_network_totals()
+        self.network_error: Optional[Exception] = None
+        self.network_calls = 0
         # (ns, pod) -> {"containers": [..], "lines": {container: [lines]}} for platform_pods()/platform_log()
         self.platform_pod_data: dict[tuple[str, str], dict[str, Any]] = {}
         self.platform_log_calls: list[tuple] = []
@@ -157,6 +163,12 @@ class FakeKubeProvider(KubeProvider):
         if data is None or container not in data["containers"]:
             raise LookupError(pod)
         return list(data.get("lines", {}).get(container, []))[-tail:]
+
+    def pod_network_totals(self) -> dict[str, tuple[int, int]]:
+        self.network_calls += 1
+        if self.network_error is not None:
+            raise self.network_error
+        return dict(self.network_totals)
 
     def cluster_snapshot(self) -> dict[str, Any]:
         self.snapshot_calls += 1
@@ -682,3 +694,18 @@ class FakeNotifier(Notifier):
         if isinstance(nxt, Exception):
             raise nxt
         return nxt
+
+
+class FakeFlowSource(FlowSource):
+    """Returns `flows` (filtered by `since`); set `error` to a FlowSourceError to simulate the relay being down."""
+
+    def __init__(self, flows: Optional[list[FlowRecord]] = None) -> None:
+        self.flows: list[FlowRecord] = list(flows or [])
+        self.error: Optional[FlowSourceError] = None
+        self.calls: list[tuple[Any, int]] = []
+
+    def recent_flows(self, since, max_flows):
+        self.calls.append((since, max_flows))
+        if self.error is not None:
+            raise self.error
+        return [f for f in self.flows if f.at >= since][:max_flows]
