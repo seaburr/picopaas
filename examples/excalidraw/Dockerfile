@@ -5,4 +5,5 @@ FROM excalidraw/excalidraw:latest AS site
 FROM nginxinc/nginx-unprivileged:stable-alpine
 COPY --from=site /usr/share/nginx/html /usr/share/nginx/html
 COPY default.conf /etc/nginx/conf.d/default.conf
+USER 10001
 EXPOSE 8080

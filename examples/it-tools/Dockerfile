@@ -8,4 +8,5 @@ FROM nginxinc/nginx-unprivileged:stable-alpine
 COPY --from=site /usr/share/nginx/html /usr/share/nginx/html
 # Single-page app: unknown paths fall back to index.html (same rule as upstream's nginx.conf).
 COPY default.conf /etc/nginx/conf.d/default.conf
+USER 10001
 EXPOSE 8080

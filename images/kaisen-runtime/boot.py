@@ -872,7 +872,7 @@ def main() -> int:
     log("phase 4/4: starting the app")
     sys.stdout.flush()
     os.chdir(root)
-    os.execvpe("sh", ["sh", "-c", manifest["start"]], env)
+    os.execvpe("sh", ["sh", "-c", manifest["start"]], env)  # nosemgrep: python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args  # by design: this runtime runs the tenant's own start command inside its own sandbox pod
     return 0  # unreachable
 
 
