@@ -193,6 +193,13 @@ def require_admin_stop(request: Request, current_user: models.User = Depends(req
     return current_user
 
 
+def get_flow_source():
+    """Hubble relay flow reader for app/abuse_flows.py (tests pass a FakeFlowSource straight to `run`)."""
+    from app.providers.hubble import HubbleFlowSource
+
+    return HubbleFlowSource()
+
+
 def get_notifier():
     """Real HTTPS notifier (tests override with FakeNotifier)."""
     from app.providers.notify import HttpNotifier

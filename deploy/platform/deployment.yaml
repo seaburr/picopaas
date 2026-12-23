@@ -67,6 +67,13 @@ spec:
           envFrom:
             - secretRef:
                 name: picopaas-env
+          env:
+            # Outbound scan/brute-force alerts from Hubble flows (docs/ADMIN_GUIDE.md "Security alerts"). Needs no NetworkPolicy:
+            # picopaas-system has no egress policy for this pod, and kube-system has none on hubble-relay (checked 2026-12-23).
+            - {name: ABUSE_FLOWS_ENABLED, value: "1"}
+            # Per-app rx/tx from each kubelet's /stats/summary (nodes/stats get, rbac.yaml). Chas approved 2026-12-23.
+            # DOKS kubelets use serverTLSBootstrap (cert from the cluster CA) and Webhook authn/authz (checked 2026-12-23).
+            - {name: ABUSE_TRAFFIC_ENABLED, value: "1"}
           resources:
             requests:
               cpu: 50m
