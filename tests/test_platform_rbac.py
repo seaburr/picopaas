@@ -89,7 +89,7 @@ def test_cluster_wide_role_is_exactly_the_documented_set(roles):
     got = {(g, r) for rule in roles["picopaas-reconciler"] for g in rule["apiGroups"] for r in rule["resources"]}
     assert got == {
         ("", "namespaces"), ("rbac.authorization.k8s.io", "rolebindings"), ("rbac.authorization.k8s.io", "clusterroles"),
-        ("", "pods"), ("", "pods/log"), ("", "events"), ("", "nodes"), ("metrics.k8s.io", "nodes"), ("metrics.k8s.io", "pods"),
+        ("", "pods"), ("", "pods/log"), ("", "events"), ("", "nodes"), ("", "nodes/stats"), ("metrics.k8s.io", "nodes"), ("metrics.k8s.io", "pods"),
     }
     bind = [r for r in roles["picopaas-reconciler"] if "clusterroles" in r["resources"]]
     assert bind == [{"apiGroups": ["rbac.authorization.k8s.io"], "resources": ["clusterroles"], "verbs": ["bind"],
