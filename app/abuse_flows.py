@@ -28,6 +28,7 @@ from typing import Callable, Optional
 from sqlalchemy.orm import Session
 
 from app import config
+from app.abuse_signals import deleted_app_ids
 from app.providers.base import FlowRecord, FlowSource, FlowSourceError
 from app.security_alerts import Finding, _now, upsert
 
@@ -391,7 +392,11 @@ def run(db: Session, now: Optional[datetime] = None, agg: Optional[FlowAggregato
     now = now or _now()
     changed = 0
     try:
-        for f in agg.evaluate(now):
+        findings = agg.evaluate(now)
+        gone = deleted_app_ids(db, {int(f.subject_id) for f in findings})  # a deleted app's namespace must not alert
+        for f in findings:
+            if int(f.subject_id) in gone:
+                continue
             if upsert(db, f) is not None:
                 changed += 1
         db.commit()

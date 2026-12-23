@@ -345,6 +345,11 @@ def run(db: Session, now: Optional[datetime] = None) -> int:
 
     now = now or _now()
     changed = 0
+    try:
+        abuse_signals.purge_deleted_app_samples(db)
+    except Exception:
+        db.rollback()
+        log.exception("purging samples of deleted apps failed")
     for rule in (*RULES, *abuse_signals.RULES):
         try:
             for f in rule(db, now):

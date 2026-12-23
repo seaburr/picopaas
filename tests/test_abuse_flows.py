@@ -484,3 +484,12 @@ def test_real_stream_closed_by_relay_is_a_flow_source_error():
 def test_real_source_unreachable_maps_to_flow_source_error():
     with pytest.raises(FlowSourceError):
         _collect("127.0.0.1:1", 1)
+
+
+def test_deleted_app_namespace_does_not_alert(db_session):
+    from tests.test_abuse_signals import make_app
+    gone, live = make_app(db_session), make_app(db_session)
+    gone.deleted_at = NOW
+    db_session.commit()
+    run(db_session, conns(f"app-{gone.id}", config.ABUSE_SCAN_DISTINCT_DSTS) + conns(f"app-{live.id}", config.ABUSE_SCAN_DISTINCT_DSTS))
+    assert {a.subject_id for a in alerts(db_session)} == {str(live.id)}

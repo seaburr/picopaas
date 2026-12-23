@@ -78,6 +78,24 @@ def rule_image_denylist(db: Session, now: datetime) -> list[Finding]:
     return out
 
 
+def purge_deleted_app_samples(db: Session) -> int:
+    """Delete metric and traffic samples of soft-deleted apps (the FK cascade only fires on a hard delete)."""
+    gone = select(models.App.id).where(models.App.deleted_at.is_not(None))
+    n = 0
+    for model in (models.AppMetricSample, models.AppTrafficSample):
+        n += db.execute(delete(model).where(model.app_id.in_(gone))).rowcount or 0
+    db.commit()
+    return n
+
+
+def deleted_app_ids(db: Session, ids) -> set[int]:
+    """Subset of `ids` that are soft-deleted apps."""
+    ids = list(ids)
+    if not ids:
+        return set()
+    return set(db.scalars(select(models.App.id).where(models.App.id.in_(ids), models.App.deleted_at.is_not(None))))
+
+
 # Traffic ---------------------------------------------------------------------------------------------------------
 def sample_traffic(db: Session, kube: KubeProvider, now: datetime) -> int:
     """Store one cumulative rx/tx row per live app from the kubelet counters, then prune old rows. A failed read (any
@@ -122,8 +140,9 @@ def rules_traffic(db: Session, now: datetime) -> list[Finding]:
     for app_id, ts, rx, tx in db.execute(
             select(models.AppTrafficSample.app_id, models.AppTrafficSample.ts, models.AppTrafficSample.rx_bytes,
                    models.AppTrafficSample.tx_bytes)
-            .where(models.AppTrafficSample.ts >= now - window).order_by(models.AppTrafficSample.app_id,
-                                                                        models.AppTrafficSample.ts)):
+            .join(models.App, models.App.id == models.AppTrafficSample.app_id)
+            .where(models.AppTrafficSample.ts >= now - window, models.App.deleted_at.is_(None))
+            .order_by(models.AppTrafficSample.app_id, models.AppTrafficSample.ts)):
         by[app_id].append((ts, rx, tx))
     out = []
     hours = config.ABUSE_PROXY_WINDOW_H
@@ -171,7 +190,9 @@ def rule_cpu_pinned(db: Session, now: datetime) -> list[Finding]:
     by: dict[int, list] = defaultdict(list)
     for app_id, ts, cpu, pods, per_pod in db.execute(
             select(models.AppMetricSample.app_id, models.AppMetricSample.ts, models.AppMetricSample.cpu_m,
-                   models.AppMetricSample.pods, models.AppMetricSample.per_pod).where(models.AppMetricSample.ts >= start)
+                   models.AppMetricSample.pods, models.AppMetricSample.per_pod)
+            .join(models.App, models.App.id == models.AppMetricSample.app_id)
+            .where(models.AppMetricSample.ts >= start, models.App.deleted_at.is_(None))
             .order_by(models.AppMetricSample.app_id, models.AppMetricSample.ts)):
         busiest = _busiest_pod_cpu(per_pod)
         by[app_id].append((ts, busiest if busiest is not None else cpu / max(pods, 1)))  # (ts, CPU of the pod that counts)

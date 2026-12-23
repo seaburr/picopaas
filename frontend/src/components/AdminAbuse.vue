@@ -194,7 +194,7 @@ const sevTone = (s: SecurityAlertSeverity) => ALERT_SEVERITY[s]
       <div v-else-if="detail" class="space-y-4">
         <p v-if="detailError" role="alert" class="alert-error">{{ detailError }}</p>
         <section class="space-y-1">
-          <h2 class="section-title flex flex-wrap items-center gap-x-2"><span class="mono">{{ detail.name }}</span> <StatusBadge :status="detail.status" /></h2>
+          <h2 class="section-title flex flex-wrap items-center gap-x-2"><span class="mono">{{ detail.name }}</span> <StatusBadge v-if="!detail.deleted" :status="detail.status" /><span v-else class="st tone-err"><span class="dot dot-err" aria-hidden="true" />deleted</span></h2>
           <p class="meta mono">{{ detail.hostname }} · {{ detail.image }}</p>
           <p v-if="detail.denylist_match" class="st tone-warn text-sm"><span class="dot dot-warn" aria-hidden="true" />Image matches the proxy list ({{ detail.denylist_match }}).</p>
           <p class="text-sm text-zinc-300">
@@ -207,6 +207,8 @@ const sevTone = (s: SecurityAlertSeverity) => ALERT_SEVERITY[s]
 
         <div class="flex flex-wrap items-center gap-2">
           <IconButton label="Acknowledge all alerts for this app" text="Acknowledge all" sm :disabled="openAlerts(detail).length === 0" :busy="busy === 'all'" @click="ackAll(detail)" />
+          <IconButton v-if="detail.deleted" label="Open owner in the Users tab" text="Open in Users" sm :to="`/admin?q=${encodeURIComponent(detail.owner_email)}`" />
+          <template v-else>
           <IconButton v-if="detail.status !== 'suspended'" label="Suspend app" text="Suspend app" sm danger @click="emit('suspend-app', detail.app_id, detail.name)" />
           <IconButton v-else-if="detail.suspended_via === 'admin'" label="Unsuspend app" text="Unsuspend app" sm @click="emit('unsuspend-app', detail.app_id, detail.name)" />
           <template v-if="!detail.owner_is_admin">
@@ -215,6 +217,7 @@ const sevTone = (s: SecurityAlertSeverity) => ALERT_SEVERITY[s]
           </template>
           <IconButton :href="`https://${detail.hostname}`" label="Open app in a new tab" text="Open app" sm />
           <IconButton :to="`/admin?q=${encodeURIComponent(detail.owner_email)}`" label="Open owner in the Users tab" text="Open in Users" sm />
+          </template>
         </div>
 
         <section class="sec" aria-label="Alerts">
@@ -320,7 +323,8 @@ const sevTone = (s: SecurityAlertSeverity) => ALERT_SEVERITY[s]
               </td>
               <td data-label="Owner" class="mono break-all text-zinc-300">{{ r.owner_email }} <span class="meta">#{{ r.owner_id }}</span></td>
               <td data-label="State">
-                <StatusBadge :status="r.status" />
+                <span v-if="r.deleted" class="st tone-err"><span class="dot dot-err" aria-hidden="true" />deleted</span>
+                <StatusBadge v-else :status="r.status" />
                 <div v-if="r.owner_status === 'suspended'" class="st tone-err text-xs"><span class="dot dot-err" aria-hidden="true" />owner suspended</div>
               </td>
               <td data-label="Signals" class="max-md:items-start">

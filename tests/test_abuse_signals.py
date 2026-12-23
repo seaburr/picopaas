@@ -300,3 +300,33 @@ def test_cpu_rule_is_one_or_two_queries(db_session):
     event.listen(db_session.get_bind(), "before_cursor_execute", lambda *args: stmts.append(args[2]))
     abuse_signals.rule_cpu_pinned(db_session, NOW)
     assert len(stmts) <= 4  # samples, apps, plus the cached settings reads; never per app
+
+
+def _soft_delete(db, app_):
+    app_.deleted_at = NOW
+    db.commit()
+
+
+def test_rules_skip_soft_deleted_apps(db_session):
+    live, gone = make_app(db_session), make_app(db_session)
+    add_cpu(db_session, live.id, lambda i: config.DEFAULT_CPU_LIMIT_M)
+    add_cpu(db_session, gone.id, lambda i: config.DEFAULT_CPU_LIMIT_M)
+    add_traffic(db_session, live.id, [(100 * 2 ** 20, 3 * GIB), (100 * 2 ** 20, 6 * GIB)])
+    add_traffic(db_session, gone.id, [(100 * 2 ** 20, 3 * GIB), (100 * 2 ** 20, 6 * GIB)])
+    _soft_delete(db_session, gone)
+    for rule in (abuse_signals.rule_cpu_pinned, abuse_signals.rules_traffic, abuse_signals.rule_image_denylist):
+        assert {f.subject_id for f in rule(db_session, NOW)} <= {str(live.id)}, rule.__name__
+    assert {f.subject_id for f in abuse_signals.rule_cpu_pinned(db_session, NOW)} == {str(live.id)}
+    assert {f.subject_id for f in abuse_signals.rules_traffic(db_session, NOW)} == {str(live.id)}
+
+
+def test_run_purges_samples_of_soft_deleted_apps_only(db_session):
+    live, gone = make_app(db_session), make_app(db_session)
+    for a in (live, gone):
+        add_cpu(db_session, a.id, lambda i: 10, hours=1)
+        add_traffic(db_session, a.id, [(0, 0), (1, 1)])
+    _soft_delete(db_session, gone)
+    security_alerts.run(db_session, NOW)
+    for model in (models.AppMetricSample, models.AppTrafficSample):
+        ids = {r[0] for r in db_session.query(model.app_id).all()}
+        assert ids == {live.id}, model

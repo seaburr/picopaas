@@ -1355,6 +1355,7 @@ export interface AbuseApp {
   project_id: number | null
   project: string | null
   status: string
+  deleted: boolean
   open_kinds: { kind: string; severity: SecurityAlertSeverity }[]
   max_severity: SecurityAlertSeverity | null
   open_alerts: number

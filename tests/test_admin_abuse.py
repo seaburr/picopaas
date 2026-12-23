@@ -119,3 +119,43 @@ def test_list_query_budget_is_flat(world, db_session):
     for i in ids[1:]:
         _alert(db_session, i, "outbound_port_scan", "high")
     assert queries() == one <= 8
+
+
+def _delete(db, app_id):
+    db.get(models.App, app_id).deleted_at = _now()
+    db.commit()
+
+
+def test_deleted_app_alerts_are_listed_and_match_the_summary(world, db_session):
+    admin, user = world
+    a1, a2 = _mk(user, "one"), _mk(user, "two")
+    _alert(db_session, a1, "cpu_pinned")
+    _alert(db_session, a2, "cpu_pinned")
+    _delete(db_session, a2)
+    assert admin.get("/admin/abuse/summary").json()["open"] == 2
+    rows = {r["app_id"]: r for r in admin.get("/admin/abuse/apps").json()}
+    assert set(rows) == {a1, a2} and rows[a2]["deleted"] is True and rows[a1]["deleted"] is False
+    assert sum(r["open_alerts"] for r in rows.values()) == 2
+
+
+def test_deleted_app_detail_is_read_only_and_ack_all_works(world, db_session):
+    admin, user = world
+    a = _mk(user, "gone")
+    _alert(db_session, a, "cpu_pinned")
+    db_session.add(models.AppMetricSample(app_id=a, ts=_now(), cpu_m=5, mem_mi=5, pods=1))
+    db_session.commit()
+    _delete(db_session, a)
+    d = admin.get(f"/admin/abuse/apps/{a}")
+    assert d.status_code == 200
+    body = d.json()
+    assert body["deleted"] is True and len(body["alerts"]) == 1 and body["cpu"] == [] and body["traffic"] == []
+    r = admin.post(f"/admin/abuse/apps/{a}/acknowledge-all")
+    assert r.status_code == 200 and r.json() == {"acknowledged": 1}
+    assert admin.get("/admin/abuse/summary").json()["open"] == 0
+    assert db_session.query(models.AuditLog).filter_by(action="abuse.acknowledge_all", target_id=str(a)).count() == 1
+
+
+def test_unknown_app_is_still_404(world):
+    admin, _ = world
+    assert admin.get("/admin/abuse/apps/99999").status_code == 404
+    assert admin.post("/admin/abuse/apps/99999/acknowledge-all").status_code == 404
