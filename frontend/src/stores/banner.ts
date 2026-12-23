@@ -7,11 +7,13 @@ import type { Banner } from '../api/admin'
 export const useBannerStore = defineStore('banner', () => {
   const banner = ref<Banner | null>(null)
   const abuseContact = ref('') // the footers' Report abuse address; empty = none published
+  const snow = ref(false) // seasonal snow overlay: server-computed (setting on and inside the date window)
   async function load() {
     try {
       const b = await apiFetch<Banner>('/api/banner')
       banner.value = b?.enabled && (b.title || b.text) ? b : null
       abuseContact.value = b?.abuse_contact ?? ''
+      snow.value = b?.snow === true
     } catch {
       banner.value = null
     }
@@ -20,6 +22,7 @@ export const useBannerStore = defineStore('banner', () => {
   function set(b: Banner) {
     banner.value = b.enabled && (b.title || b.text) ? b : null
     if (b.abuse_contact !== undefined) abuseContact.value = b.abuse_contact
+    if (b.snow !== undefined) snow.value = b.snow
   }
-  return { banner, abuseContact, load, set }
+  return { banner, abuseContact, snow, load, set }
 })

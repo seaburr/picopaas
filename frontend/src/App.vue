@@ -7,6 +7,7 @@ import AppSidebar from './components/AppSidebar.vue'
 import PlatformBanner from './components/PlatformBanner.vue'
 import PasswordBanner from './components/PasswordBanner.vue'
 import GettingStartedDialog from './components/GettingStartedDialog.vue'
+import SnowOverlay from './components/SnowOverlay.vue'
 import ToastHost from './components/ToastHost.vue'
 
 // Last-resort boundary: a view that throws while rendering shows this instead of a blank page.
@@ -56,5 +57,6 @@ const shell = computed(() => ready.value && !BARE.has(route.path))
     </div>
   </div>
   <GettingStartedDialog />
+  <SnowOverlay v-if="bannerStore.snow" />
   <ToastHost />
 </template>

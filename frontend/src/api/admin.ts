@@ -17,7 +17,7 @@ export const patchDbServer = (id: number, payload: { status?: string; max_databa
 // 204; 409 when the server still holds databases (detail says how many).
 export const detachDbServer = (id: number) => apiFetch<void>(`/admin/db-servers/${id}`, { method: 'DELETE' })
 
-export interface Banner { enabled: boolean; level: 'info' | 'warning'; title: string; text: string; abuse_contact?: string }
+export interface Banner { enabled: boolean; level: 'info' | 'warning'; title: string; text: string; abuse_contact?: string; snow?: boolean }
 export const getAdminBanner = () => apiFetch<Banner>('/admin/banner')
 export const putAdminBanner = (b: Banner) => apiFetch<Banner>('/admin/banner', { method: 'PUT', body: JSON.stringify(b) })
 
