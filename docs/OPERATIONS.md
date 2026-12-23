@@ -39,6 +39,7 @@ The leader sweeps every 10 minutes (`app/backup_sweeper.py`): see `sweeper` in `
 - **Runtime image**: `images/kaisen-runtime/` (Dockerfile, `boot.py`, `smoke-local.sh` for a real project bundle, `ci-smoke.sh` for CI). `.github/workflows/kaisen-runtime-image.yml` builds on changes to that folder (or by hand), smoke-tests a static bundle served from the runner (expects HTTP 200), and pushes `ghcr.io/seaburr/picopaas-kaisen-runtime:<sha>` and `:latest`. One-time: make the package Public (GitHub > Packages > picopaas-kaisen-runtime).
 - **Re-pin** (after every republish you want live; the platform reads `KAISEN_RUNTIME_IMAGE` from `picopaas-env`, digest-pinned like `BACKUP_IMAGE`): run the `bootstrap` workflow (optional input `kaisen_runtime_image_digest`, else it resolves `:latest`). Bootstrap needs Chas's approval. If the package doesn't exist yet the run warns and leaves `KAISEN_RUNTIME_IMAGE` empty (Kaisen deploys stay off). Existing preview apps keep their old image until redeployed.
 - **Worker** `kaisen-worker` (`deploy/platform/kaisen-worker.yaml`, applied by `deploy.yml` with every platform image): 1 replica, `Recreate`, 50m/128Mi requests, 250m/384Mi limits; same image and `picopaas-env` as the API pods but `KAISEN_WORKER=1`, `RECONCILER_ENABLED=0`; no Service/Ingress; own ServiceAccount with no token. Egress NetworkPolicy `kaisen-worker-egress`: DNS, managed DB CIDR (3306/25060), internet 443 (private ranges excluded), Traefik pods (probes of the public URL). If a call is blocked, add the narrowest rule there.
+- **API pods CPU limit**: `deploy/platform/deployment.yaml` limit is 1000m (was 250m; request stays 50m, memory 192Mi/384Mi unchanged). Why: 2026-12-22 SRE saw CFS throttling in 9-23% of periods at 250m (idle burn ~46m/pod, ~64 ms CPU per /apps/{id}) while the node sat at 19% CPU. Rollback: set `cpu: 250m` back and push (or `kubectl -n picopaas-system set resources deployment/picopaas --limits=cpu=250m`; the next deploy overwrites it).
 - **Heartbeat contract**: a DB-free heartbeat thread touches `/tmp/kaisen-worker-heartbeat` every 30 s, but only while the worker's main loop has made progress within `KAISEN_HANG_SECONDS` + 120 s (see `KAISEN_OPS.md` section 2); the liveness probe restarts the pod when the file is missing or older than 120 s (first check after 90 s).
 - **Rollback**: `kubectl -n picopaas-system scale deployment/kaisen-worker --replicas=0` (builds pause, API unaffected) or delete the Deployment/NetworkPolicy; revert the commit to stop `deploy.yml` re-creating it.
 
@@ -142,3 +143,50 @@ Secret-less pod (`deploy/platform/kaisen-imgproc.yaml`, same image, `python -m a
 - `deploy.yml` applies the file (its kubeconfig is cluster-admin via doctl, so cluster-scoped PriorityClasses are fine; no bootstrap run needed). The platform ServiceAccount itself needs no PriorityClass permission: pods only reference the class by name, and admission checks it.
 - App namespaces' `app-quota` has no `scopeSelector` on priority classes, so nothing blocks pods from using `picopaas-job`.
 - Rollback: a pod naming a missing class is rejected, so remove the reference first, then `kubectl delete priorityclass picopaas-job`.
+
+## Performance budgets
+Owner: the `performance-engineer` agent. Tests fail when a budget is broken; a deliberate exception is recorded in the ledger.
+
+### Production baseline (SRE, 2026-12-22, before phase 2 and the CPU limit change)
+Median TTFB: `/auth/me` 175 ms, `/projects` 220, `/apps` 216, `/apps/{id}` 308 (max 551), `/apps/{id}/wiring` 339 (max 1.3 s), logs 307 (max 3.4 s). Network floor (`/healthz`, banner, static) ~115 ms, so the app's own share was 60-225 ms. Database round trip 0.9 ms, 5-10 queries per call. API pods were throttled by CFS in 9-23% of periods at a 250m CPU limit (now 1000m; deployed with the next push). Local profile: app Python is 1-5 ms per request, so the rest was a Kubernetes log read per `GET /apps/{id}` (removed), lazy loads, per-project counts and CPU throttling. Re-measure after the deploy and replace these numbers.
+
+### Measured 2026-12-22 after perf push (6952b44, 889c4e1, CPU limit 1000m)
+One location, 10 samples per endpoint, `curl time_starttransfer`, test account, app 307, run right after deploy. Floor (`/healthz`) p50 113-117 ms.
+| Endpoint | p50 before (SRE) | p50 after | p95 after | max after |
+|---|---|---|---|---|
+| `/auth/me` | 175 | 167 | 314 | 314 |
+| `/projects` | 220 | 170 | 209 | 209 |
+| `/apps` | 216 | 176 | 274 | 274 |
+| `/apps/{id}` | 308 (max 551) | 175 | 300 | 300 |
+| `/apps/{id}/advice` | 228 | 183 | 596 | 596 |
+| `/apps/{id}/wiring` | 339 (max 1259) | 171 | 193 | 193 |
+| `/apps/{id}/logs` | 307 (max 3395) | 179 | 212 | 212 |
+| `/bootstrap` (new) | n/a | 165 | 187 | 187 |
+- App share over the floor is now ~50-70 ms for every route (was 60-225). Only `/auth/me` and `/apps` are not under the 200 ms budget by much; `/apps/{id}` and `/wiring` are still above the 250 ms target only at the p95 tail, so their p50 meets it.
+- 304 revalidation: `/apps`, `/projects`, `/auth/me` return 304 with their ETag. `/apps/{id}` 304 on 4 of 10 tries: its ETag changes between identical requests (two values seen across 5 calls), so the body has a time-varying field. Latency of a 304 (160-200 ms) is the same as a 200 here, so the gain is bytes, not time. Follow-up for the performance-engineer: find the field that flaps.
+- Static: entry JS 155 KB raw, 54.5 KB br, 56.4 KB gzip; CSS 74.9 KB raw, 13.0 KB br, 13.8 KB gzip. `content-encoding: br` is served when asked; assets are under `/static/assets/`, `cache-control: no-cache`.
+- First load (Playwright spec budgets, not re-run live): `/apps` 5 -> at most 3 calls, `/apps/:id` 13 -> at most 11. Estimated time to data (sum of sequential tiers at the p50s): `/apps` about 175+220+216 = 610 ms before, about 165 + 176 (parallel warm fetch) = 340 ms now; `/apps/:id` about 175+220+308 = 700 ms before, about 340 ms now. Estimates, not a browser trace.
+- Not measured: API pod CFS throttling (no kubeconfig context for the platform cluster here; only docker-desktop and unrelated clusters). Re-check with `cpu.stat` from the SRE side.
+
+### Budgets
+| What | Budget | Enforced by |
+|---|---|---|
+| Queries per request (SQLite, 1 project, 1 app) | `/auth/me` 3, `/projects` 4, `/apps` 7, `/apps/{id}` 6, `/apps/{id}/wiring` 7 (phase 2 started at 5, 8, 7, 8, 10) | `tests/test_perf_budgets.py` |
+| Queries do not grow with data | `/apps` and `/projects` flat as apps/projects grow; reconciler tick flat in apps | `tests/test_db_scaling.py`, `tests/test_perf_budgets.py` |
+| Kubernetes on the request path | none on `/apps/{id}`, `/wiring`; logs hard-capped at 2 s with a stale fallback | `tests/test_perf_budgets.py`, `tests/test_logs_cache.py` |
+| App CPU per request (TestClient loop, 20 calls, fake kube) | under 40 ms (typical 3-8 ms) | `tests/test_perf_budgets.py::test_hot_request_cpu_budget` |
+| API calls on first load | `/apps` at most 3, `/apps/{id}` at most 11, none fetched twice | `frontend/e2e/first-load-calls.spec.ts` (`npm run test:e2e`) |
+| Static compression | brotli when the client sends `br`, else gzip; min size `STATIC_GZIP_MIN_BYTES`; JSON never compressed (BREACH) | `tests/test_static_cache.py` |
+| Live TTFB p50 (production, 8+ samples, test account) | `/auth/me`, `/projects`, `/apps` under 200 ms; `/apps/{id}`, `/wiring` under 250 ms (network floor ~115 ms included) | tracked, not CI-enforced |
+
+### Caches (all in-process, per replica, bounded)
+- Platform settings overrides: 5 s TTL per database (`platform_settings.CACHE_TTL_SECONDS`), cleared at once on the replica that handles an admin write. Other replicas can show an old value for up to 5 s.
+- Pod listing: `LOGS_POD_LIST_TTL_S` (10 s) per namespace, shared by logs and the uptime on `GET /apps/{id}`. A new pod can take up to that long to show in the uptime; logs relist once for an unknown pod.
+- Last good logs: 64 entries / 8 MiB / 300 s. Brotli bodies: 32 entries / 8 MiB, keyed by body checksum.
+- Per-user JSON is `private, no-cache` with an ETag (user id in the hash) on `/auth/me`, `/projects`, `/apps`, `/apps/{id}`, and `no-store` everywhere else. `tests/test_ux_backend.py` holds that allow-list; never `public`.
+
+### How to re-measure
+- Query counts and CPU: `python -m pytest tests/test_perf_budgets.py -q`. For a profile, run a TestClient loop under pyinstrument or cProfile and keep the output outside the repo.
+- First-load calls: `cd frontend && npm run build && npx playwright test e2e/first-load-calls.spec.ts`.
+- Bundle size: `cd frontend && npm run build` and read the gzip column for the entry JS and CSS (not yet enforced; add a check when a baseline is recorded).
+- Live TTFB: `source ~/.picopaas-e2e.env`, then `curl -s -o /dev/null -w '%{time_starttransfer}\n' -H "Authorization: Bearer $TOKEN" https://<host>/<path>` 8 times per endpoint (never print the token); report p50 and p95 in the ledger and compare with the baseline above.

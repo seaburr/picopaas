@@ -5,6 +5,8 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-22 [scm-security] DONE: pushed perf follow-up (running_since, stable app-page ETag) and perf measurements docs. Gitleaks clean, ruff, 61 focused tests, frontend typecheck/lint/build/layout green.
+- 2026-12-22 [release-blogger] DONE: posted release-performance-faster-page-loads (performance changes and impact, tag picopaas-release).
 - 2026-12-22 [scm-security] DONE: pushed perf work 6952b44 perf(api), 889c4e1 perf(ui), 51320f9 chore(agents), plus docs commit. Gitleaks clean per commit. Pre-push: ruff, single alembic head, 353 focused tests, typecheck/lint/build/check:layout, first-load + no-page-errors e2e. Security review sign-off K237-K240 on file. CI 51237799847, image 51237799915.
 - 2026-12-22 [security-reviewer] START review of uncommitted perf work
 - 2026-12-22 [security-reviewer] DONE perf review: sign-off, 4 LOW (K237-K240) in the private log, fixes recommended
@@ -2099,3 +2101,6 @@ DONE security-reviewer F3 boot check review: approve; K214 K215 K216 LOW, none b
 2026-12-22 [backend-dev] DONE perf phase 1 (no code change): local app CPU is ~1-1.5 ms/req for GET /apps/{id} (TestClient+SQLite), so Python/ORM/serialization can't explain 64 ms; suspects: per-request kube pod log read in get_app (_app_uptime), MySQL round-trips/pool_pre_ping, CPU contention. Artifacts in scratchpad/profile/.
 2026-12-22 [backend-dev] START K237-K240 LOW fixes
 2026-12-22 [backend-dev] DONE K237-K240: Vary merged, logout Clear-Site-Data "cache", brotli key sha256, LOG_FETCH_MAX_INFLIGHT=8 semaphore (fallback when full). Docs: new config only. NEEDS-SECURITY-REVIEW (light). Not committed.
+2026-12-22 [performance-engineer] DONE live check after perf push (docs/OPERATIONS.md 'Measured 2026-12-22'): 10 samples, one location. p50 ms: me 167, projects 170, apps 176, apps/{id} 175, advice 183, wiring 171 (was 339), logs 179 (was 307), bootstrap 165; floor ~115. br served (JS 54 KB br vs 56 KB gz). FINDING: /apps/{id} ETag flaps between identical requests (304 only 4/10). Throttling not measured (no cluster kubeconfig context). No code changed.
+2026-12-22 [performance-engineer] START fix /apps/{id} ETag flap
+2026-12-22 [performance-engineer] DONE ETag flap fixed: GET /apps/{id} uptime_seconds (changes every second) replaced by running_since timestamp (AppOut, apps.py _running_since, AppDetailView computes elapsed). New test_app_detail_etag_stable_then_changes; focused tests, ruff, typecheck, lint pass. Not committed; deploy then re-measure 304 rate.
