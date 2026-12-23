@@ -22,6 +22,7 @@ Use exactly these in `[role]`. No ad-hoc names (`backend`, `frontend`, `main`, `
 | marketing-writer | agent (old `marketing`) | landing page, README tagline, meta copy |
 | release-blogger | agent | devlog posts on the Ghost blog |
 | sre | agent | read-only performance/capacity diagnosis |
+| performance-engineer | agent | performance budgets (query counts, CPU per request, first-load calls, bundle size) enforced by tests; hot-path diff review; profiled fixes; periodic live latency check (added 2026-12-22) |
 
 Retired ad-hoc roles seen in old ledger lines: `ghost-expert`, `wp-expert`, `ghost-poc`. **Per-app experts are not
 agents.** What they learned (image quirks, env vars, migration steps, perf tuning) is written as a recipe in
@@ -66,6 +67,9 @@ Run when Chas hands over a review/feedback doc. The manager drives it; each phas
    *Gate:* pytest full suite green; `npm run typecheck && npm run build` green; DONE lines present.
 4. **Coverage.** qa-tester adds tests for the changed code and reports before/after %. *Gate:* coverage not below the
    previous total (CI floor once set); real defects fixed or strict-xfail'd.
+   **Performance.** If the wave touched request paths, middleware, models/relationships or the app shell, performance-engineer
+   reviews the diff against the budgets in `docs/OPERATIONS.md` and profiles anything suspicious. *Gate:* budgets met or a
+   recorded exception.
 5. **UX.** ui-ux-designer checks every UI change in a browser (desktop + 390px), including all `NOT browser-checked`
    items, and fixes small issues. *Gate:* no P1/P2 open; P3s listed in the ledger.
 6. **Pentest.** security-reviewer reviews the wave's diff and probes on throwaway apps. *Gate:* no open HIGH/CRIT;
@@ -77,5 +81,5 @@ Run when Chas hands over a review/feedback doc. The manager drives it; each phas
    image and deploy runs green, SHAs and run ids in the ledger. Manager writes `[manager] DONE` with what remains for
    next time (blocked PRs, tabled items) and updates the agenda memory/"Now / Next".
 
-Metrics to glance at after each wave: fix-after-fix commits (<15%), ledger overhead (<10% of tokens), frontend checked
+Metrics to glance at after each wave: hot-endpoint p50/p95 vs the performance budgets, fix-after-fix commits (<15%), ledger overhead (<10% of tokens), frontend checked
 before merge, spend within cap or an approved request.
