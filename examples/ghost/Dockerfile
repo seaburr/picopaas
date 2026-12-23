@@ -12,6 +12,8 @@ ARG WITH_S3=0
 
 USER root
 RUN set -eux; \
+    # Pick up Alpine security fixes released after the upstream image was built.
+    apk upgrade --no-cache; \
     # Node's os.userInfo() throws for a UID with no /etc/passwd entry (the Node analog of Python's
     # getpass.getuser() crash); give 10001 a passwd entry.
     if ! getent passwd 10001 >/dev/null 2>&1; then \
