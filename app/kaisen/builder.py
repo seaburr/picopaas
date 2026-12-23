@@ -313,12 +313,26 @@ def continue_message(s: Session, b: KaisenBuild, run: KaisenRun | None = None, r
 
 
 def model_view(messages: list) -> list:
-    """What the model sees: everything from the last checkpoint on, without the marker key."""
+    """What the model sees: everything from the last checkpoint on, without the marker keys (`checkpoint`, and `model`,
+    which tags the assistant turns with the model that wrote them)."""
     start = 0
     for i, m in enumerate(messages):
         if isinstance(m, dict) and m.get("checkpoint"):
             start = i
-    return [{k: v for k, v in m.items() if k != "checkpoint"} for m in messages[start:]]
+    return [{k: v for k, v in m.items() if k not in ("checkpoint", "model")} for m in messages[start:]]
+
+
+def model_changed(messages: list, model: str) -> bool:
+    """True when the latest assistant turn of the current view was written by a different model. Thinking blocks are
+    bound to the model that produced them (Haiku cannot read Sonnet/Opus blocks), so the run then starts a fresh view."""
+    start = 0
+    for i, m in enumerate(messages):
+        if isinstance(m, dict) and m.get("checkpoint"):
+            start = i
+    for m in reversed(messages[start:]):
+        if isinstance(m, dict) and m.get("role") == "assistant" and m.get("model"):
+            return m["model"] != model
+    return False
 
 
 def steps_in_run(messages: list) -> int:
@@ -776,6 +790,9 @@ def run_step(S, run_id: int, client, lease, clock=time.monotonic, deployer=None,
                 return "stopped"
             if not lease.check():
                 return "lease_lost"
+            if model_changed(run.messages, rs.model):  # a person switched model mid-run: fresh view, no foreign thinking
+                run.messages = list(run.messages) + [continue_message(s, s.get(KaisenBuild, run.build_id), run, "model")]
+                s.commit()
             messages, model, effort = model_view(run.messages), rs.model, rs.effort
             want_review = not discuss and rs.reviewer == "on" and not reviewing.reviewed(run.messages)
             # the package steward needs a registry client (the worker supplies one; direct callers without one skip it)
@@ -831,7 +848,7 @@ def run_step(S, run_id: int, client, lease, clock=time.monotonic, deployer=None,
                 stop_run(S, run_id, "error", "error", "Metering failed; run stopped.", attempt)
                 return "error"
             watchdog.stamp(run)
-            outcome = _handle_response(s, run, resp, recent, deployer, review=want_review or want_pkg, requester=http)
+            outcome = _handle_response(s, run, resp, recent, deployer, review=want_review or want_pkg, requester=http, model=model)
             if _fenced(s, run_id, attempt):  # a hung tool returned after the watchdog requeued the run: write nothing
                 s.rollback()
                 return "stopped"
@@ -946,11 +963,15 @@ def note_web_use(s: Session, run: KaisenRun, content) -> None:
 
 
 def _handle_response(s: Session, run: KaisenRun, resp, recent: list, deployer=None, review: bool = False,
-                     requester=None) -> str:
+                     requester=None, model: str | None = None) -> str:
     note_web_use(s, run, resp.content)
     if resp.stop_reason == "refusal":
         _stop(s, run, "stopped", "refusal", "The model refused this request.")
         return "stopped"
+    if resp.stop_reason == "schema_enforcement_failed":  # newer models: the reply could not be made to fit a tool schema
+        _stop(s, run, "error", "error", "The model could not produce a valid tool call (schema enforcement failed). "
+              "Nothing from that reply was saved; press Resume to retry.")
+        return "error"
     if resp.stop_reason == "max_tokens":
         # The reply was cut off at the output limit (usually: a whole app in one turn). Its tool calls are incomplete,
         # so it is dropped. The first time in a run, retry with a note to write smaller pieces; a second cut-off stops.
@@ -959,7 +980,7 @@ def _handle_response(s: Session, run: KaisenRun, resp, recent: list, deployer=No
             return "continue"
         _stop(s, run, "error", "error", "Model hit max_tokens twice; step stopped. Resume to retry.")
         return "error"
-    msgs = list(run.messages) + [{"role": "assistant", "content": resp.content}]
+    msgs = list(run.messages) + [{"role": "assistant", "content": resp.content, **({"model": model} if model else {})}]
     if resp.stop_reason == "pause_turn":  # a server-side tool loop (web search/fetch) paused: send it back to continue
         run.messages = msgs
         return "continue"

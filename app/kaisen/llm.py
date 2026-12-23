@@ -354,6 +354,24 @@ def prepare_messages(messages: list) -> list:
     return out
 
 
+def strip_thinking(messages: list) -> list:
+    """Copy of `messages` without thinking / redacted_thinking blocks (the text and tool_use blocks stay). Newer models
+    bind each thinking block to the exact prefix that produced it (system, tools, earlier messages); when that prefix
+    was edited the API rejects the block, and dropping all of them is the documented, always-valid way out."""
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if m.get("role") == "assistant" and isinstance(c, list) and any(
+                isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking") for b in c):
+            m = {**m, "content": [b for b in c if not (isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"))]}
+        out.append(m)
+    return out
+
+
+def _elided(messages: list, prepared: list) -> bool:
+    return any(a is not b for a, b in zip(messages, prepared))
+
+
 def _with_cache_mark(messages: list) -> list:
     """Copy of `messages` with a cache breakpoint on the last cacheable block of the last turn."""
     if not messages:
@@ -381,13 +399,13 @@ def build_request(model: str, messages: list, effort: str, web: dict | None = No
     if role == "packages":
         tools = [dict(t) for t in PACKAGES_TOOLS]
         tools[-1]["cache_control"] = {"type": "ephemeral"}
-        return dict(model=model, max_tokens=4000,
+        return dict(model=model, max_tokens=config.KAISEN_AUX_MAX_TOKENS,
                     system=[{"type": "text", "text": packages_system(), "cache_control": {"type": "ephemeral"}}],
                     tools=tools, messages=_with_cache_mark(messages))
     if role == "reviewer":
         tools = [dict(t) for t in REVIEWER_TOOLS]
         tools[-1]["cache_control"] = {"type": "ephemeral"}
-        return dict(model=model, max_tokens=4000,
+        return dict(model=model, max_tokens=config.KAISEN_AUX_MAX_TOKENS,
                     system=[{"type": "text", "text": reviewer_system(), "cache_control": {"type": "ephemeral"}}],
                     tools=tools, messages=_with_cache_mark(messages))
     if role == "discuss":  # read-only tools, no web whatever the project allows, smaller output
@@ -402,8 +420,13 @@ def build_request(model: str, messages: list, effort: str, web: dict | None = No
     tools[-1]["cache_control"] = {"type": "ephemeral"}
     if guidance:  # after the platform block, never before it; not a cache breakpoint (it changes when a person edits it)
         system.append({"type": "text", "text": guidance})
-    return dict(model=model, max_tokens=32000, system=system, tools=tools,
-                messages=_with_cache_mark(prepare_messages(messages)))
+    prepared = prepare_messages(messages)
+    if _elided(messages, prepared):
+        # Eliding old tool results edits earlier turns, which makes every thinking block replayed after the jump
+        # invalid for models that bind thinking to its prefix (400). Drop them: deterministic, so the cache prefix
+        # stays stable between jumps. Short runs (no elision yet) keep their thinking.
+        prepared = strip_thinking(prepared)
+    return dict(model=model, max_tokens=32000, system=system, tools=tools, messages=_with_cache_mark(prepared))
 
 
 _SUGGEST_RE = re.compile(r"^[ \t>*\-]*next\s*:\s*(.+?)\s*$", re.IGNORECASE)
@@ -459,6 +482,19 @@ class AnthropicClient:
             self._native_effort = False
 
     def _call(self, model, messages, effort, web=None, role="builder", guidance="", db_engines=None) -> ModelResponse:
+        try:
+            return self._call_once(model, messages, effort, web, role, guidance, db_engines)
+        except self._a.BadRequestError as e:
+            # A person edited the project guidance (system prompt) mid-run, or the tool set changed: thinking blocks
+            # bound to the old prefix are rejected. Retry once without them (reasoning is lost, nothing else).
+            if "thinking" not in _api_message(e).lower() or "signature" not in _api_message(e).lower():
+                raise
+            stripped = strip_thinking(messages)
+            if stripped == messages:
+                raise
+            return self._call_once(model, stripped, effort, web, role, guidance, db_engines)
+
+    def _call_once(self, model, messages, effort, web=None, role="builder", guidance="", db_engines=None) -> ModelResponse:
         kw = build_request(model, messages, effort, web, role, guidance, db_engines)
         if self._native_effort:
             kw["output_config"] = {"effort": effort}

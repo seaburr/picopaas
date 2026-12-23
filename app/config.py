@@ -554,7 +554,9 @@ def platform_public_url() -> str:
 # USD per million tokens. A model not listed here is refused.
 KAISEN_PRICES = {
     "claude-opus-5-5": {"in": 4.00, "out": 20.00, "cache_read": 0.20, "cache_write": 5.00},
-    "claude-sonnet-5-5": {"in": 2.00, "out": 10.00, "cache_read": 0.20, "cache_write": 2.50},
+    "claude-opus-5-6": {"in": 4.00, "out": 20.00, "cache_read": 0.20, "cache_write": 5.00},  # 2026-12-21, same prices as 5.5
+    "claude-sonnet-5-5": {"in": 2.00, "out": 10.00, "cache_read": 0.10, "cache_write": 2.50},  # cache read is 0.05x input
+    "claude-sonnet-5-6": {"in": 2.00, "out": 10.00, "cache_read": 0.10, "cache_write": 2.50},
     "claude-haiku-5-5": {"in": 0.10, "out": 0.50, "cache_read": 0.01, "cache_write": 0.125},
 }
 KAISEN_DEFAULT_MODEL = "claude-haiku-5-5"  # Chas 2026-10-31: Haiku matched Sonnet on every eval brief at ~1/5 the cost; new projects only
@@ -571,7 +573,7 @@ KAISEN_SUGGESTION_MAX_CHARS = 120
 # versions, called directly, so no code-execution container is involved; verified against the Claude docs 2026-10-30.
 KAISEN_WEB_SEARCH_TOOL = "web_search_20250305"
 KAISEN_WEB_FETCH_TOOL = "web_fetch_20250910"
-KAISEN_WEB_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")  # models that accept both tools
+KAISEN_WEB_MODELS = ("claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-haiku-5-5")  # models that accept both tools
 KAISEN_WEB_MAX_USES = 5  # per model request, for each of web_search and web_fetch
 KAISEN_WEB_FETCH_MAX_TOKENS = 20000  # max_content_tokens per fetched page
 KAISEN_WEB_SEARCH_USD = 0.01  # $10 per 1,000 searches; fetch has no extra charge beyond tokens
@@ -618,7 +620,8 @@ KAISEN_RESUME_FULL_MAX_MESSAGES = 30  # Resume copies the whole model-facing his
 KAISEN_CONTINUE_PLAN_CHARS = 6000  # PLAN.md characters carried into a fresh context
 KAISEN_CONTINUE_PROGRESS_CHARS = 1500  # last assistant text carried into a fresh context
 KAISEN_BRIEF_MAX = 8000
-KAISEN_IMPROVE_MAX_TOKENS = 800  # one short Haiku call per press of "Improve brief"; the reply is cut off at this
+KAISEN_IMPROVE_MAX_TOKENS = 4000  # one short call per press of "Improve brief"; thinking counts toward it, the reply is cut off at this
+KAISEN_AUX_MAX_TOKENS = 16000  # reviewer and package-steward calls: thinking plus a submit_* tool call must fit
 KAISEN_IMPROVE_RATE_MAX = 10  # presses per window, per user
 KAISEN_IMPROVE_RATE_WINDOW_SECONDS = 60 * 60
 KAISEN_NAME_MAX = 60

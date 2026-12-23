@@ -21,7 +21,7 @@ kubernetes==37.0.3
 APScheduler==3.11.3
 boto3==1.45.3
 prometheus-client==0.27.0
-anthropic==2.22.0
+anthropic==2.25.0
 Pillow==13.0.0
 defusedxml==0.7.1
 grpclib==0.4.9  # pure-python gRPC for the Hubble relay (app/providers/hubble.py); latest stable; pulls h2, hpack, hyperframe, multidict

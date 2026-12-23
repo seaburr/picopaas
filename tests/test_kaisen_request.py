@@ -166,3 +166,118 @@ def test_anthropic_client_sends_the_built_request_and_reads_server_tool_usage():
     resp = client.create(model="claude-sonnet-5-5", messages=_history(1), effort="low", web={"allowed_domains": []})
     assert resp.usage["web_search_requests"] == 3 and resp.usage["cache_read_input_tokens"] == 2
     assert {"web_search", "web_fetch"} <= {t["name"] for t in seen["tools"]} and seen["output_config"] == {"effort": "low"}
+
+
+# ---- preserved thinking (history-editing check) and the 5.6 models ----------
+
+def _thinking_history(turns):
+    msgs = [{"role": "user", "content": "Project name: t\n\n<brief>b</brief>"}]
+    for i in range(turns):
+        t = _turn(i)
+        t[0]["content"].insert(0, {"type": "thinking", "thinking": "hm", "signature": "sig"})
+        msgs += t
+    return msgs
+
+
+def _has_thinking(req):
+    return any(isinstance(m["content"], list) and any(b.get("type") == "thinking" for b in m["content"])
+               for m in req["messages"])
+
+
+def test_short_history_keeps_thinking_blocks_unchanged():
+    msgs = _thinking_history(3)
+    before = copy.deepcopy(msgs)
+    req = llm.build_request("claude-sonnet-5-6", msgs, "medium")
+    assert _has_thinking(req) and msgs == before
+
+
+def test_elided_history_drops_thinking_blocks_and_never_edits_the_stored_messages():
+    msgs = _thinking_history(config.KAISEN_ELIDE_KEEP_TURNS + config.KAISEN_ELIDE_STRIDE + 1)
+    before = copy.deepcopy(msgs)
+    req = llm.build_request("claude-opus-5-6", msgs, "medium")
+    assert any("elided" in str(m["content"]) for m in req["messages"])  # elision is active
+    assert not _has_thinking(req) and msgs == before
+    assert any(b.get("type") == "tool_use" for m in req["messages"] if isinstance(m["content"], list) for b in m["content"])
+
+
+def test_new_models_are_priced_and_web_capable():
+    for m in ("claude-opus-5-6", "claude-sonnet-5-6"):
+        assert m in config.KAISEN_PRICES and m in config.KAISEN_WEB_MODELS and llm.web_supported(m)
+    assert config.KAISEN_PRICES["claude-sonnet-5-5"]["cache_read"] == config.KAISEN_PRICES["claude-sonnet-5-6"]["cache_read"] == 0.10
+    assert "thinking" not in llm.build_request("claude-sonnet-5-6", _history(1), "medium")  # thinking is never switched off
+    assert "tool_choice" not in llm.build_request("claude-sonnet-5-6", _history(1), "medium")
+
+
+def _client_failing_first(seen):
+    import anthropic
+    import httpx
+    from types import SimpleNamespace as NS
+
+    class Msg:
+        stop_reason = "end_turn"
+        content = []
+        usage = NS(input_tokens=1, output_tokens=1, cache_creation_input_tokens=0, cache_read_input_tokens=0)
+
+    class Stream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get_final_message(self):
+            return Msg()
+
+    def stream(*, messages, **kw):
+        seen.append(messages)
+        if len(seen) == 1:
+            req = httpx.Request("POST", "https://x.invalid/v1/messages")
+            body = {"error": {"type": "invalid_request_error", "message":
+                    "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation."}}
+            raise anthropic.BadRequestError("bad", response=httpx.Response(400, request=req, json=body), body=body)
+        return Stream()
+
+    return llm.AnthropicClient(client=NS(messages=NS(stream=stream)))
+
+
+def test_bound_thinking_rejection_is_retried_once_without_thinking():
+    seen = []
+    resp = _client_failing_first(seen).create(model="claude-sonnet-5-6", messages=_thinking_history(2), effort="low")
+    assert resp.stop_reason == "end_turn" and len(seen) == 2
+    assert any(b.get("type") == "thinking" for m in seen[0] if isinstance(m["content"], list) for b in m["content"])
+    assert not any(b.get("type") == "thinking" for m in seen[1] if isinstance(m["content"], list) for b in m["content"])
+
+
+def test_other_bad_requests_are_not_retried():
+    import pytest
+    seen = []
+    with pytest.raises(llm.ModelError):
+        _client_failing_first(seen).create(model="claude-sonnet-5-6", messages=_history(2), effort="low")  # nothing to strip
+    assert len(seen) == 1
+
+
+def test_post_checkpoint_view_is_a_fresh_conversation_starting_at_a_user_turn():
+    from app.kaisen import builder
+    old = _thinking_history(4)
+    cp = {"role": "user", "checkpoint": "auto", "content": "Project name: t\n\ncontinuing"}
+    msgs = old + [cp] + _thinking_history(1)[1:]
+    view = builder.model_view(msgs)
+    assert view[0] == {"role": "user", "content": "Project name: t\n\ncontinuing"} and "checkpoint" not in view[0]
+    assert len(view) == 3 and view[1]["content"][0]["type"] == "thinking"  # only post-checkpoint blocks, unchanged
+
+
+def test_model_change_is_detected_and_the_tag_never_reaches_the_model():
+    from app.kaisen import builder
+    msgs = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": [{"type": "text", "text": "a"}], "model": "claude-sonnet-5-5"}]
+    assert builder.model_changed(msgs, "claude-haiku-5-5") and not builder.model_changed(msgs, "claude-sonnet-5-5")
+    assert not builder.model_changed([{"role": "user", "content": "hi"}], "claude-haiku-5-5")
+    assert all("model" not in m for m in builder.model_view(msgs))
+    msgs.append({"role": "user", "checkpoint": "model", "content": "again"})
+    assert not builder.model_changed(msgs, "claude-haiku-5-5")  # the fresh view has no foreign turns
+
+
+def test_reasoning_budgets_leave_room_for_thinking():
+    assert config.KAISEN_IMPROVE_MAX_TOKENS >= 4000
+    for role in ("packages", "reviewer"):
+        assert llm.build_request("claude-sonnet-5-6", _history(1), "low", role=role)["max_tokens"] == config.KAISEN_AUX_MAX_TOKENS >= 16000
+    assert llm.build_request("claude-haiku-5-5", _history(1), "low", role="improve")["max_tokens"] == config.KAISEN_IMPROVE_MAX_TOKENS

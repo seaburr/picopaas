@@ -357,7 +357,7 @@ def check(S, run_id: int, client, lease, index, attempt: int | None = None) -> t
             except Exception:  # fail closed on metering
                 s.rollback()
                 return "ok", _skipped(model, "metering failed")
-            if resp.stop_reason in ("refusal", "max_tokens"):
+            if resp.stop_reason in ("refusal", "max_tokens", "schema_enforcement_failed"):
                 return "ok", _skipped(model, f"the model stopped ({resp.stop_reason})")
             msgs.append({"role": "assistant", "content": resp.content})
             uses = [x for x in resp.content if x.get("type") == "tool_use"]

@@ -207,7 +207,8 @@ def test_repeat_detector_stops_identical_calls(env):
     assert d["status"] == "stopped" and len(model.calls) == 3 and "same call" in d["last_error"]
 
 
-@pytest.mark.parametrize("stop,kind,status,n", [("refusal", "refusal", "stopped", 1), ("max_tokens", "error", "error", 2)])
+@pytest.mark.parametrize("stop,kind,status,n", [("refusal", "refusal", "stopped", 1), ("max_tokens", "error", "error", 2),
+                                            ("schema_enforcement_failed", "error", "error", 1)])
 def test_refusal_and_max_tokens(env, stop, kind, status, n):
     start(env)
     model = FakeModelClient([reply(stop_reason=stop) for _ in range(n)])
@@ -610,3 +611,10 @@ def test_transcript_shows_what_was_searched_never_page_bodies(env):
     go(model)
     text = " ".join(t["text"] for t in detail(env)["runs"][0]["transcript"])
     assert "[web] searched for fastapi docs" in text and "PAGE-BODY-SECRET-TEXT" not in text
+
+
+def test_assistant_turns_are_tagged_with_their_model_in_storage_but_not_in_requests(env):
+    start(env)
+    model = FakeModelClient([reply(write("app.py", "print(1)")), reply(tool_use("finish", {"summary": "ok"}))])
+    go(model)
+    assert '"model"' not in json.dumps(model.calls[1])
