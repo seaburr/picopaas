@@ -133,6 +133,10 @@ REGISTRY: List[Setting] = [
     Setting("abuse_contact_email", "Abuse contact email", "Where abuse reports go. Published in /.well-known/security.txt, the "
             "footers and the public landing and privacy pages. Empty publishes nothing.", "Accounts and volumes", "str", "",
             lambda: ""),
+    Setting("public_pages_indexable", "Public pages indexable by search engines", "When on, the landing page and /privacy on the apex "
+            "host (not the app itself) can be indexed by search engines and AI search bots, and the apex publishes robots.txt, sitemap.xml "
+            "and llms.txt (AI training crawlers stay blocked). Off keeps every page noindex with a block-all robots.txt.",
+            "Accounts and volumes", "bool", "", _c("PUBLIC_PAGES_INDEXABLE")),
     Setting("kaisen_web_blocked_with_app_credentials", "Block Kaisen web access for builds with app credentials",
             "When on, Kaisen builds whose preview has a database, bucket, volume or secret environment variable get no web search or fetch, because "
             "injected web text could otherwise make the builder send those credentials out. A build whose runs used web "
@@ -179,6 +183,7 @@ _SINGLES = [  # (group, row id, row label, key, column)
     (G_BAK, "backup_export", "Backup downloads per hour", "backup_export_max_per_hour", "default"),
     (G_BAK, "backup_default_on", "Scheduled backups on for new apps", "backups_enabled_default", "default"),    (G_ACC, "admin_key_stops", "Admin API key stop actions per hour", "admin_key_stop_actions_per_hour", "default"),
     (G_ACC, "abuse_contact", "Abuse contact email", "abuse_contact_email", "default"),
+    (G_ACC, "public_indexable", "Public pages indexable by search engines", "public_pages_indexable", "default"),
     (G_ACC, "kaisen", "Kaisen (Preview)", "kaisen_enabled", "default"),
     (G_ACC, "kaisen_uploads", "Kaisen file uploads (kill switch)", "kaisen_uploads_enabled", "default"),
     (G_ACC, "kaisen_web_block", "Block Kaisen web access for builds with app credentials", "kaisen_web_blocked_with_app_credentials", "default"),
@@ -269,6 +274,11 @@ def get(db: Optional[Session], key: str) -> Any:
 def abuse_contact(db: Optional[Session]) -> str:
     """The published abuse address, "" when none is set (nothing is published then)."""
     return get(db, "abuse_contact_email")
+
+
+def public_pages_indexable(db: Optional[Session]) -> bool:
+    """The apex landing and privacy pages may be indexed (and robots.txt/sitemap.xml/llms.txt are published)."""
+    return bool(get(db, "public_pages_indexable"))
 
 
 def kaisen_on(db: Optional[Session]) -> bool:

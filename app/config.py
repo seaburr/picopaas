@@ -184,6 +184,13 @@ CUSTOM_DOMAIN_ISSUER = os.environ.get("CUSTOM_DOMAIN_ISSUER", "letsencrypt-http0
 # LEGACY_HOSTS (comma-separated, default none) 301 to PLATFORM_HOST.
 PLATFORM_HOST = os.environ.get("PLATFORM_HOST", "platform.picopaas.xyz").lower()
 APEX_HOST = os.environ.get("APEX_HOST", "picopaas.xyz").lower()
+# Public-page SEO (app/seo.py). The admin setting public_pages_indexable defaults to this (off: everything is noindex).
+PUBLIC_PAGES_INDEXABLE = os.environ.get("PUBLIC_PAGES_INDEXABLE", "0") == "1"
+PLATFORM_NAME = os.environ.get("PLATFORM_NAME", "PicoPaaS")
+# Optional blog base URL (e.g. https://blog.example.com): linked from llms.txt and sitemap.xml when set. Empty = no blog.
+BLOG_URL = os.environ.get("BLOG_URL", "").rstrip("/")
+# Cache-Control max-age (s) for robots.txt, sitemap.xml and llms.txt when public pages are indexable.
+SEO_FILE_MAX_AGE_S = int(os.environ.get("SEO_FILE_MAX_AGE_S", "3600"))
 LEGACY_HOSTS = tuple(
     h.strip().lower()
     for h in os.environ.get("LEGACY_HOSTS", "").split(",")

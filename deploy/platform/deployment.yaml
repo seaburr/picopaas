@@ -74,6 +74,10 @@ spec:
             # Per-app rx/tx from each kubelet's /stats/summary (nodes/stats get, rbac.yaml). Chas approved 2026-12-23.
             # DOKS kubelets use serverTLSBootstrap (cert from the cluster CA) and Webhook authn/authz (checked 2026-12-23).
             - {name: ABUSE_TRAFFIC_ENABLED, value: "1"}
+            # Public landing + privacy indexable, robots.txt/sitemap.xml/llms.txt on the apex (Chas 2026-12-23: search and
+            # AI answer bots in, training crawlers out). Default for the Admin setting; the app stays noindex. docs/ADMIN_GUIDE.md "Search engines".
+            - {name: PUBLIC_PAGES_INDEXABLE, value: "1"}
+            - {name: BLOG_URL, value: "https://blog.picopaas.xyz"}
           resources:
             requests:
               cpu: 50m

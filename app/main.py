@@ -2,6 +2,7 @@ import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Optional
 
 import hmac
 
@@ -17,7 +18,7 @@ from html import escape as html_escape
 
 from sqlalchemy.orm import Session
 
-from app import config, logging_setup, platform_settings
+from app import config, logging_setup, platform_settings, seo
 from app import models, metrics
 from app.dependencies import _user_from_request
 from app.db import Base, engine, get_db
@@ -246,19 +247,30 @@ def _host(request: Request) -> str:
     return request.headers.get("host", "").split(":")[0].lower()
 
 
-def _page(name: str):
-    """A static public page. {{ABUSE_LINK}} and {{ABUSE_FOOTER}} in it are filled from the abuse contact setting."""
+def _page(name: str, canonical_path: Optional[str] = None):
+    """A static public page. {{ABUSE_LINK}} and {{ABUSE_FOOTER}} in it are filled from the abuse contact setting;
+    {{ROBOTS_META}} is noindex unless canonical_path is given (an indexable apex page: index + canonical link);
+    {{SITE_URL}}, {{LOGO_URL}} (and the *_JSON forms for the JSON-LD script) come from the apex host in config."""
     f = _STATIC_DIR / name
     if not f.is_file():
         return None
     html = f.read_text(encoding="utf-8")
-    if "{{ABUSE_" not in html:
+    if "{{" not in html:
         return FileResponse(f)
     email = html_escape(_abuse_email(), quote=True)
     link = f'<a href="mailto:{email}">{email}</a>' if email else "the platform operator"
     footer = f' &middot; Report abuse: {link}' if email else ""
-    html = html.replace("{{ABUSE_LINK}}", link).replace("{{ABUSE_FOOTER}}", footer)
-    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+    site, logo = seo.apex_url("/"), seo.apex_url("/static/icon-512.png")
+    for key, val in (
+        ("{{ABUSE_LINK}}", link), ("{{ABUSE_FOOTER}}", footer), ("{{ROBOTS_META}}", seo.robots_meta(canonical_path)),
+        ("{{SITE_URL}}", html_escape(site, quote=True)), ("{{LOGO_URL}}", html_escape(logo, quote=True)),
+        ("{{SITE_URL_JSON}}", seo.json_in_script(site)), ("{{LOGO_URL_JSON}}", seo.json_in_script(logo)),
+    ):
+        html = html.replace(key, val)
+    headers = {"Cache-Control": "no-cache"}
+    if canonical_path is not None:
+        headers[_INDEXABLE_MARK] = "1"  # read and removed by robots_and_noindex
+    return HTMLResponse(html, headers=headers)
 
 
 def _to_platform(request: Request) -> RedirectResponse:
@@ -351,7 +363,9 @@ async def host_routing(request: Request, call_next):
             return await call_next(request)
         page = {"/": "landing.html", "/privacy": "privacy.html"}.get(path)
         if page and request.method in ("GET", "HEAD"):
-            return _page(page) or await call_next(request)
+            return _page(page, path if _public_indexable() else None) or await call_next(request)
+        if path in seo.SEO_FILES and request.method in ("GET", "HEAD") and _public_indexable():
+            return _seo_file(path)
         return _to_platform(request)
     if host == config.PLATFORM_HOST and path == "/privacy" and request.method in ("GET", "HEAD"):
         return _page("privacy.html") or await call_next(request)
@@ -417,10 +431,17 @@ async def robots_and_noindex(request: Request, call_next):
     """Outermost middleware (registered last): /robots.txt on every host, and X-Robots-Tag on every response.
     Only affects responses from this service, never tenant apps (served by their own pods)."""
     if request.url.path == "/robots.txt" and request.method in ("GET", "HEAD"):
-        response = PlainTextResponse("User-agent: *\nDisallow: /\n")
+        if _host(request) == config.APEX_HOST and _public_indexable():
+            response = PlainTextResponse(seo.robots_txt(), headers=_seo_cache())
+            response.headers[_INDEXABLE_MARK] = "1"  # robots.txt itself is fetchable; nothing to index
+        else:
+            response = PlainTextResponse(seo.BLOCK_ALL_ROBOTS)
     else:
         response = await call_next(request)
-    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    if response.headers.get(_INDEXABLE_MARK):
+        del response.headers[_INDEXABLE_MARK]  # indexable apex page/file: no noindex header (the page's meta says index)
+    else:
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
     _add_security_headers(response, request.url.path)
     if response.headers.get("content-type", "").startswith("application/json"):
         # API responses are per-user and live: never cache them, and key whatever cache exists on the headers
@@ -437,6 +458,34 @@ async def robots_and_noindex(request: Request, call_next):
 
 # RFC 9116. Renew SECURITY_TXT_EXPIRES yearly; tests/test_security_txt.py fails 30 days before it passes.
 SECURITY_TXT_EXPIRES = "2027-12-23T00:00:00.000Z"
+
+
+_INDEXABLE_MARK = "x-pp-indexable"  # internal response marker, always stripped by robots_and_noindex
+
+
+def _seo_cache() -> dict:
+    return {"Cache-Control": f"public, max-age={config.SEO_FILE_MAX_AGE_S}"}
+
+
+def _public_indexable() -> bool:
+    """The public_pages_indexable setting (False when unreadable), using a session of its own (middleware has none)."""
+    gen = app.dependency_overrides.get(get_db, get_db)()
+    db = next(gen)
+    try:
+        return platform_settings.public_pages_indexable(db)
+    except Exception:  # noqa: BLE001
+        return False
+    finally:
+        gen.close()
+
+
+def _seo_file(path: str) -> Response:
+    """sitemap.xml / llms.txt on the apex (only called while indexing is on)."""
+    if path == "/sitemap.xml":
+        body, media = seo.sitemap_xml(), "application/xml"
+    else:
+        body, media = seo.llms_txt(_abuse_email()), "text/plain"
+    return Response(body, media_type=media, headers={**_seo_cache(), _INDEXABLE_MARK: "1", "Content-Type": f"{media}; charset=utf-8"})
 
 
 def _abuse_email() -> str:
