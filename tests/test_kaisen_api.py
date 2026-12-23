@@ -82,7 +82,7 @@ def test_settings_require_login(client):
 def test_settings_non_member_gets_404(team):
     _, a, b, c, pid = team
     assert c.get(f"/projects/{pid}/kaisen").status_code == 404
-    assert c.put(f"/projects/{pid}/kaisen", json={"model": "claude-sonnet-5-5"}).status_code == 404
+    assert c.put(f"/projects/{pid}/kaisen", json={"model": "claude-sonnet-5-6"}).status_code == 404
     assert c.post(f"/projects/{pid}/kaisen/test/anthropic").status_code == 404
 
 
@@ -92,7 +92,7 @@ def test_member_reads_but_cannot_edit(team):
     assert r.status_code == 200
     body = r.json()
     assert body["can_edit"] is False and body["has_anthropic_key"] is True
-    assert b.put(f"/projects/{pid}/kaisen", json={"model": "claude-sonnet-5-5"}).status_code == 403
+    assert b.put(f"/projects/{pid}/kaisen", json={"model": "claude-sonnet-5-6"}).status_code == 403
     assert a.get(f"/projects/{pid}/kaisen").json()["can_edit"] is True
 
 
@@ -133,7 +133,7 @@ def test_settings_validation(team):
 
 def test_clear_and_keep_secrets(team):
     _, a, b, c, pid = team
-    assert a.put(f"/projects/{pid}/kaisen", json={"model": "claude-sonnet-5-5"}).json()["anthropic_key"]["set"]
+    assert a.put(f"/projects/{pid}/kaisen", json={"model": "claude-sonnet-5-6"}).json()["anthropic_key"]["set"]
     assert a.put(f"/projects/{pid}/kaisen", json={"clear_anthropic_key": True}).json()["has_anthropic_key"] is False
 
 

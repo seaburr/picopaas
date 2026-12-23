@@ -75,6 +75,14 @@ def web_search_enabled(db: Session, project_id: int) -> bool:
     return True if p is None else bool(p.kaisen_web_search_enabled)
 
 
+def effective_model(model: str | None, default: str) -> str:
+    """The model to use for a stored value: its successor if it was retired, the default if blank or unknown."""
+    if not model:
+        return default
+    model = config.KAISEN_MODEL_SUCCESSORS.get(model, model)
+    return model  # an unknown name stays visible; the builder refuses it with a message
+
+
 def load(db: Session, project_id: int) -> RuntimeSettings:
     row = db.get(KaisenSettings, project_id)
     web_ok = web_search_enabled(db, project_id)
@@ -84,10 +92,10 @@ def load(db: Session, project_id: int) -> RuntimeSettings:
         project_id=project_id,
         anthropic_api_key=(crypto.try_decrypt(row.anthropic_key_enc) or "") if row.anthropic_key_enc else "",
         github_token=(crypto.try_decrypt(row.github_token_enc) or "") if row.github_token_enc else "",
-        model=row.model, effort=row.effort, cap_run=row.cap_run, cap_day=row.cap_day, cap_build=row.cap_build,
+        model=effective_model(row.model, config.KAISEN_DEFAULT_MODEL), effort=row.effort, cap_run=row.cap_run, cap_day=row.cap_day, cap_build=row.cap_build,
         web_access=bool(row.web_access) and web_ok, web_project_enabled=web_ok,
         web_allowed_domains=list(row.web_allowed_domains or []),
-        reviewer=row.reviewer or "off", reviewer_model=row.reviewer_model or config.KAISEN_REVIEWER_DEFAULT_MODEL,
+        reviewer=row.reviewer or "off", reviewer_model=effective_model(row.reviewer_model, config.KAISEN_REVIEWER_DEFAULT_MODEL),
         package_steward=row.package_steward or "on", plan_first=bool(row.plan_first),
     )
 
@@ -231,11 +239,11 @@ def describe(db: Session, project_id: int, can_edit: bool) -> dict:
         "has_anthropic_key": bool(rs.anthropic_api_key),
         "model": rs.model, "effort": rs.effort,
         "improve_model": config.KAISEN_DEFAULT_MODEL,
-        "models": list(config.KAISEN_PRICES), "efforts": list(config.KAISEN_EFFORTS),
+        "models": list(config.KAISEN_SELECTABLE_MODELS), "efforts": list(config.KAISEN_EFFORTS),
         "cap_run": rs.cap_run, "cap_day": rs.cap_day, "cap_build": rs.cap_build,
         "github_token": _secret_view(rs.github_token),
         "web_access": rs.web_access, "web_allowed_domains": rs.web_allowed_domains,
-        "web_supported": rs.model in config.KAISEN_WEB_MODELS, "web_models": list(config.KAISEN_WEB_MODELS),
+        "web_supported": rs.model in config.KAISEN_WEB_MODELS, "web_models": [m for m in config.KAISEN_WEB_MODELS if m in config.KAISEN_SELECTABLE_MODELS],
         "web_project_enabled": rs.web_project_enabled,
         "web_disabled_reason": None if rs.web_project_enabled else WEB_DISABLED_REASON,
         "web_note": web_note(rs), "web_search_usd": config.KAISEN_WEB_SEARCH_USD,
@@ -263,8 +271,8 @@ def save(db: Session, project_id: int, user_id: int, data: dict) -> None:
     row = db.get(KaisenSettings, project_id)
     cur = load(db, project_id)
     model = data.get("model", cur.model)
-    if model not in config.KAISEN_PRICES:
-        raise ValueError(f"Unknown model. Choose one of: {', '.join(config.KAISEN_PRICES)}.")
+    if model not in config.KAISEN_SELECTABLE_MODELS:
+        raise ValueError(f"Unknown model. Choose one of: {', '.join(config.KAISEN_SELECTABLE_MODELS)}.")
     effort = data.get("effort", cur.effort)
     if effort not in config.KAISEN_EFFORTS:
         raise ValueError(f"Unknown effort. Choose one of: {', '.join(config.KAISEN_EFFORTS)}.")
@@ -291,8 +299,8 @@ def save(db: Session, project_id: int, user_id: int, data: dict) -> None:
         raise ValueError("plan_first must be true or false.")
     new_instructions = check_instructions(data["instructions"]) if data.get("instructions") is not None else None
     rmodel = data.get("reviewer_model") or cur.reviewer_model
-    if rmodel not in config.KAISEN_PRICES:
-        raise ValueError(f"Unknown reviewer model. Choose one of: {', '.join(config.KAISEN_PRICES)}.")
+    if rmodel not in config.KAISEN_SELECTABLE_MODELS:
+        raise ValueError(f"Unknown reviewer model. Choose one of: {', '.join(config.KAISEN_SELECTABLE_MODELS)}.")
     key = cur.anthropic_api_key
     if data.get("clear_anthropic_key"):
         key = ""

@@ -40,8 +40,8 @@ def test_reviewer_defaults_off_and_is_settable_and_validated(env):
     assert s["brief_max"] == config.KAISEN_BRIEF_MAX and s["feedback_max"] == config.KAISEN_FEEDBACK_MAX  # the UI counter reads these
     assert s["reviewer"] == "off" and s["reviewer_model"] == config.KAISEN_REVIEWER_DEFAULT_MODEL
     assert s["reviewer_modes"] == list(config.KAISEN_REVIEWER_MODES)
-    out = _set(env, reviewer="on", reviewer_model="claude-sonnet-5-5")
-    assert out["reviewer"] == "on" and out["reviewer_model"] == "claude-sonnet-5-5"
+    out = _set(env, reviewer="on", reviewer_model="claude-sonnet-5-6")
+    assert out["reviewer"] == "on" and out["reviewer_model"] == "claude-sonnet-5-6"
     assert env.a.put(f"/projects/{env.pid}/kaisen", json={"reviewer": "maybe"}).status_code == 422
     assert env.a.put(f"/projects/{env.pid}/kaisen", json={"reviewer_model": "gpt-9"}).status_code == 422
     assert env.a.get(f"/projects/{env.pid}/kaisen").json()["reviewer"] == "on"

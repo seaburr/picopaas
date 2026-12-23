@@ -559,6 +559,11 @@ KAISEN_PRICES = {
     "claude-sonnet-5-6": {"in": 2.00, "out": 10.00, "cache_read": 0.10, "cache_write": 2.50},
     "claude-haiku-5-5": {"in": 0.10, "out": 0.50, "cache_read": 0.01, "cache_write": 0.125},
 }
+# Models offered for NEW selections (picker, settings validation). Prices above stay for older models so past runs,
+# spend views and in-flight runs still meter. 2026-12-23: Sonnet/Opus 5.5 replaced by 5.6 (same prices); Haiku has no 5.6.
+KAISEN_SELECTABLE_MODELS = ("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6")
+# A stored model that is no longer selectable is read as its successor (reads never error on it).
+KAISEN_MODEL_SUCCESSORS = {"claude-sonnet-5-5": "claude-sonnet-5-6", "claude-opus-5-5": "claude-opus-5-6"}
 KAISEN_DEFAULT_MODEL = "claude-haiku-5-5"  # Chas 2026-10-31: Haiku matched Sonnet on every eval brief at ~1/5 the cost; new projects only
 KAISEN_EFFORTS = ("low", "medium", "high")
 # Request shaping (cost): old tool results are replaced by stubs in the OUTGOING request only (stored messages untouched).
@@ -573,7 +578,7 @@ KAISEN_SUGGESTION_MAX_CHARS = 120
 # versions, called directly, so no code-execution container is involved; verified against the Claude docs 2026-10-30.
 KAISEN_WEB_SEARCH_TOOL = "web_search_20250305"
 KAISEN_WEB_FETCH_TOOL = "web_fetch_20250910"
-KAISEN_WEB_MODELS = ("claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-haiku-5-5")  # models that accept both tools
+KAISEN_WEB_MODELS = ("claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-haiku-5-5")  # models that accept both tools (a capability list: keeps 5.5 so older calls still work; picker uses KAISEN_SELECTABLE_MODELS)
 KAISEN_WEB_MAX_USES = 5  # per model request, for each of web_search and web_fetch
 KAISEN_WEB_FETCH_MAX_TOKENS = 20000  # max_content_tokens per fetched page
 KAISEN_WEB_SEARCH_USD = 0.01  # $10 per 1,000 searches; fetch has no extra charge beyond tokens
