@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app import audit, config, image_history, models, platform_settings, projects, ratelimit
 from app.db import get_db
 from app.dependencies import get_active_user, get_registry
-from app.kaisen import appfoundation, browsererrors, builder, buildsecrets, secretscan, uploads as kuploads, deploy as deploy_mod, members as kmembers, export, pushing, packages, reviewing, settings as ksettings, snapshots, testresults, watchdog
+from app.kaisen import appfoundation, browsererrors, builder, buildsecrets, secretscan, uploads as kuploads, deploy as deploy_mod, members as kmembers, spendview, export, pushing, packages, reviewing, settings as ksettings, snapshots, testresults, watchdog
 from app.kaisen.github import GitHubError, RealGitHub
 from app.kaisen.llm import AnthropicClient, ModelError, ModelTimeout
 from app.kaisen.models import (KaisenBuild, KaisenBundle, KaisenEvent, KaisenFile, KaisenInbox, KaisenPush, KaisenRun, KaisenSecret, KaisenSettings, KaisenSnapshot)
@@ -117,6 +117,17 @@ def get_member_limits(project_id: int, db: Session = Depends(get_db), user: mode
     _, member = projects.get_project_for_member(db, project_id, user)
     return {"project_id": project_id, "can_edit": member.role == "owner",
             "members": kmembers.describe(db, project_id, user.id, member.role == "owner")}
+
+
+@router.get("/projects/{project_id}/kaisen/spend")
+def project_spend(project_id: int, window: str = config.KAISEN_SPEND_DEFAULT_WINDOW, db: Session = Depends(get_db),
+                  user: models.User = Depends(get_active_user)):
+    """Kaisen spend for the projects page: totals for every window, plus the breakdown for `window`. Members read it;
+    the per-member split shows every member to owners and only the caller's own row to members."""
+    if window not in config.KAISEN_SPEND_WINDOWS:
+        raise HTTPException(status_code=422, detail=f"window must be one of: {', '.join(config.KAISEN_SPEND_WINDOWS)}.")
+    _, member = projects.get_project_for_member(db, project_id, user)
+    return spendview.view(db, project_id, user.id, member.role == "owner", window)
 
 
 @router.put("/projects/{project_id}/kaisen/members/{user_id}")

@@ -951,3 +951,8 @@ RUN_LOG_TAIL_DEFAULT = 200
 RUN_LOG_TAIL_MAX = 1000
 RUN_LOG_MAX_BYTES = 64 * 1024  # log text returned per request
 JOB_HISTORY_LIST_MAX = 10  # runs listed per cron job
+
+# Project spend view (GET /projects/{id}/kaisen/spend): rolling windows in days, and the one used when ?window is omitted.
+KAISEN_SPEND_WINDOWS = {"1d": 1, "7d": 7, "30d": 30}
+KAISEN_SPEND_DEFAULT_WINDOW = "7d"
+KAISEN_SPEND_SERIES_DAYS = 30

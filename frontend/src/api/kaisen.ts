@@ -1,4 +1,4 @@
-import type { KaisenInstructions, KaisenRunMode, KaisenFoundationAdmin, KaisenDiff, KaisenRestoreResult, KaisenSnapshot, KaisenBuild, KaisenBuildSecret, KaisenMembers, KaisenSecretsResult, KaisenBuildDetail, KaisenFile, KaisenOutputPayload, KaisenSettings, KaisenSettingsPayload, KaisenSpend, KaisenTestResult } from '../types'
+import type { KaisenInstructions, KaisenRunMode, KaisenFoundationAdmin, KaisenDiff, KaisenRestoreResult, KaisenSnapshot, KaisenBuild, KaisenBuildSecret, KaisenMembers, KaisenSecretsResult, KaisenBuildDetail, KaisenFile, KaisenOutputPayload, KaisenSettings, KaisenSettingsPayload, KaisenSpend, KaisenTestResult, ProjectSpend, SpendWindow } from '../types'
 import { apiFetch } from './client'
 
 // Matches docs/design/kaisen-ui.md section 9 (app/kaisen routers).
@@ -49,6 +49,9 @@ export const testKaisen = (projectId: number, which: 'anthropic') =>
   post<KaisenTestResult>(`/projects/${projectId}/kaisen/test/${which}`)
 export const getKaisenSpend = (projectId?: number | null) =>
   apiFetch<KaisenSpend>(projectId ? `/kaisen/spend?project_id=${projectId}` : '/kaisen/spend')
+
+export const getProjectSpend = (projectId: number, window: SpendWindow) =>
+  apiFetch<ProjectSpend>(`/projects/${projectId}/kaisen/spend?window=${window}`)
 
 export const getKaisenMembers = (projectId: number) => apiFetch<KaisenMembers>(`/projects/${projectId}/kaisen/members`)
 // null clears a limit; omit a field to leave it unchanged.

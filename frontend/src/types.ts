@@ -1123,6 +1123,18 @@ export interface KaisenSpend {
   today_usd: number
 }
 
+export type SpendWindow = '1d' | '7d' | '30d'
+export interface ProjectSpend {
+  project_id: number
+  window: SpendWindow
+  totals: Record<SpendWindow, number>
+  builds: { build_id: number; build_title: string; build_deleted: boolean; app_id: number | null; app_name: string | null; usd: number; runs: number; last_run_at: string | null }[]
+  project_level: { usd: number; calls: number; last_at: string | null }
+  members: { user_id: number; email: string; usd: number }[]
+  members_scope: 'all' | 'self'
+  daily: { date: string; usd: number }[]
+}
+
 export interface KaisenTestResult {
   ok: boolean
   message: string

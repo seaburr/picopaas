@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import IconButton from '../components/IconButton.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import CopyButton from '../components/CopyButton.vue'
+import ProjectSpend from '../components/ProjectSpend.vue'
 import SuspendedBanner from '../components/SuspendedBanner.vue'
 import AppNotFound from '../components/AppNotFound.vue'
 import { ApiError } from '../api/client'
@@ -263,6 +264,8 @@ async function confirmDelete() {
             </div>
             <p v-if="renameError" role="alert" class="field-error mt-1">{{ renameError }}</p>
           </form>
+
+          <ProjectSpend v-if="auth.user?.features?.kaisen === true" :project-id="project.id" />
 
           <section v-if="shared" class="sec pt-4" aria-labelledby="h-members">
             <h2 id="h-members" class="section-title">Members</h2>
