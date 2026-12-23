@@ -144,3 +144,12 @@ Limits and open items: server runtimes (python/node) bypass the static handler, 
 
 ## Browser errors (2026-11-29)
 Optional and off by default: `projects.kaisen_browser_errors_enabled` (admin, `PUT /admin/projects/{id}/features`) plus the per-build opt-in `kaisen_builds.browser_errors`. Static previews only. New runtime env: `KAISEN_BROWSER_ERRORS=1` and the per-deploy secret `KAISEN_BROWSER_ERRORS_TOKEN` (set by `deploy.spec_yaml`/`deploy_build`; owned `KAISEN_` names, rewritten each deploy). New runtime paths: `/__kaisen/report.js`, `POST /__kaisen/report`, `GET /__kaisen/errors` (bearer token, 404 otherwise); they shadow tenant files while on. **A runtime image re-pin is required** (boot.py changed); until then builds that opt in get "could not be read" from `deploy_preview`. Design: docs/design/kaisen.md section 18.
+
+## Models and preserved thinking (2026-12-23)
+- Models: Haiku 5.5 (default), Sonnet 5.5/5.6, Opus 5.5/5.6 (prices in `config.KAISEN_PRICES`; 5.6 priced as 5.5). Kaisen never
+  sends `thinking` or a forced `tool_choice`; effort is always set explicitly.
+- Newer models bind thinking blocks to the exact prefix (system, tools, earlier messages) and to the model that wrote them.
+  So: old tool results are elided (`prepare_messages`), and when that happens the outgoing request drops all thinking blocks
+  (`llm.strip_thinking`); a 400 about a thinking signature (guidance or tool set changed mid-run) is retried once without them;
+  a model change mid-run inserts a `model` checkpoint (assistant turns carry a `model` tag, stripped by `model_view`).
+- `schema_enforcement_failed` stops the run with a clear error (Resume retries); reviewer and package steward skip.

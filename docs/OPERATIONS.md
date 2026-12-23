@@ -39,6 +39,8 @@ The backup image now builds restic 0.20.0 and s5cmd 2.3.0 from source with Go 1.
 3. With Chas's approval run `gh workflow run bootstrap.yml -f backup_image_digest=sha256:<new> -f kaisen_runtime_image_digest=sha256:<current runtime pin>` (the runtime digest must be passed too, else it follows `:latest`).
 4. qa-tester then runs a live backup and restore on a throwaway app (db, plus bucket if it has one) and a platform-DB backup; restic 0.20.0 reads repos made by 0.19.1 (checked locally), so existing snapshots stay restorable.
 
+Done 2026-12-23 (bootstrap run 51346576757, platform c250477): backup `sha256:cca57ac1918acb78abf5fb44247d73abc4d9f120b892f674a579b9be937cd2d6`, Kaisen runtime `sha256:3eea2549bab67a4a26082ae7dbb6c40756dccf61d73a8dc3a7a3cddb1875ec4c`; live backup + restore drill passed on a throwaway app. Previous pins (rollback targets): backup `sha256:6537bee8eae184a7598d2a3aa51fd2befa7870f13bc310405575bbbb7721a3f8`, runtime `sha256:2b06ce2a9885f1482f0de82013f985b7714cf14403f4dff10fb9b3246659af09` (seen on a preview built just before the worker restart). bootstrap.yml now also restarts `kaisen-worker`, which reads the runtime pin only at start.
+
 Rollback: re-run bootstrap with the previous backup digest and the same runtime digest. Repos written by 0.20.0 stay readable by 0.19.1 (checked locally with `restic check`).
 
 ## Backups stuck or leaving leftovers

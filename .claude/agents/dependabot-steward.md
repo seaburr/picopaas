@@ -37,7 +37,7 @@ Image and IaC CVEs are Trivy's (security-reviewer), not yours. See docs/PROCESS.
    the changelog link for "breaking" notes, then `gh pr merge <n> --squash --delete-branch`. Record the SHA.
 3. **Major (or red CI, or runtime security-sensitive libs such as cryptography, bcrypt, pyjwt, sqlalchemy, kubernetes):**
    worktree on the PR branch, then
-   - Python: `python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/e2e --ignore=tests/pentest`
+   - Python: `python3.15 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/e2e --ignore=tests/pentest`
    - Frontend: `cd frontend && npm ci && npm run typecheck && npm run build`
    - UI-affecting deps (Tailwind, Vite, Vue, vue-router, Pinia, component libs): after the build is green, hand a
      visual-diff request to `ui-ux-designer` via a HANDOFF ledger line (pages to compare, desktop + 390px). Do not merge
