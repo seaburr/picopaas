@@ -13,14 +13,18 @@ from fastapi.staticfiles import StaticFiles
 
 from sqlalchemy import or_
 
-from app import config, logging_setup
+from html import escape as html_escape
+
+from sqlalchemy.orm import Session
+
+from app import config, logging_setup, platform_settings
 from app import models, metrics
 from app.dependencies import _user_from_request
 from app.db import Base, engine, get_db
 from app import banner as banner_module
 from app.static_cache import StaticCacheMiddleware
 from app.routers import root as root_router
-from app.routers import advice, admin, admin_diag, admin_security, admin_docs, docs as docs_router, api_keys, app_ops, apps, auth, hooks as hooks_router, sleep as sleep_router, backups, bootstrap as bootstrap_router, admin_settings, projects as projects_router, kaisen as kaisen_router, kaisen_uploads as kaisen_uploads_router, notifications as notifications_router, jobs as jobs_router, spec, templates, usage, wiring
+from app.routers import advice, admin, admin_abuse, admin_diag, admin_security, admin_docs, docs as docs_router, api_keys, app_ops, apps, auth, hooks as hooks_router, sleep as sleep_router, backups, bootstrap as bootstrap_router, admin_settings, projects as projects_router, kaisen as kaisen_router, kaisen_uploads as kaisen_uploads_router, notifications as notifications_router, jobs as jobs_router, spec, templates, usage, wiring
 
 logging_setup.configure()
 if config.K174_GUARD:
@@ -80,6 +84,7 @@ app.include_router(banner_module.public_router)
 app.include_router(banner_module.admin_router)
 app.include_router(admin_diag.router)
 app.include_router(admin_security.router)
+app.include_router(admin_abuse.router)
 app.include_router(backups.admin_router)
 app.include_router(admin_docs.router)
 app.include_router(docs_router.router)
@@ -184,7 +189,7 @@ if _STATIC_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
 # Paths a browser may navigate to that must NOT be swapped for the SPA.
-_NAV_PASSTHROUGH = ("/kaisen/bundles/", "/static/", "/healthz", "/metrics", "/docs", "/redoc", "/openapi.json")
+_NAV_PASSTHROUGH = ("/.well-known/", "/kaisen/bundles/", "/static/", "/healthz", "/metrics", "/docs", "/redoc", "/openapi.json")
 
 
 # The same URL serves the SPA (navigation) and JSON (fetch), so caches must key on these request headers.
@@ -235,8 +240,18 @@ def _host(request: Request) -> str:
 
 
 def _page(name: str):
+    """A static public page. {{ABUSE_LINK}} and {{ABUSE_FOOTER}} in it are filled from the abuse contact setting."""
     f = _STATIC_DIR / name
-    return FileResponse(f) if f.is_file() else None
+    if not f.is_file():
+        return None
+    html = f.read_text(encoding="utf-8")
+    if "{{ABUSE_" not in html:
+        return FileResponse(f)
+    email = html_escape(_abuse_email(), quote=True)
+    link = f'<a href="mailto:{email}">{email}</a>' if email else "the platform operator"
+    footer = f' &middot; Report abuse: {link}' if email else ""
+    html = html.replace("{{ABUSE_LINK}}", link).replace("{{ABUSE_FOOTER}}", footer)
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 def _to_platform(request: Request) -> RedirectResponse:
@@ -411,6 +426,36 @@ async def robots_and_noindex(request: Request, call_next):
         have += [v for v in (x.strip() for x in _VARY.split(",")) if v.lower() not in seen]
         response.headers["Vary"] = ", ".join(have)
     return response
+
+
+# RFC 9116. Renew SECURITY_TXT_EXPIRES yearly; tests/test_security_txt.py fails 30 days before it passes.
+SECURITY_TXT_EXPIRES = "2027-12-23T00:00:00.000Z"
+
+
+def _abuse_email() -> str:
+    """The abuse contact setting ("" when unset or unreadable), using a session of its own (middleware has none)."""
+    gen = app.dependency_overrides.get(get_db, get_db)()
+    db = next(gen)
+    try:
+        return platform_settings.abuse_contact(db)
+    except Exception:  # noqa: BLE001
+        return ""
+    finally:
+        gen.close()
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+def security_txt(db: Session = Depends(get_db)):
+    contact = platform_settings.abuse_contact(db)
+    if not contact:
+        raise HTTPException(status_code=404, detail="No abuse contact is published.")
+    body = (
+        f"Contact: mailto:{contact}\n"
+        f"Expires: {SECURITY_TXT_EXPIRES}\n"
+        "Preferred-Languages: en\n"
+        f"Canonical: https://{config.PLATFORM_HOST}/.well-known/security.txt\n"
+    )
+    return PlainTextResponse(body, headers={"Cache-Control": "public, max-age=300"})
 
 
 @app.get("/{full_path:path}")

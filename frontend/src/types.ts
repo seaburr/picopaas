@@ -551,10 +551,11 @@ export interface PlatformSetting {
   key: string
   label: string
   description: string
-  type: 'int' | 'bool'
+  type: 'int' | 'bool' | 'str'
   unit: string
-  value: number | boolean
-  default: number | boolean
+  value: number | boolean | string
+  default: number | boolean | string
+  placeholder?: string
   overridden: boolean
   ceiling_key?: string | null // on a Default setting: the Ceiling setting in the same row
   default_key?: string | null // on a Ceiling setting: its Default partner
@@ -1193,7 +1194,7 @@ export interface SecurityAlert {
   id: number
   kind: string
   severity: SecurityAlertSeverity
-  subject_type: 'user' | 'api_key' | 'project' | null
+  subject_type: 'user' | 'api_key' | 'project' | 'app' | null
   subject_id: string | null
   message: string
   evidence: Record<string, unknown>
@@ -1321,4 +1322,55 @@ export interface DeployHook {
 export interface DeployHookCreated extends DeployHook {
   token: string
   url: string
+}
+
+// GET /admin/abuse/* (app/routers/admin_abuse.py; platform admin, web login). Times are naive UTC.
+export interface AbuseAlert {
+  id: number
+  kind: string
+  severity: SecurityAlertSeverity
+  message: string
+  evidence: Record<string, unknown>
+  first_seen: string
+  last_seen: string
+  count: number
+  acknowledged_at: string | null
+  acknowledged_by: number | null
+}
+export interface AbuseSummary {
+  open: number
+  by_kind: Record<string, { high: number; medium: number; low: number; total: number }>
+  by_severity: Record<SecurityAlertSeverity, number>
+  apps_flagged_24h: number
+  apps_flagged_7d: number
+}
+export interface AbuseApp {
+  app_id: number
+  name: string
+  hostname: string
+  image: string
+  owner_id: number
+  owner_email: string
+  owner_status: string
+  project_id: number | null
+  project: string | null
+  status: string
+  open_kinds: { kind: string; severity: SecurityAlertSeverity }[]
+  max_severity: SecurityAlertSeverity | null
+  open_alerts: number
+  first_seen: string
+  last_seen: string
+  alerts: AbuseAlert[]
+}
+export interface AbuseDetail extends Omit<AbuseApp, 'open_kinds' | 'max_severity' | 'open_alerts' | 'first_seen' | 'last_seen'> {
+  denylist_match: string | null
+  suspended_via: string | null
+  suspended_reason: string | null
+  owner_is_admin: boolean
+  cpu_limit_m: number
+  cpu_window_hours: number
+  cpu: { ts: string; cpu_m: number; pods: number; limit_m: number }[]
+  traffic_sampling_enabled: boolean
+  traffic_window_hours: number
+  traffic: { ts: string; rx_bytes: number; tx_bytes: number }[]
 }

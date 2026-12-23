@@ -5,10 +5,12 @@ import { ApiError } from '../api/client'
 import BrandMark from '../components/BrandMark.vue'
 import PasswordField from '../components/PasswordField.vue'
 import { useAuthStore } from '../stores/auth'
+import { useBannerStore } from '../stores/banner'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
+const banner = useBannerStore()
 const emailId = useId()
 
 const form = reactive({ email: '', password: '' })
@@ -56,7 +58,7 @@ async function onSubmit() {
           Need access? <RouterLink to="/register" class="link">Request access</RouterLink>
         </p>
         <p class="mt-3 text-xs text-zinc-400">
-          <RouterLink to="/guide" class="link">Docs</RouterLink> · <a href="/privacy" class="link">Privacy</a>
+          <RouterLink to="/guide" class="link">Docs</RouterLink> · <a href="/privacy" class="link">Privacy</a><template v-if="banner.abuseContact"> · <a :href="`mailto:${banner.abuseContact}`" class="link">Report abuse</a></template>
         </p>
       </div>
     </div></main>

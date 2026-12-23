@@ -137,6 +137,7 @@ PUBLIC_ROUTES = {
     "POST /auth/register",  # signup (rate limited per IP; new accounts start pending approval)
     "POST /auth/login",  # login (per-email and per-IP lockout)
     "POST /auth/logout",  # clears the cookie; nothing to protect
+    "GET /.well-known/security.txt",  # RFC 9116 abuse contact; text from the admin abuse_contact_email setting, 404 when empty
     "GET /api/banner",  # the platform notice every visitor sees, including the login page
     "POST /hooks/deploy",  # same hook, token in an Authorization: Bearer header (tests/test_deploy_hook.py)
     "POST /hooks/deploy/{token}",  # CI deploy hook: the 256-bit token is the credential (hashed at rest), every miss is one 404, per-IP and per-hook limits, audited; tests/test_deploy_hook.py

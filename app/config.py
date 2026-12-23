@@ -881,6 +881,41 @@ SECURITY_ALERT_MASS_ACCOUNT_MINUTES = 60     # ... inside this many minutes
 ADMIN_KEY_STOP_ACTIONS_PER_HOUR = int(os.environ.get("ADMIN_KEY_STOP_ACTIONS_PER_HOUR", "10"))  # K188: stop actions per admin API key per hour; 0 = key stops off
 SECURITY_ALERT_MAX_AUDIT_ROWS = 20000        # hard cap on audit rows one rule loads per run (bounds memory under a flood)
 
+# Abuse signals (app/abuse_signals.py): admin alerts only, never an automatic suspend. Evidence is counts, ids, windows.
+ABUSE_CPU_PINNED_FRACTION = 0.9              # mining: app CPU >= this fraction of its effective CPU limit (summed over pods) ...
+ABUSE_CPU_PINNED_HOURS = 3                   # ... for this many hours (needs METRICS_RETENTION_POINTS * METRICS_SAMPLE_SECONDS to cover it)
+ABUSE_CPU_PINNED_SHARE = 0.95                # share of samples in the window that must be pinned (tolerates a dip or two)
+ABUSE_CPU_MIN_COVERAGE = 0.9                 # share of the expected samples that must exist (a missing sample or two is fine)
+ABUSE_CPU_EDGE_SLACK_SAMPLES = 3             # the oldest sample may be this many sampling intervals younger than the window start
+# Traffic: kubelet /stats/summary pod network counters (needs RBAC nodes/stats get, deploy/platform/rbac.yaml). Off by default.
+ABUSE_TRAFFIC_ENABLED = os.environ.get("ABUSE_TRAFFIC_ENABLED", "0") == "1"
+ABUSE_KUBELET_PORT = 10250
+ABUSE_KUBELET_TLS_VERIFY = os.environ.get("ABUSE_KUBELET_TLS_VERIFY", "1") != "0"  # verify the kubelet cert against the cluster CA
+ABUSE_KUBELET_TIMEOUT_S = 8                  # per node
+ABUSE_TRAFFIC_RETENTION_H = 24               # app_traffic_samples older than this are deleted
+ABUSE_PROXY_WINDOW_H = 6                     # proxy rule: look at the last N hours of counter deltas ...
+ABUSE_PROXY_MIN_TX_GIB = 2.0                 # ... outbound at least this much ...
+ABUSE_PROXY_RATIO = 4.0                      # ... and at least this many times the inbound bytes -> medium
+ABUSE_HIGH_THROUGHPUT_GIB = 10.0             # rx + tx in the window at least this much -> low
+
+# Outbound abuse from tenant pods (app/abuse_flows.py): scans / brute force seen in Cilium Hubble flows. Admin alerts only,
+# never an automatic suspend. Why these numbers: a normal app talks to a handful of APIs, a database and DNS (kube-dns is
+# not "world"), so tens of distinct internet hosts in ten minutes is a lot; a scanner touches hundreds.
+ABUSE_FLOWS_ENABLED = os.environ.get("ABUSE_FLOWS_ENABLED", "0") == "1"  # on in the prod deployment env only
+ABUSE_FLOWS_RELAY_ADDR = os.environ.get("ABUSE_FLOWS_RELAY_ADDR", "hubble-relay.kube-system.svc:80")  # plaintext gRPC
+ABUSE_FLOWS_POLL_SECONDS = 300               # leader-only job interval
+ABUSE_FLOWS_WINDOW_MINUTES = 10              # flows newer than this are evaluated each run
+ABUSE_FLOWS_MAX_FLOWS = 20000                # most flows pulled per run per query (newest first); bounds memory and relay load
+ABUSE_FLOWS_TIMEOUT_S = 20                   # whole relay call
+ABUSE_NAMESPACE_PREFIX = "app-"              # tenant namespaces (app-<id>)
+ABUSE_SCAN_DISTINCT_DSTS = 200               # new connections to this many distinct internet hosts in the window = host scan
+ABUSE_SCAN_DISTINCT_PORTS = 100              # this many distinct destination ports ...
+ABUSE_SCAN_PORT_MAX_HOSTS = 10               # ... on at most this many hosts = port scan
+ABUSE_BRUTE_PORTS = (22, 3306, 5432, 6379, 27017, 1433, 5900)  # SSH, MySQL, PostgreSQL, Redis, MongoDB, MSSQL, VNC
+ABUSE_BRUTE_DISTINCT_DSTS = 50               # new connections to one brute-force port on this many distinct hosts
+ABUSE_DROPPED_MIN = 100                      # egress flows dropped by policy in the window (blocked ports such as SMTP/IRC)
+ABUSE_EVIDENCE_TOP_PORTS = 3                 # destination ports kept in alert evidence (never third-party IPs)
+
 # Wiring diagram (GET /apps/{id}/wiring): newest CPU/memory samples returned as the small series on the app node.
 WIRING_SERIES_POINTS = int(os.environ.get("WIRING_SERIES_POINTS", 30))
 

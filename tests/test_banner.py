@@ -14,7 +14,7 @@ def test_defaults_public_no_auth(client):
     r = client.get("/api/banner")
     assert r.status_code == 200
     assert r.json() == {"enabled": config.BANNER_ENABLED, "level": config.BANNER_LEVEL,
-                        "title": config.BANNER_TITLE, "text": config.BANNER_TEXT}
+                        "title": config.BANNER_TITLE, "text": config.BANNER_TEXT, "abuse_contact": ""}
     assert r.json()["enabled"] is True and r.json()["level"] == "warning"
     assert "don't store personal data" in r.json()["text"]
 
@@ -27,9 +27,9 @@ def test_admin_get_defaults(make_client):
 def test_put_happy_path_persists_and_audits(make_client, db_session):
     admin = _admin(make_client)
     r = admin.put("/admin/banner", json={**GOOD, "title": "  Maintenance  "})
-    assert r.status_code == 200 and r.json() == GOOD
-    assert admin.get("/api/banner").json() == GOOD
-    assert admin.get("/admin/banner").json() == GOOD
+    assert r.status_code == 200 and r.json() == {**GOOD, "abuse_contact": ""}
+    assert admin.get("/api/banner").json() == {**GOOD, "abuse_contact": ""}
+    assert admin.get("/admin/banner").json() == {**GOOD, "abuse_contact": ""}
     db_session.expire_all()
     assert db_session.get(models.PlatformSetting, "banner_text").value == "Back at noon."
     log = db_session.query(models.AuditLog).filter_by(action="banner.update").all()
@@ -44,7 +44,7 @@ def test_public_get_works_anonymous_after_save(make_client):
     admin = _admin(make_client)
     admin.put("/admin/banner", json=GOOD)
     anon = make_client()
-    assert anon.get("/api/banner").json() == GOOD
+    assert anon.get("/api/banner").json() == {**GOOD, "abuse_contact": ""}
 
 
 def test_non_admin_403(make_client):
@@ -96,8 +96,8 @@ def test_second_client_sees_put_immediately_despite_cache(make_client):
     reader = make_client()
     assert reader.get("/api/banner").json()["text"] == config.BANNER_TEXT  # primes the settings cache
     assert admin.put("/admin/banner", json=GOOD).status_code == 200
-    assert reader.get("/api/banner").json() == GOOD  # cache invalidated by the PUT, no TTL wait
-    assert reader.get("/api/banner").json() == GOOD  # and a cache hit returns the same
+    assert reader.get("/api/banner").json() == {**GOOD, "abuse_contact": ""}  # cache invalidated by the PUT, no TTL wait
+    assert reader.get("/api/banner").json() == {**GOOD, "abuse_contact": ""}  # and a cache hit returns the same
 
 
 def test_partial_stored_rows_fall_back_to_defaults(make_client, db_session):
@@ -107,7 +107,7 @@ def test_partial_stored_rows_fall_back_to_defaults(make_client, db_session):
     db_session.commit()
     platform_settings.invalidate()
     assert admin.get("/api/banner").json() == {"enabled": config.BANNER_ENABLED, "level": config.BANNER_LEVEL,
-                                               "title": "Only title", "text": config.BANNER_TEXT}
+                                               "title": "Only title", "text": config.BANNER_TEXT, "abuse_contact": ""}
 
 
 def test_stored_enabled_zero_and_bad_level(make_client, db_session):
@@ -173,7 +173,7 @@ FINE = ["No uptime guarantees; don't store personal data.", "Use e.g. a small ap
 
 def test_default_banner_passes_validation(make_client):
     admin = _admin(make_client)
-    body = {"enabled": True, "level": "warning", "title": config.BANNER_TITLE, "text": config.BANNER_TEXT}
+    body = {"enabled": True, "level": "warning", "title": config.BANNER_TITLE, "text": config.BANNER_TEXT, "abuse_contact": ""}
     assert admin.put("/admin/banner", json=body).status_code == 200
 
 

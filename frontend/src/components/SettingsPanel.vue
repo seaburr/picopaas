@@ -22,13 +22,14 @@ const isBytes = (s: PlatformSetting) => s.unit === 'bytes'
 // Platform-wide: RAM/scratch/DB/blob sizes read in MB, CPU in m (volumes stay GiB).
 const unitLabel = (s: PlatformSetting) => (isBytes(s) || s.unit === 'MiB' ? 'MB' : s.unit)
 const fmtBytes = (n: number) => (n >= MB ? `${+(n / MB).toFixed(1)} MB` : `${n} bytes`)
-const fmtVal = (s: PlatformSetting, v: number | boolean) =>
-  typeof v === 'boolean' ? (v ? 'on' : 'off') : isBytes(s) ? fmtBytes(v) : `${v}${s.unit ? (s.unit === 'm' ? 'm' : ' ' + (v === 1 ? unitLabel(s).replace(/s$/, '') : unitLabel(s))) : ''}`
+const fmtVal = (s: PlatformSetting, v: number | boolean | string) =>
+  typeof v === 'string' ? v || 'empty (nothing published)' : typeof v === 'boolean' ? (v ? 'on' : 'off') : isBytes(s) ? fmtBytes(v) : `${v}${s.unit ? (s.unit === 'm' ? 'm' : ' ' + (v === 1 ? unitLabel(s).replace(/s$/, '') : unitLabel(s))) : ''}`
 
 function seed(s: PlatformSetting) {
   const v = s.value
   if (typeof v === 'boolean') drafts[s.key] = { text: '', on: v, unit: 'MB' }
-  else if (isBytes(s)) {
+  else if (typeof v === 'string') drafts[s.key] = { text: v, on: false, unit: 'MB' }
+  else if (isBytes(s) && typeof v === 'number') {
     drafts[s.key] = { text: String(+(v / MB).toFixed(2)), on: false, unit: 'MB' }
   } else drafts[s.key] = { text: String(v), on: false, unit: 'MB' }
 }
@@ -66,10 +67,11 @@ function draftNumber(s: PlatformSetting): number | null {
 }
 
 // Parsed draft value, or an error string.
-function parsed(s: PlatformSetting): { value: number | boolean } | { error: string } {
+function parsed(s: PlatformSetting): { value: number | boolean | string } | { error: string } {
   const d = drafts[s.key]
   if (!d) return { value: s.value }
   if (s.type === 'bool') return { value: d.on }
+  if (s.type === 'str') return { value: d.text.trim() }
   const n = draftNumber(s)
   if (n === null) return { error: 'Enter a whole number.' }
   if (!isBytes(s) && !Number.isInteger(n)) return { error: 'Enter a whole number.' }
@@ -101,14 +103,14 @@ function rowsOf(g: SettingsGroup): Row[] {
 const dirtyIn = (g: SettingsGroup) => g.settings.filter(changed)
 const invalidIn = (g: SettingsGroup) => g.settings.some(errorOf)
 const rangeHelp = (s: PlatformSetting) => {
-  if (s.type === 'bool') return ''
+  if (s.type !== 'int') return ''
   const lo = s.min !== null ? fmtVal(s, s.min) : ''
   const hi = s.max !== null ? fmtVal(s, s.max) : ''
   return lo && hi ? `Allowed: ${lo} to ${hi}.` : hi ? `Up to ${hi}.` : lo ? `At least ${lo}.` : ''
 }
 
 async function save(g: SettingsGroup) {
-  const body: Record<string, number | boolean | null> = {}
+  const body: Record<string, number | boolean | string | null> = {}
   for (const s of dirtyIn(g)) {
     const p = parsed(s)
     if ('value' in p) body[s.key] = p.value
@@ -119,7 +121,7 @@ async function save(g: SettingsGroup) {
 async function reset(g: SettingsGroup, s: PlatformSetting) {
   await send(g.name, { [s.key]: null }, `${s.label} reset to its default.`)
 }
-async function send(group: string, body: Record<string, number | boolean | null>, ok: string) {
+async function send(group: string, body: Record<string, number | boolean | string | null>, ok: string) {
   busy.value = group
   groupError[group] = ''
   try {
@@ -177,7 +179,8 @@ const canSave = computed(() => (g: SettingsGroup) => busy.value === null && dirt
                 </div>
                 <div v-else class="flex items-center gap-2">
                   <input
-                    :id="`${uid}-${s.key}`" v-model="drafts[s.key].text" type="text" inputmode="decimal" class="input mono min-w-0 flex-1"
+                    :id="`${uid}-${s.key}`" v-model="drafts[s.key].text" type="text" :inputmode="s.type === 'str' ? 'email' : 'decimal'"
+                    :placeholder="s.placeholder || undefined" :class="s.type === 'str' ? 'input min-w-0 flex-1' : 'input mono min-w-0 flex-1'"
                     :aria-label="`${r.label} ${col}`"
                     :aria-invalid="errorOf(s) ? 'true' : undefined" :aria-describedby="errorOf(s) ? `${uid}-${s.key}-err` : undefined"
                     @keydown.enter.prevent="canSave(g) && save(g)"

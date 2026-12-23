@@ -6,7 +6,7 @@ Reads go through the platform_settings per-database cache, so the public route c
 import re
 import unicodedata
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -32,6 +32,7 @@ class BannerOut(BaseModel):
     level: Literal["info", "warning"]
     title: str
     text: str
+    abuse_contact: str = ""  # public: the footers' "Report abuse" address; "" = none published (not part of the banner PUT)
 
 
 class BannerIn(BaseModel):
@@ -40,6 +41,7 @@ class BannerIn(BaseModel):
     level: Literal["info", "warning"]
     title: str = Field(max_length=config.BANNER_TITLE_MAX)
     text: str = Field(max_length=config.BANNER_TEXT_MAX)
+    abuse_contact: Optional[str] = Field(default=None, exclude=True)  # read-only echo from GET; ignored (set it under Settings)
 
     @field_validator("title", "text")
     @classmethod
@@ -66,6 +68,7 @@ def current(db: Session) -> BannerOut:
         level=level if level in config.BANNER_LEVELS else config.BANNER_LEVEL,
         title=raw.get("banner_title", config.BANNER_TITLE),
         text=raw.get("banner_text", config.BANNER_TEXT),
+        abuse_contact=platform_settings.abuse_contact(db),
     )
 
 

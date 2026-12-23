@@ -7,6 +7,7 @@ import { getBuild } from '../api/kaisen'
 import { appStatus, statusLook } from '../composables/statusTone'
 import { useAppsStore } from '../stores/apps'
 import { useAuthStore } from '../stores/auth'
+import { useBannerStore } from '../stores/banner'
 import { useProjectsStore } from '../stores/projects'
 import { useSidebarStore } from '../stores/sidebar'
 import type { Project } from '../types'
@@ -21,6 +22,7 @@ const logo = `${import.meta.env.BASE_URL}icon-64.png`
 // Tree nodes are native <details>: the triangle toggles, the name navigates. Open/closed is remembered per node in
 // localStorage (only what the user chose); the path to the current page is revealed on every navigation.
 const auth = useAuthStore()
+const banner = useBannerStore()
 const projects = useProjectsStore()
 const apps = useAppsStore()
 const side = useSidebarStore()
@@ -389,6 +391,7 @@ const DOCS = [
           <span class="links fine">
             <a href="/privacy" title="Privacy, terms of use and how to report abuse">Legal</a>
             <a href="https://blog.picopaas.xyz" target="_blank" rel="noopener">Blog</a>
+            <a v-if="banner.abuseContact" :href="`mailto:${banner.abuseContact}`" :title="`Report abuse: ${banner.abuseContact}`">Report abuse</a>
           </span>
         </template>
         <span v-else class="links">

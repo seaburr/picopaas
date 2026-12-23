@@ -5,6 +5,7 @@ so a deploy with no overrides behaves exactly as before. `get(db, key)` returns 
 Reads are cached per database for CACHE_TTL_SECONDS (other replicas see a change within that time; the replica that
 handles a PUT sees it at once).
 """
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
@@ -23,7 +24,7 @@ class Setting:
     label: str
     description: str
     group: str
-    type: str  # "int" | "bool"
+    type: str  # "int" | "bool" | "str"
     unit: str  # "", "m", "MiB", "MB", "GiB", "Mbit/s", "bytes", "s", ...
     default: Callable[[], Any]
     min: Optional[int] = None
@@ -37,6 +38,9 @@ class Setting:
 
 G_CEIL, G_DEF, G_BAK = "Limit ceilings", "Defaults and quotas", "Backups"
 G_APPDEF = "Per-app defaults"
+ABUSE_EMAIL_MAX = 254
+# Conservative on purpose: the value goes into a mailto: link and security.txt, so no ?, &, =, quotes or whitespace.
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+")
 
 
 def _c(name: str) -> Callable[[], Any]:
@@ -126,6 +130,9 @@ REGISTRY: List[Setting] = [
             "admin API key can make per hour. Past it the key gets 429; a web login is never limited. 0 turns stops by "
             "key off. Every stop made with a key also raises a security alert.", "Accounts and volumes", "int", "per hour",
             _c("ADMIN_KEY_STOP_ACTIONS_PER_HOUR"), 0, 1000),
+    Setting("abuse_contact_email", "Abuse contact email", "Where abuse reports go. Published in /.well-known/security.txt, the "
+            "footers and the public landing and privacy pages. Empty publishes nothing.", "Accounts and volumes", "str", "",
+            lambda: ""),
     Setting("kaisen_web_blocked_with_app_credentials", "Block Kaisen web access for builds with app credentials",
             "When on, Kaisen builds whose preview has a database, bucket, volume or secret environment variable get no web search or fetch, because "
             "injected web text could otherwise make the builder send those credentials out. A build whose runs used web "
@@ -171,6 +178,7 @@ _SINGLES = [  # (group, row id, row label, key, column)
     (G_BAK, "backup_manual", "On-demand backups per app per hour", "backup_manual_per_hour", "default"),
     (G_BAK, "backup_export", "Backup downloads per hour", "backup_export_max_per_hour", "default"),
     (G_BAK, "backup_default_on", "Scheduled backups on for new apps", "backups_enabled_default", "default"),    (G_ACC, "admin_key_stops", "Admin API key stop actions per hour", "admin_key_stop_actions_per_hour", "default"),
+    (G_ACC, "abuse_contact", "Abuse contact email", "abuse_contact_email", "default"),
     (G_ACC, "kaisen", "Kaisen (Preview)", "kaisen_enabled", "default"),
     (G_ACC, "kaisen_uploads", "Kaisen file uploads (kill switch)", "kaisen_uploads_enabled", "default"),
     (G_ACC, "kaisen_web_block", "Block Kaisen web access for builds with app credentials", "kaisen_web_blocked_with_app_credentials", "default"),
@@ -229,10 +237,14 @@ def _overrides(db: Session) -> Dict[str, str]:
 def parse(s: Setting, raw: str) -> Any:
     if s.type == "bool":
         return raw == "1"
+    if s.type == "str":
+        return raw
     return int(raw)
 
 
 def serialize(s: Setting, value: Any) -> str:
+    if s.type == "str":
+        return str(value)
     return ("1" if value else "0") if s.type == "bool" else str(int(value))
 
 
@@ -254,6 +266,11 @@ def get(db: Optional[Session], key: str) -> Any:
     return s.default()
 
 
+def abuse_contact(db: Optional[Session]) -> str:
+    """The published abuse address, "" when none is set (nothing is published then)."""
+    return get(db, "abuse_contact_email")
+
+
 def kaisen_on(db: Optional[Session]) -> bool:
     """Kaisen is available: the deploy-time env switch AND the admin setting."""
     return bool(config.KAISEN_ENABLED and get(db, "kaisen_enabled"))
@@ -268,6 +285,12 @@ def validate_value(s: Setting, value: Any) -> Optional[str]:
     """Error message for a bad value, else None."""
     if s.type == "bool":
         return None if isinstance(value, bool) else "must be true or false"
+    if s.type == "str":
+        if not isinstance(value, str):
+            return "must be text"
+        if value and (len(value) > ABUSE_EMAIL_MAX or not _EMAIL_RE.fullmatch(value)):
+            return "must be an email address (or empty)"
+        return None
     if isinstance(value, bool) or not isinstance(value, int):
         return "must be a whole number"
     if s.min is not None and value < s.min:
@@ -348,7 +371,7 @@ def describe_all(db: Session) -> List[dict]:
         overridden = row is not None
         groups.setdefault(s.group, []).append({
             "key": s.key, "label": s.label, "description": s.description, "type": s.type, "unit": s.unit,
-            "value": get(db, s.key), "default": s.default(), "overridden": overridden,
+            "value": get(db, s.key), "default": s.default(), "placeholder": f"abuse@{config.APP_DOMAIN}" if s.key == "abuse_contact_email" else "", "overridden": overridden,
             "min": s.min, "max": s.max, "ceiling_key": CEILING_OF.get(s.key), "default_key": PAIRS[s.key][0] if s.key in PAIRS else None,
             "row": s.row, "row_label": s.row_label, "column": s.column,
             "updated_at": row.updated_at.isoformat() if row is not None and row.updated_at else None,

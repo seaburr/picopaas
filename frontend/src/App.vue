@@ -51,6 +51,7 @@ const shell = computed(() => ready.value && !BARE.has(route.path))
         <a href="/privacy" class="hover:text-white hover:underline" title="Privacy, terms of use and how to report abuse">Legal</a>
         <RouterLink to="/guide" class="hover:text-white hover:underline">Docs</RouterLink>
         <a href="https://blog.picopaas.xyz" target="_blank" rel="noopener" class="hover:text-white hover:underline">Blog</a>
+        <span v-if="bannerStore.abuseContact">Report abuse: <a :href="`mailto:${bannerStore.abuseContact}`" class="hover:text-white hover:underline">{{ bannerStore.abuseContact }}</a></span>
       </footer>
     </div>
   </div>
