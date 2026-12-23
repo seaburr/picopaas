@@ -43,11 +43,12 @@ jobs:
           set -euo pipefail
           secrets=$(kubectl -n "$NS" get secrets -o json) || { echo "::error::cannot read secrets; refusing to continue"; exit 1; }
           echo "$secrets" | jq -r '.items[].data // {} | .[]' | while read -r v; do
-                echo "::add-mask::$v"
+                echo "::add-mask::$v"  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
                 d=$(echo "$v" | base64 -d 2>/dev/null) || continue
                 # Mask the whole value and each line of it (multi-line PEMs).
-                [ ${#d} -ge 4 ] && echo "::add-mask::$d" || true
-                echo "$d" | while IFS= read -r line; do [ ${#line} -ge 8 ] && echo "::add-mask::$line"; done || true
+                # Single-line values only: a multi-line value would print its 2nd+ lines unmasked here; those go line by line below.
+                case "$d" in *$'\n'*) ;; *) [ ${#d} -ge 4 ] && echo "::add-mask::$d" || true;; esac  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
+                echo "$d" | while IFS= read -r line; do [ ${#line} -ge 8 ] && echo "::add-mask::$line"; done || true  # nosemgrep: yaml.github-actions.security.audit.unsafe-add-mask-workflow-command.unsafe-add-mask-workflow-command  # masking a secret value is the point of this step
                 true
               done
       - name: Nodes
