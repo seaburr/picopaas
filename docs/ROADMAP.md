@@ -140,7 +140,7 @@ Next: re-pin the runtime image so generated tests report; run-level undo and dif
 - Scheduled jobs (cron) per app and one-off runs (`picopaas run`, `picopaas cron`): small job pods, `picopaas-job` priority class, schedule jitter, cluster run cap. See USER_GUIDE 15b.
 - Outbound notifications (Slack, Discord, signed webhook): retries, throttling, test send. See USER_GUIDE 15a.
 - Deploy hook for CI (owner-only, Bearer token) and manual Sleep/Wake (`picopaas sleep` / `wake`; option (a) of scale-to-zero below). Auto-sleep on idle and a wake-on-request activator stay deferred.
-- Five templates (Wakapi, Pocket ID, Shiori, HedgeDoc, Actual Budget); Kaisen project instructions, build notes, Discuss mode, `jobs` in `kaisen.json`, email-API guidance and PostgreSQL-preferred engine offering.
+- Two new templates (Wakapi on MySQL, Pocket ID on PostgreSQL; Shiori, HedgeDoc and Actual Budget dropped because their images run as root); Kaisen project instructions, build notes, Discuss mode, `jobs` in `kaisen.json`, email-API guidance and PostgreSQL-preferred engine offering.
 
 ## Researched, parked
 - **AI gateway** (an opt-in proxy so built apps can call Claude on the project's key, with per-app caps). Researched 2026-12-21, not built; the decision is open in QUESTIONS.md and the research is in `docs/research/kaisen-ai-gateway-2026-12-21.md`. Today a built app uses a key the owner adds as a build secret.

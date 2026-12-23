@@ -32,8 +32,6 @@ Wiki.js, Vikunja, Umami, ntfy, IT-Tools, Excalidraw, Gatus and a static site. Pl
 - [Excalidraw (whiteboard)](#excalidraw-whiteboard)
 - [Wakapi (coding stats)](#wakapi-coding-stats)
 - [Pocket ID (passkey sign-in)](#pocket-id-passkey-sign-in)
-- [Shiori (bookmarks)](#shiori-bookmarks)
-- [HedgeDoc 1 (collaborative Markdown)](#hedgedoc-1-collaborative-markdown)
 - [Gatus (status page)](#gatus-status-page)
 - [Static site (nginx)](#static-site-nginx)
 - [Lessons for bringing your own image](#lessons-for-bringing-your-own-image)
@@ -1476,106 +1474,6 @@ Open `/setup`, register a passkey, then add OIDC clients for your other apps.
 
 > Pocket ID supports only SQLite and PostgreSQL, so this template stays PostgreSQL-only and shows as unavailable where no PostgreSQL server is attached.
 
-## Shiori (bookmarks)
-
-[Shiori](https://github.com/go-shiori/shiori) is a bookmark manager that stores a readable copy of each page. MIT license.
-
-| | |
-|---|---|
-| Image | `ghcr.io/go-shiori/shiori:v1.8.0 (13 MB)` |
-| Port | 8080 |
-| Database | MySQL |
-| Bucket | none |
-| Volume | none |
-| Template id | `shiori` |
-| RAM measured | about 4-7 MiB (local run) |
-| Verified | NOT live-tested on PicoPaaS. Started locally as UID 10001 with a read-only root filesystem and a 384 MiB limit against PostgreSQL (2026-12-21); the MySQL variant is untested |
-
-### Deploy on PicoPaaS
-
-```yaml
-apiVersion: picopaas/v1
-name: shiori
-image: ghcr.io/go-shiori/shiori:v1.8.0
-port: 8080
-healthCheck: { enabled: true, path: /system/liveness }
-resources:
-  db: true
-  db_engine: mysql
-env:
-  SHIORI_DIR: "/tmp/shiori"
-  SHIORI_DATABASE_URL: "mysql://${{ db.user }}:${{ db.password }}@(${{ db.host }}:${{ db.port }})/${{ db.name }}?charset=utf8mb4&tls=true"
-  SSL_CERT_FILE: "${{ db.ca_file }}"
-secrets:   # names only; set the values in the dashboard or API
-  - SHIORI_HTTP_SECRET_KEY
-```
-
-### Gotchas
-
-- **Warning:** change the default login (`shiori` / `gopher`) right after deploy; the app is public from the first request and the image has no env setting for initial credentials.
-- `SHIORI_DIR` must be writable, and the image's default isn't, so it points at scratch disk. Thumbnails and archives there are lost on restart; bookmarks are safe in the database.
-- A migration logs `error during commit ... already been committed` at boot. The app starts fine.
-
-- Database TLS is CA-verified: `tls=true` in the URL plus `SSL_CERT_FILE` for the platform CA. Shiori also supports PostgreSQL; MySQL is used so it works where no PostgreSQL server is attached.
-
-### After the first boot
-
-Sign in, change the password, then install the browser extension and point it at your URL.
-
-## HedgeDoc 1 (collaborative Markdown)
-
-[HedgeDoc](https://hedgedoc.org/) is a real-time collaborative Markdown editor. This is the stable 1.x line (AGPL-3.0); 2.x is still in beta.
-
-| | |
-|---|---|
-| Image | `quay.io/hedgedoc/hedgedoc:1.12.3 (199 MB)` |
-| Port | 3000 |
-| Database | PostgreSQL |
-| Bucket | none |
-| Volume | none |
-| Template id | `hedgedoc` |
-| RAM measured | about 110 MiB (local run) |
-| Verified | NOT live-tested on PicoPaaS. Started locally as UID 10001 with a read-only root filesystem and a 384 MiB limit against PostgreSQL (2026-12-21) |
-
-### Deploy on PicoPaaS
-
-```yaml
-apiVersion: picopaas/v1
-name: hedgedoc
-image: quay.io/hedgedoc/hedgedoc:1.12.3
-port: 3000
-healthCheck: { enabled: true, path: /_health }
-resources:
-  db: true
-  db_engine: pg
-env:
-  HOME: "/tmp"
-  CMD_DOMAIN: "${{ app.host }}"
-  CMD_PROTOCOL_USESSL: "true"
-  CMD_URL_ADDPORT: "false"
-  CMD_DB_URL: "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?ssl=true"
-  NODE_EXTRA_CA_CERTS: "${{ db.ca_file }}"
-  CMD_UPLOADS_PATH: "/tmp/uploads"
-  CMD_ALLOW_ANONYMOUS: "false"
-  CMD_ALLOW_ANONYMOUS_EDITS: "false"
-  CMD_ALLOW_EMAIL_REGISTER: "true"
-secrets:   # names only; set the values in the dashboard or API
-  - CMD_SESSION_SECRET
-```
-
-### Gotchas
-
-- **Warning:** registration is open on a public URL until you close it. Register your account right after deploy, then set `CMD_ALLOW_EMAIL_REGISTER` to `false` and redeploy.
-- `CMD_DOMAIN` comes from `${{ app.host }}` (the bare hostname, no scheme), so there's nothing to set by hand.
-- TLS to the database is CA-verified: `?ssl=true` plus `NODE_EXTRA_CA_CERTS` (checked locally, and it fails without the CA).
-- The uploads folder in the image isn't writable for our UID, so it points at scratch disk. For durable images set `CMD_IMAGE_UPLOAD_TYPE=s3` with `CMD_S3_ENDPOINT`, `CMD_S3_REGION`, `CMD_S3_BUCKET`, `CMD_S3_ACCESS_KEY_ID` and `CMD_S3_SECRET_ACCESS_KEY` from the `storage.*` refs (untested).
-- PostgreSQL only here. HedgeDoc 1 also supports MySQL, but the database TLS options can only be set in its config file and apps have no config-file mount, so the template stays on PostgreSQL and shows as unavailable where no PostgreSQL server is attached.
-- Anonymous notes are off, so everyone needs an account. Turn registration off after you and your team have signed up.
-
-### After the first boot
-
-Register, then close registration.
-
 ## Gatus (status page)
 
 [Gatus](https://github.com/TwiN/gatus) probes public endpoints on a schedule and shows a live dashboard. The config file is baked into the image, because apps have no config-file mount.
@@ -1702,7 +1600,7 @@ both collide with that, so the setting is off for our cluster. We conform to the
 Desk research and a live pass ([research notes](research/app-candidates-2026-11.md)) ruled these out for the 384 MB, 512 MB image and
 no-sidecar limits: Mealie (needs about 1 GB), Stirling-PDF (JVM), Karakeep and Linkwarden (image at or over the cap, plus
 Meilisearch and a browser), Docmost and Outline (Redis), Hoppscotch (several services), Plausible (ClickHouse), and Uptime Kuma's
-default image (617 MB; only `2-slim` fits). Pingvin Share, PocketBase and File Browser are archived or moving upstream. A second pass ([notes](research/template-candidates-2026-12-21.md)) ruled out Healthchecks (sign-in needs email), Linkding (root image fails at startup), Actual Budget (the official `actual-server` image runs as root and PicoPaaS refuses root images; upstream has no non-root tag, and we don't build wrapper images or patch upstream), Kutt, Gotify and others.
+default image (617 MB; only `2-slim` fits). Pingvin Share, PocketBase and File Browser are archived or moving upstream. A second pass ([notes](research/template-candidates-2026-12-21.md)) ruled out Healthchecks (sign-in needs email), Linkding (root image fails at startup), Shiori and HedgeDoc 1 (their official images run as root, which PicoPaaS refuses; found by a live deploy on 2026-12-22), Actual Budget (the official `actual-server` image runs as root and PicoPaaS refuses root images; upstream has no non-root tag, and we don't build wrapper images or patch upstream), Kutt, Gotify and others.
 
 ### FreshRSS — not supported
 

@@ -694,62 +694,6 @@ CATALOG: List[TemplateOut] = [
         upstream_docs_url="https://pocket-id.org/docs",
     ),
     TemplateOut(
-        id="shiori",
-        name="Shiori (bookmarks)",
-        description="Shiori is a simple bookmark manager that keeps a readable copy of pages you save.",
-        image="ghcr.io/go-shiori/shiori:v1.8.0",
-        port=8080,
-        wants_db=True,
-        db_engine="mysql",
-        wants_storage=False,
-        env={
-            "SHIORI_DIR": "/tmp/shiori",
-            "SHIORI_DATABASE_URL": "mysql://${{ db.user }}:${{ db.password }}@(${{ db.host }}:${{ db.port }})/${{ db.name }}?charset=utf8mb4&tls=true",
-            "SSL_CERT_FILE": "${{ db.ca_file }}",
-        },
-        secrets=[
-            TemplateSecret(key="SHIORI_HTTP_SECRET_KEY", hint=f"Random string (signs session cookies, keep it stable), generate with: {HEX_CMD}"),
-        ],
-        health_check=TemplateHealthCheck(path="/system/liveness"),
-        notes=(
-            "WARNING: the default login is shiori / gopher and the app is public. Sign in and change that password immediately after deploy (the image has no env setting for initial credentials). "
-            "Bookmarks live in the database; thumbnails and archived copies sit on scratch disk and are lost on restart. Uses about 10 MiB of memory. No email."
-        ),
-        upstream_docs_url="https://github.com/go-shiori/shiori/tree/master/docs",
-    ),
-    TemplateOut(
-        id="hedgedoc",
-        name="HedgeDoc 1 (collaborative Markdown)",
-        description="HedgeDoc is a real-time collaborative Markdown editor for notes, docs and slides.",
-        image="quay.io/hedgedoc/hedgedoc:1.12.3",
-        port=3000,
-        wants_db=True,
-        db_engine="pg",
-        wants_storage=False,
-        env={
-            "HOME": "/tmp",
-            "CMD_DOMAIN": "${{ app.host }}",
-            "CMD_PROTOCOL_USESSL": "true",
-            "CMD_URL_ADDPORT": "false",
-            "CMD_DB_URL": "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?ssl=true",
-            "NODE_EXTRA_CA_CERTS": "${{ db.ca_file }}",
-            "CMD_UPLOADS_PATH": "/tmp/uploads",
-            "CMD_ALLOW_ANONYMOUS": "false",
-            "CMD_ALLOW_ANONYMOUS_EDITS": "false",
-            "CMD_ALLOW_EMAIL_REGISTER": "true",
-        },
-        secrets=[
-            TemplateSecret(key="CMD_SESSION_SECRET", hint=f"Random string (signs session cookies, keep it stable), generate with: {HEX_CMD}"),
-        ],
-        health_check=TemplateHealthCheck(path="/_health"),
-        notes=(
-            "WARNING: registration is open on a public URL until you close it. Register your account right after the first start, then set CMD_ALLOW_EMAIL_REGISTER to false and redeploy (the first account can't be created otherwise). "
-            "Uploaded images are on scratch disk and are lost on restart (HedgeDoc can use S3 instead; see the recipe). "
-            "PostgreSQL only: HedgeDoc 1 supports MySQL, but its database TLS options can only be set in a config file, which apps do not have. TLS to the database is CA-verified. No email, so no password reset by mail."
-        ),
-        upstream_docs_url="https://docs.hedgedoc.org/",
-    ),
-    TemplateOut(
         id="static-site",
         name="Static website (nginx)",
         description="A small nginx web server that serves a default page, as a starting point.",

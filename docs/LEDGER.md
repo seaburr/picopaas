@@ -5,6 +5,7 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-22 [manager] DONE: live QA found Shiori and HedgeDoc images run as root (empty image User; production refuses them), same as Actual Budget. Removed both templates (app/routers/templates.py), tests/test_templates.py (14 pass), RECIPES (moved to ruled out), API/USER_GUIDE/ROADMAP. Live: Wakapi PASS (25 MiB), run exit code/timeout PASS. Lesson: check the image config User (docker buildx imagetools inspect) before adding a template. Uncommitted.
 - 2026-12-22 [scm-security] DONE: pushed 34d3e15 feat(kaisen) project spend view (backend + frontend + e2e). Gitleaks clean. Pre-push: ruff, 97 focused tests, typecheck/lint/build/check:layout, spend e2e 4 pass. CI runs: image 51215487463;CI 51215487307; (not watched). Pushed without security review.
 - 2026-12-22 [scm-security] START: ship project spend view.
 - 2026-12-22 [frontend-dev] DONE: Spend section on the project page (src/components/ProjectSpend.vue, shown when features.kaisen; getProjectSpend in api/kaisen.ts, ProjectSpend types): 1d/7d/30d totals, window selector, 30-day SVG bars, by-build/app and by-member tables, empty/loading/error. e2e/project-spend.spec.ts 4 pass (1440 + 390); typecheck, lint, build, check:layout green. NOT browser-checked beyond Playwright (no screenshots reviewed): ui-ux-designer to eyeball.

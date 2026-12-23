@@ -172,7 +172,7 @@ change a scope). Pre-existing keys are `full`.
 wants_db, db_engine, wants_storage, env{KEY: value}, secrets[{key, hint}], health_check{path, timeout_seconds}|null,
 volume{size_gi, mount_path, required}|null, resources{cpu_limit_m, mem_limit_mi, ephemeral_limit_mi, storage_quota_mb}|null, notes, docs_url, upstream_docs_url}` (`env` values may be `${{ ref }}` references; `resources` suggests owner-slider values (names as in `AppCreate.resources`; any field may be absent, `null` = no suggestion): IT-Tools and Excalidraw ship `{cpu_limit_m: 100, mem_limit_mi: 96, ephemeral_limit_mi: 64}` and `static-site` `{cpu_limit_m: 100, mem_limit_mi: 64, ephemeral_limit_mi: 64}`; the others have `null`. `secrets` are
 names to create as empty secret env vars, `hint` says how to generate the value; `docs_url` is the example README, `upstream_docs_url` the app's official docs). Today:
-`ghost`, `wordpress`, `directus`, `grafana`, `grafana-pg`, `n8n`, `shlink`, `miniflux`, `forgejo`, `memos`, `vikunja`, `umami`, `ntfy`, `it-tools`, `excalidraw`, `vaultwarden`, `wikijs`, `wakapi`, `pocket-id`, `shiori`, `hedgedoc`, `status`, `static-site`. A template is a prefilled `POST /apps` body; nothing is created.
+`ghost`, `wordpress`, `directus`, `grafana`, `grafana-pg`, `n8n`, `shlink`, `miniflux`, `forgejo`, `memos`, `vikunja`, `umami`, `ntfy`, `it-tools`, `excalidraw`, `vaultwarden`, `wikijs`, `wakapi`, `pocket-id`, `status`, `static-site`. A template is a prefilled `POST /apps` body; nothing is created.
 
 ## Apps (`/apps`, active)
 
