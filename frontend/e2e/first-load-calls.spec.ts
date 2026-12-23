@@ -16,8 +16,13 @@ const BUDGET_APP = 11
 
 async function firstLoad(page: Page, path: string, ready: () => Promise<void>) {
   const calls: string[] = []
+  // login() leaves the previous page (the admin landing) polling; its requests can still be reported once goto starts,
+  // and are not the new page's calls. Skip anything issued by a frame that still shows the old page.
+  await page.waitForLoadState('networkidle')
+  const before = new URL(page.url()).pathname
   page.on('request', (r) => {
     if (r.resourceType() !== 'fetch' && r.resourceType() !== 'xhr') return
+    if (new URL(r.frame().url()).pathname === before) return
     const u = new URL(r.url())
     calls.push(`${r.method()} ${u.pathname}${u.search}`)
   })

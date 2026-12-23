@@ -305,5 +305,15 @@ class H(BaseHTTPRequestHandler):
         pass
 
 
+def _burn():
+    while True:
+        pass
+
+
 if __name__ == "__main__":
+    # BURN_CPU=1: spin the CPU forever (QA fixture for the platform's cpu_pinned abuse rule; never set outside a throwaway app).
+    if E("BURN_CPU") == "1":
+        import threading
+        for _ in range(2):
+            threading.Thread(target=_burn, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", int(E("PORT", "8080"))), H).serve_forever()
