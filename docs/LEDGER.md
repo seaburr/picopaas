@@ -5,6 +5,7 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-22 [scm-security] DONE: pushed 2f49d7d fix(templates) drop Shiori and HedgeDoc (root images). Gitleaks clean. Pre-push: ruff, 35 focused tests. CI 51217611245, image 51217611595 (queued at push).
 - 2026-12-22 [manager] DONE: live QA found Shiori and HedgeDoc images run as root (empty image User; production refuses them), same as Actual Budget. Removed both templates (app/routers/templates.py), tests/test_templates.py (14 pass), RECIPES (moved to ruled out), API/USER_GUIDE/ROADMAP. Live: Wakapi PASS (25 MiB), run exit code/timeout PASS. Lesson: check the image config User (docker buildx imagetools inspect) before adding a template. Uncommitted.
 - 2026-12-22 [scm-security] DONE: pushed 34d3e15 feat(kaisen) project spend view (backend + frontend + e2e). Gitleaks clean. Pre-push: ruff, 97 focused tests, typecheck/lint/build/check:layout, spend e2e 4 pass. CI runs: image 51215487463;CI 51215487307; (not watched). Pushed without security review.
 - 2026-12-22 [scm-security] START: ship project spend view.
