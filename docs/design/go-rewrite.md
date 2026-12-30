@@ -35,7 +35,7 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 
 ## What's built
 
-113 of 209 routes:
+127 of 209 routes:
 
 - **Slice 1:** `/healthz`, `/auth/*` and `/api/keys`, plus what every later route needs: encryption, password hashes,
   sessions, API keys, throttles, audit log, account guards, CSRF guard, host routing, security headers, static files and
@@ -54,6 +54,9 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
   at once.
 - **Slice 6:** scheduled jobs, one-off runs, sleep and wake, notification channels, and deploy hooks. The reconciler now also
   brings jobs into the cluster, ends runs that are over time, and sends the notifications that wait.
+- **Slice 7a:** security alerts and the abuse pages, database servers with their login check, and the platform's own logs. The
+  reconciler now also measures what apps use and send, follows their network flows, and checks the alert rules.
+  `server/parity/alerts.py` gives both servers the same random history and compares the alerts.
 
 `server/parity/reconcile.py` gives both reconcilers the same random apps, cluster and failures, and compares the rows, the
 cluster's objects and every call after each step. It's part of `server/parity/run.sh`.
@@ -64,7 +67,7 @@ cluster's objects and every call after each step. It's part of `server/parity/ru
 
 In this order, because each step needs the one before it:
 
-1. Backups, abuse signals, security alerts, database servers, health, and the advice pages that look at all of them.
+1. Slice 7b: backups, the health page, and the advice pages that look at all of it.
 2. Kaisen: API, worker, builder, packages, uploads, foundation.
 3. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
 
@@ -97,6 +100,8 @@ Known differences:
 - Python holds the project's lock while a registry answers. Go takes it afterwards and checks everything again, so a slow
   registry never makes other requests wait. An app that gets suspended in between is a 403 in Go; Python saves the change and
   leaves the app suspended.
+- `DB_METRICS_ENABLED` isn't ported. It's off by default, and DigitalOcean's managed MySQL doesn't answer it.
+- When a database server or the cluster can't be reached, Go leaves out the name of the Python exception.
 
 Go's own tests cover 97% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
 platform, and 99% of the lines in the modules ported so far. Most of what's left is handling for database errors that can't be provoked in a test.

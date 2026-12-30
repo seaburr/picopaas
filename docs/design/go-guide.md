@@ -73,6 +73,7 @@ buckets and notification channels in memory, and a bridge to the fakes of Python
 | Image registries | httpx | `net/http` | No |
 | Kubernetes | kubernetes | our `kube`, on `net/http` | No |
 | Object storage | boto3 | our `s3`, on `net/http` | No |
+| Network flows | grpclib | our `hubble`, on `net/http` | No |
 | Scheduler | APScheduler | a goroutine with a timer per job | No |
 | Logs | logging | `log/slog` | No |
 | Tests | pytest | `testing` | No |
@@ -88,6 +89,9 @@ The official libraries (`client-go`, `aws-sdk-go-v2`) would add dozens of packag
 that a new kind of call has to be written here. `s3` is checked against URLs that boto3 signed and a real Garage; `kube`
 against what Python's client made of the same objects, and once by hand against a real cluster (k3s).
 
+`hubble` makes one call, a stream of network flows, and reads seven fields of each. `net/http` already speaks the protocol
+underneath (HTTP/2), so gRPC and protobuf weren't worth two more packages. It's checked against messages made by Python.
+
 ## Packages the later slices will probably need
 
 None of these are added yet. Each gets checked when its slice starts.
@@ -97,7 +101,6 @@ None of these are added yet. Each gets checked when its slice starts.
 | Anthropic API | anthropic | `anthropics/anthropic-sdk-go`, official |
 | Metrics | prometheus-client | `prometheus/client_golang`, official |
 | Brotli | brotli | `andybalholm/brotli` |
-| Network flows | grpclib | `google.golang.org/grpc`, official |
 | Cron expressions of apps' jobs | our own parser | None: the parser gets ported as is |
 | Webhooks | httpx | None: `net/http` |
 | DNS checks for custom domains | dnspython | None: `net` |
