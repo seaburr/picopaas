@@ -98,8 +98,8 @@ Plain SQL means nothing escapes values for us, so there are three layers:
 - **Fuzzing.** Go's fuzzer makes up inputs for the parsers, the PostgreSQL query translator, stored text and whole requests.
   Every test run replays the known inputs. `server/fuzz.sh` looks for new ones, for 15 seconds each in CI.
 
-The first runs found two bugs in the Go server, both fixed: a NUL character in text gave a 500 on PostgreSQL, and invalid
-bytes in a query string weren't replaced as Python does. Neither was an injection.
+The first runs found three bugs in the Go server, all fixed: a NUL character in text gave a 500 on PostgreSQL, invalid bytes
+in a query string weren't replaced as Python does, and the email check accepted such bytes. None was an injection.
 
 The `go-server` job in `ci.yml` runs all of this. [go-guide.md](go-guide.md) explains the
 code, the packages and the migration plan.
