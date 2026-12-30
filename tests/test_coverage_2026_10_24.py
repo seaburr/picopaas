@@ -1,6 +1,7 @@
 """Coverage pass (2026-10-24): platform settings, scheduler registration, health namespace discovery, the real
 KubeBackupRunner / KubeClientProvider methods against a fake dynamic client and stubbed boto3, sweeper gaps."""
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -649,3 +650,11 @@ def test_backup_runner_defaults_are_inert():
     assert m.sweep_orphans(["a"], set(), 1, 1) == {"jobs": 0, "pods": 0, "secrets": 0}
     with pytest.raises(BackupRunnerError):
         m.presign_export("k", 1, "f")
+
+
+@pytest.mark.parametrize("line", ["x" * 2000, "token-" * 330, "password" * 250, "authorization" * 150, "eyJaaaaa-" * 222])
+def test_k257(line):
+    started = time.perf_counter()
+    for _ in range(10):
+        assert redact_line(line) == line
+    assert time.perf_counter() - started < 1  # it took minutes

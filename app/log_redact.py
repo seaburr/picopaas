@@ -22,7 +22,8 @@ _RULES = [
     (re.compile(r"(?<=://)([^/\s:@]+):([^@\s/]+)@"), r"\1:" + MASK + "@"),  # scheme://user:pass@host
     (re.compile(r"(?i)\b(set-cookie|cookie)\b(\"?\s*[:=]\s*\"?)[^\r\n]*"), r"\1\2" + MASK),
     (re.compile(r"\bsession=[A-Za-z0-9._-]{10,}"), "session=" + MASK),
-    (re.compile(r"(?i)((?:[\w.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|fernet)[\w.-]*)"
+    # what comes before the word stays as it is, so there is no need to match it; `*+` never goes back into the name
+    (re.compile(r"(?i)((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|fernet)[\w.-]*+"
                 r"[\"']?\s*[:=]\s*[\"']?)[^\s\"',;&}]+"), r"\1" + MASK),
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S), MASK),
 ]
