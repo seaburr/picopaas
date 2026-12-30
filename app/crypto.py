@@ -58,6 +58,10 @@ def _encrypted_columns():
         (models.AppBackupConfig, "repo_password_enc"),  # nullable until the first backup
         (kmodels.KaisenSettings, "anthropic_key_enc"),  # nullable
         (kmodels.KaisenSettings, "github_token_enc"),  # nullable
+        (kmodels.KaisenBuild, "github_token_enc"),  # nullable
+        (kmodels.KaisenSecret, "value_enc"),
+        (models.NotificationChannel, "url_encrypted"),
+        (models.NotificationChannel, "secret_encrypted"),  # nullable (generic webhooks only)
     ]
 
 

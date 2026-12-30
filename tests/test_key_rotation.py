@@ -42,3 +42,27 @@ def test_rotate_all_rotates_and_skips_undecryptable(make_client, db_session):
     assert crypto.try_decrypt(b.value_encrypted) is None  # left untouched
     again = crypto.rotate_all(db_session, [old])
     assert again["rotated"] == 0
+
+
+def test_every_encrypted_column_is_rotated():
+    """A column that rotate_all doesn't know keeps the old key, and is lost when that key is dropped."""
+    from app.db import Base
+
+    known = {(m.__tablename__, c) for m, c in crypto._encrypted_columns()}
+    stored = {(t.name, c.name) for t in Base.metadata.tables.values() for c in t.columns if c.name.endswith(("_enc", "_encrypted"))}
+    assert known == stored
+
+
+def test_a_notification_channel_survives_a_key_change(make_client, db_session):
+    old = Fernet.generate_key().decode()
+    token = Fernet(old).encrypt(b"https://hooks.example.com/x").decode()
+    from tests.test_reconciler import _make_app
+
+    app = _make_app(db_session)
+    ch = models.NotificationChannel(app_id=app.id, kind="webhook", name="n", url_encrypted=token, url_host="hooks.example.com",
+                                    secret_encrypted=token, events=[])
+    db_session.add(ch)
+    db_session.commit()
+    crypto.rotate_all(db_session, [old])
+    db_session.refresh(ch)
+    assert crypto.decrypt(ch.url_encrypted) == crypto.decrypt(ch.secret_encrypted) == "https://hooks.example.com/x"
