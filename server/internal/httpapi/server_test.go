@@ -13,7 +13,12 @@ import (
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/config"
+	"github.com/seaburr/picopaas/server/internal/fernet"
+	"github.com/seaburr/picopaas/server/internal/kube"
+	"github.com/seaburr/picopaas/server/internal/kube/kubetest"
+	"github.com/seaburr/picopaas/server/internal/reconciler"
 	"github.com/seaburr/picopaas/server/internal/security"
+	"github.com/seaburr/picopaas/server/internal/servicetest"
 	"github.com/seaburr/picopaas/server/internal/settings"
 	"github.com/seaburr/picopaas/server/internal/store"
 	"github.com/seaburr/picopaas/server/internal/store/storetest"
@@ -99,9 +104,25 @@ func TestSettingsMatchReference(t *testing.T) {
 }
 
 type client struct {
-	t   testing.TB
-	api *Server
-	db  *store.DB
+	t        testing.TB
+	api      *Server
+	db       *store.DB
+	services *servicetest.Services
+	cluster  *kubetest.Server
+}
+
+// connect makes the server that c asks, with stand-ins for everything around it.
+func (c *client) connect(cfg *config.Config, db *store.DB) {
+	c.t.Helper()
+	box, err := fernet.New(cfg.FernetKey)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	d := reconciler.Deps{Kube: kube.New(c.cluster.URL), Databases: c.services.Databases, Objects: c.services.Store(), Images: knownImages}
+	if c.api, err = New(cfg, db, nil, reconciler.New(cfg, db, box, d), d.Kube); err != nil {
+		c.t.Fatal(err)
+	}
+	c.api.dns, c.db = fakeDNS{}, db
 }
 
 func start(t testing.TB, env map[string]string) *client {
@@ -121,12 +142,16 @@ func start(t testing.TB, env map[string]string) *client {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	api, err := New(cfg, db, nil)
-	if err != nil {
+	c := &client{t: t}
+	if c.services, err = servicetest.Load("../../parity/services.json"); err != nil {
 		t.Fatal(err)
 	}
-	api.dns, api.images = fakeDNS{}, knownImages
-	return &client{t, api, db}
+	c.cluster = c.services.Cluster()
+	srv := httptest.NewServer(c.cluster)
+	t.Cleanup(srv.Close)
+	c.cluster.URL = srv.URL
+	c.connect(cfg, db)
+	return c
 }
 
 func (c *client) do(method, path, body string, headers ...string) *httptest.ResponseRecorder {

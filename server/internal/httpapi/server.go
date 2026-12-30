@@ -22,7 +22,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/pyjson"
 	"github.com/seaburr/picopaas/server/internal/pyval"
 	"github.com/seaburr/picopaas/server/internal/ratelimit"
-	"github.com/seaburr/picopaas/server/internal/registry"
+	"github.com/seaburr/picopaas/server/internal/reconciler"
 	"github.com/seaburr/picopaas/server/internal/resources"
 	"github.com/seaburr/picopaas/server/internal/security"
 	"github.com/seaburr/picopaas/server/internal/settings"
@@ -39,15 +39,18 @@ type Server struct {
 	rules     *resources.Rules
 	secrets   *fernet.Box
 	dns       domains.Lookup
-	images    registry.Images
+	work      *reconciler.Reconciler // its clients too: registry, database servers, object store
+	cluster   Cluster
+	logs      *logReader
+	links     linkLimit
 	dummyHash string // compared against when a login names no account, so timing doesn't reveal which emails exist
 
 	mu        sync.Mutex
 	suspended map[string]hostState
 }
 
-// New builds the server. static may be nil.
-func New(cfg *config.Config, db *store.DB, static *os.Root) (*Server, error) {
+// New builds the server. It works with the services that the reconciler has, whether or not that is started. static may be nil.
+func New(cfg *config.Config, db *store.DB, static *os.Root, work *reconciler.Reconciler, cluster Cluster) (*Server, error) {
 	h, err := security.HashPassword("not-a-real-account-password")
 	if err != nil {
 		return nil, err
@@ -56,9 +59,9 @@ func New(cfg *config.Config, db *store.DB, static *os.Root) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	set := settings.New(db, cfg)
+	set := work.Settings()
 	return &Server{cfg: cfg, db: db, set: set, limit: ratelimit.New(db, cfg), static: static, rules: &resources.Rules{Config: cfg, Settings: set},
-		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, images: newImages(), dummyHash: h, suspended: map[string]hostState{}}, nil
+		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, work: work, cluster: cluster, logs: newLogReader(), dummyHash: h, suspended: map[string]hostState{}}, nil
 }
 
 // request is one API call on its way through a guard into a handler.
@@ -175,6 +178,23 @@ var routes = []route{
 	{"PUT", "/apps/{app_id}/domain", activeUser, true, (*Server).setDomain},
 	{"POST", "/apps/{app_id}/domain/verify", activeUser, false, (*Server).verifyDomain},
 	{"DELETE", "/apps/{app_id}/domain", activeUser, false, (*Server).clearDomain},
+	{"POST", "/apps/{app_id}/rotate-credentials", activeUser, true, (*Server).rotate},
+	{"GET", "/apps/{app_id}/logs", activeUser, false, (*Server).appLogs},
+	{"GET", "/apps/{app_id}/pods/{pod}/events", activeUser, false, (*Server).podEvents},
+	{"GET", "/apps/{app_id}/metrics-history", activeUser, false, onManaged((*Server).metricsHistory)},
+	{"GET", "/apps/{app_id}/events", activeUser, false, onManaged((*Server).appEvents)},
+	{"POST", "/apps/{app_id}/alerts/{kind}/dismiss", activeUser, false, (*Server).dismissAlert},
+	{"POST", "/apps/{app_id}/events/{event_id}/dismiss", activeUser, false, dismissEvent(true)},
+	{"DELETE", "/apps/{app_id}/events/{event_id}/dismiss", activeUser, false, dismissEvent(false)},
+	{"POST", "/apps/{app_id}/restart", activeUser, false, onManaged((*Server).restartApp)},
+	{"POST", "/apps/{app_id}/check-image", activeUser, false, onManaged((*Server).checkForImage)},
+	{"GET", "/apps/{app_id}/image-history", activeUser, false, onManaged((*Server).imageHistory)},
+	{"POST", "/apps/{app_id}/rollback", activeUser, true, (*Server).rollback},
+	{"POST", "/apps/{app_id}/storage/presign", activeUser, true, (*Server).fileLink},
+	{"GET", "/apps/{app_id}/storage/usage", activeUser, false, onManaged((*Server).storageUsage)},
+	{"POST", "/apps/{app_id}/storage/delete", activeUser, true, (*Server).deleteFiles},
+	{"GET", "/apps/{app_id}/database/usage", activeUser, false, onManaged((*Server).databaseUsage)},
+	{"GET", "/apps/{app_id}/wiring", activeUser, false, onManaged((*Server).appWiring)},
 	{"GET", "/templates", activeUser, false, (*Server).listTemplates},
 	{"GET", "/admin/apps", platformAdmin, false, (*Server).adminListApps},
 	{"DELETE", "/admin/apps/{app_id}", adminAction, false, onAnyApp((*Server).adminDeleteApp)},

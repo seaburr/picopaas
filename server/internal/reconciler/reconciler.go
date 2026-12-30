@@ -74,6 +74,9 @@ func New(cfg *config.Config, db *store.DB, box *fernet.Box, d Deps) *Reconciler 
 	return r
 }
 
+// Settings are the platform's settings as the reconciler sees them. The API shares them, so that a change counts at once.
+func (r *Reconciler) Settings() *settings.Settings { return r.set }
+
 func (r *Reconciler) load(ctx context.Context, id int64) (*store.Deploy, error) {
 	a, err := store.FindApp(ctx, r.db, "id = ?", id)
 	if err != nil || a == nil {
@@ -445,6 +448,15 @@ func (r *Reconciler) look(ctx context.Context, d *store.Deploy, jobs, force bool
 
 // connections sets the connection limit of an app's database user when it isn't what it should be: after the user was
 // created, and after the limit was changed.
+// SetConnections gives an app's database user the connection limit that the app has now.
+func (r *Reconciler) SetConnections(ctx context.Context, id int64) error {
+	d, err := r.load(ctx, id)
+	if err == nil && d != nil {
+		r.connections(ctx, d)
+	}
+	return err
+}
+
 func (r *Reconciler) connections(ctx context.Context, d *store.Deploy) {
 	b, limit := d.Database, r.limits.Effective(ctx, d.App).DBConnections
 	if b == nil || !d.WantDB || b.Limit.Valid && b.Limit.Int64 == limit {

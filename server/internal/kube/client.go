@@ -50,6 +50,13 @@ func New(base string) *Client {
 	return &Client{base: strings.TrimRight(base, "/"), http: &http.Client{Timeout: timeout}, listed: map[string]listing{}}
 }
 
+// Missing returns a client for when there is no cluster: every call fails with err.
+func Missing(err error) *Client {
+	c := New("http://no-cluster.invalid")
+	c.token = func() (string, error) { return "", err }
+	return c
+}
+
 // InCluster returns a client that uses the service account of the pod this runs in.
 func InCluster(getenv func(string) string) (*Client, error) { return inCluster(getenv, account) }
 

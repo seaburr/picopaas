@@ -79,7 +79,8 @@ type Config struct {
 	ImageBytes, DBQuotaBytes, StorageQuotaBytes  int
 	VolumesEnabled                               bool
 	VolumeMaxGi, OverrideVolumeMaxGi, VolumesMax int
-	BackupDefaultOn                              bool
+	BackupsOn, BackupDefaultOn                   bool // BackupsOn: the switch alone; Work.Backups says whether they can run
+	MetricPoints, WiringPoints                   int  // samples that an app keeps, and that its wiring page shows
 	BackupPerApp, BackupTotal, BackupOverride    int
 	BackupExportsPerHour                         int
 	KaisenEnabled, KaisenUploads, KaisenWebBlock bool
@@ -157,8 +158,9 @@ func Load(getenv func(string) string) (*Config, error) {
 		ImageBytes: num("MAX_IMAGE_SIZE_BYTES", 512<<20), DBQuotaBytes: num("DB_QUOTA_BYTES", 50<<20), StorageQuotaBytes: num("STORAGE_QUOTA_BYTES", 100<<20),
 		VolumesEnabled: on("VOLUMES_ENABLED", "0"),
 		VolumeMaxGi:    num("VOLUME_MAX_GI", 1), OverrideVolumeMaxGi: num("OVERRIDE_VOLUME_MAX_GI", 10), VolumesMax: num("VOLUMES_MAX_TOTAL", 10),
-		BackupDefaultOn: on("BACKUP_DEFAULT_ENABLED", "0"),
-		BackupPerApp:    num("BACKUP_MAX_BYTES_PER_APP", 2<<30), BackupTotal: num("BACKUP_MAX_BYTES_TOTAL", 100<<30),
+		BackupsOn: str("BACKUPS_ENABLED", "0") == "1", BackupDefaultOn: on("BACKUP_DEFAULT_ENABLED", "0"),
+		MetricPoints: num("METRICS_RETENTION_POINTS", 180), WiringPoints: num("WIRING_SERIES_POINTS", 30),
+		BackupPerApp: num("BACKUP_MAX_BYTES_PER_APP", 2<<30), BackupTotal: num("BACKUP_MAX_BYTES_TOTAL", 100<<30),
 		BackupOverride: num("BACKUP_OVERRIDE_MAX_BYTES_PER_APP", 10<<30), BackupExportsPerHour: num("BACKUP_EXPORT_MAX_PER_HOUR", 3),
 		KaisenEnabled: on("KAISEN_ENABLED", "1"), KaisenUploads: on("KAISEN_UPLOADS_ENABLED", "1"),
 		KaisenWebBlock:       on("KAISEN_WEB_BLOCKED_WITH_APP_CREDENTIALS", "1"),

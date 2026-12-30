@@ -1,0 +1,32 @@
+{
+  "objects": {
+    "/api/v1/namespaces/app-9001/pods/web-new-a": {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "web-new-a", "namespace": "app-9001", "uid": "u-web-new-a", "labels": {"app": "app-9001", "pod-template-hash": "h2"}, "creationTimestamp": "2026-02-02T00:00:00Z"}, "spec": {"nodeName": "n1", "containers": [{"name": "app", "image": "x"}]}, "status": {"phase": "Running", "startTime": "2026-02-02T00:00:00Z", "conditions": [{"type": "Ready", "status": "True"}], "containerStatuses": [{"name": "app", "image": "x", "imageID": "x", "ready": true, "restartCount": 2, "state": {"running": {"startedAt": "2026-02-02T05:00:00Z"}}}]}},
+    "/api/v1/namespaces/app-9001/pods/web-new-b": {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "web-new-b", "namespace": "app-9001", "uid": "u-web-new-b", "labels": {"app": "app-9001", "pod-template-hash": "h2"}, "creationTimestamp": "2026-02-02T00:01:00Z"}, "spec": {"nodeName": "n1", "containers": [{"name": "app", "image": "x"}]}, "status": {"phase": "Running", "startTime": "2026-02-02T00:01:00Z", "conditions": [{"type": "Ready", "status": "True"}], "containerStatuses": [{"name": "app", "image": "x", "imageID": "x", "ready": true, "restartCount": 0, "state": {"running": {"startedAt": "2026-02-02T00:01:00Z"}}}]}},
+    "/api/v1/namespaces/app-9001/pods/web-old": {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "web-old", "namespace": "app-9001", "uid": "u-web-old", "labels": {"app": "app-9001", "pod-template-hash": "h1"}, "creationTimestamp": "2026-02-01T00:00:00Z"}, "spec": {"nodeName": "n1", "containers": [{"name": "app", "image": "x"}]}, "status": {"phase": "Running", "startTime": "2026-02-01T00:00:00Z", "conditions": [{"type": "Ready", "status": "False"}], "containerStatuses": [{"name": "app", "image": "x", "imageID": "x", "ready": false, "restartCount": 9, "state": {"waiting": {"reason": "CrashLoopBackOff", "message": "x"}}}]}},
+    "/api/v1/namespaces/app-9001/pods/job-1": {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "job-1", "namespace": "app-9001", "uid": "u-job-1", "labels": {"picopaas.io/job": "run", "picopaas.io/job-id": "1"}, "creationTimestamp": "2026-02-03T00:00:00Z"}, "spec": {"nodeName": "n1", "containers": [{"name": "app", "image": "x"}]}, "status": {"phase": "Running", "startTime": "2026-02-03T00:00:00Z", "conditions": [{"type": "Ready", "status": "True"}], "containerStatuses": [{"name": "app", "image": "x", "imageID": "x", "ready": true, "restartCount": 0, "state": {"running": {"startedAt": "2026-02-03T00:00:00Z"}}}]}},
+    "/api/v1/namespaces/app-9005/pods/one": {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "one", "namespace": "app-9005", "uid": "u-one", "labels": {"app": "app-9005", "pod-template-hash": "h1"}, "creationTimestamp": "2026-02-01T00:00:00Z"}, "spec": {"nodeName": "n1", "containers": [{"name": "app", "image": "x"}]}, "status": {"phase": "Pending", "startTime": "2026-02-01T00:00:00Z", "conditions": [{"type": "Ready", "status": "False"}], "containerStatuses": [{"name": "app", "image": "x", "imageID": "x", "ready": false, "restartCount": 0, "state": {"waiting": {"reason": "ContainerCreating", "message": "x"}}}]}},
+    "/api/v1/namespaces/app-9006/pods/done": {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "done", "namespace": "app-9006", "uid": "u-done", "labels": {"app": "app-9006", "pod-template-hash": "h1"}, "creationTimestamp": "2026-02-01T00:00:00Z"}, "spec": {"nodeName": "n1", "containers": [{"name": "app", "image": "x"}]}, "status": {"phase": "Failed", "startTime": "2026-02-01T00:00:00Z", "conditions": [{"type": "Ready", "status": "False"}], "containerStatuses": [{"name": "app", "image": "x", "imageID": "x", "ready": false, "restartCount": 0, "state": {"terminated": {"exitCode": 0, "reason": "Completed", "finishedAt": "2026-02-01T00:00:00Z"}}}]}},
+    "/api/v1/namespaces/app-9004/pods/stopped": {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "stopped", "namespace": "app-9004", "uid": "u-stopped", "labels": {"app": "app-9004", "pod-template-hash": "h1"}, "creationTimestamp": "2026-02-01T00:00:00Z"}, "spec": {"nodeName": "n1", "containers": [{"name": "app", "image": "x"}]}, "status": {"phase": "Running", "startTime": "2026-02-01T00:00:00Z", "conditions": [{"type": "Ready", "status": "True"}], "containerStatuses": [{"name": "app", "image": "x", "imageID": "x", "ready": true, "restartCount": 0, "state": {"running": {"startedAt": "2026-02-01T00:00:00Z"}}}]}},
+    "/api/v1/namespaces/app-9001/events/e1": {"apiVersion": "v1", "kind": "Event", "metadata": {"name": "e1", "namespace": "app-9001", "creationTimestamp": "2026-02-01T00:00:00Z"}, "involvedObject": {"kind": "Pod", "name": "web-new-a", "namespace": "app-9001"}, "lastTimestamp": "2026-02-02T00:00:09Z", "type": "Normal", "reason": "Pulled", "message": "Pulled  the\n image \u2603", "count": 3},
+    "/api/v1/namespaces/app-9001/events/e2": {"apiVersion": "v1", "kind": "Event", "metadata": {"name": "e2", "namespace": "app-9001", "creationTimestamp": "2026-02-01T00:00:00Z"}, "involvedObject": {"kind": "Pod", "name": "web-new-a", "namespace": "app-9001"}, "lastTimestamp": "2026-02-02T00:00:01Z", "type": "Warning", "reason": "BackOff", "message": "Back-off", "count": 1},
+    "/api/v1/namespaces/app-9001/events/e3": {"apiVersion": "v1", "kind": "Event", "metadata": {"name": "e3", "namespace": "app-9001", "creationTimestamp": "2026-02-01T00:00:00Z"}, "involvedObject": {"kind": "Pod", "name": "web-old", "namespace": "app-9001"}, "lastTimestamp": "2026-02-02T00:00:01Z", "type": "Normal", "reason": "Killing", "message": "x", "count": 1}
+  },
+  "logs": {
+    "app-9001/web-new-a/app/false": "one\ntwo\r\nthree \u2603\n",
+    "app-9001/web-new-a/app/true": "before\nthe crash\n",
+    "app-9001/web-new-b/app/false": "",
+    "app-9001/web-old/app/false": "old\n",
+    "app-9004/stopped/app/false": "bye\n"
+  },
+  "sizes": {
+    "9001": 5000000,
+    "9005": 70000000,
+    "9006": 1
+  },
+  "files": {
+    "9001": {"a/1": 100, "a/2": 200, "b/\u00e9": 50, "top": 7, "c/x/y": 40, "d/1": 30, "e/1": 20, "f/1": 10},
+    "9005": {"big/1": 90000000, "big/2": 30000000, "small": 1000},
+    "9006": {"x": 104857600}
+  },
+  "broken": ["cluster 9002", "db_size_bytes 9002", "set_password 9002", "rotate_key 9002", "usage 9002", "bucket_size_bytes 9002", "delete_objects 9002", "presign 9002", "set_user_connection_limit 9002"]
+}

@@ -36,6 +36,7 @@ MASKS = [
     (re.compile(r"/invite/[\w-]{43}"), "/invite/<random>"),
     (re.compile(r'("slug":"[a-z0-9-]*-)[0-9a-f]{4}"'), r'\1<random>"'),
     (re.compile(r"\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b"), "<hostname>"),
+    (re.compile(r'"uptime_seconds":\d+'), '"uptime_seconds":"<seconds>"'),
 ]
 
 
@@ -49,7 +50,8 @@ class Side:
         self.name, self.host = name, urlsplit(url).netloc
         self.vars = {"host": self.host, "root": os.environ["ROOT_MANAGEMENT_KEY"], "now": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
                      "enc_plain": Fernet(DEV_KEY).encrypt("caf\u00e9 ${{ db.url }}".encode()).decode(), "enc_secret": Fernet(DEV_KEY).encrypt(b"not-the-password").decode(),
-                     "enc_bytes": Fernet(DEV_KEY).encrypt(b"\xff\xfe").decode(), "enc_other": Fernet(Fernet.generate_key()).encrypt(b"x").decode()}
+                     "enc_bytes": Fernet(DEV_KEY).encrypt(b"\xff\xfe").decode(), "enc_peer": Fernet(DEV_KEY).encrypt(b"https://OPS-9003.picopaas.xyz/x ops-9007.picopaas.xyz ops-9001.picopaas.xyz").decode(),
+                     "enc_peer2": Fernet(DEV_KEY).encrypt(b"https://ops-9005.picopaas.xyz").decode(), "enc_other": Fernet(Fernet.generate_key()).encrypt(b"x").decode()}
         self.db = sa.create_engine(db)
 
     def fill(self, s):
@@ -842,6 +844,133 @@ def write_steps():
 SPEC = "apiVersion: picopaas/v1\nname: by-spec\nimage: reg.example.com/spec:1\nport: 8080\n"
 
 
+def ops_steps():
+    """How apps are doing and the buttons for it. Their ids are fixed: services.json has the pods, databases and buckets by app."""
+    B, O = {"Cookie": "{{two}}"}, {"Cookie": "{{three}}"}
+    READ = {"Authorization": "Bearer {{opsread}}"}
+
+    def sql(name, text):
+        return name, "SQL", text, None, None, None
+
+    def app(n, name, **cols):
+        cols = {"id": n, "owner_id": 2, "project_id": "{{ops}}", "name": f"'{name}'", "hostname": f"'ops-{n}'", "image": "'reg.example.com/app:1'", "port": 8080, "want_db": "false",
+                "want_storage": "false", "status": "'running'", "created_at": "'2026-02-01 00:00:00'", **cols}
+        return sql(f"app {name}", f"INSERT INTO apps ({', '.join(cols)}) VALUES ({', '.join(str(v) for v in cols.values())})")
+
+    def data(n, engine="901", size=1, over="false", bucket=1, bucket_over="false"):
+        yield sql(f"database of {n}", "INSERT INTO app_databases (app_id, db_server_id, db_name, db_user, password_encrypted, size_bytes, over_quota, created_at) "
+                  f"VALUES ({n}, {engine}, 'app_{n}', 'u{n}', '{{{{enc_secret}}}}', {size}, {over}, '2026-01-01 00:00:00')")
+        yield sql(f"bucket of {n}", "INSERT INTO app_storage (app_id, bucket, endpoint, region, access_key, secret_key_encrypted, size_bytes, over_quota, created_at) "
+                  f"VALUES ({n}, 'pp-{n}', 'https://atl1.digitaloceanspaces.com', 'atl1', 'k', '{{{{enc_secret}}}}', {bucket}, {bucket_over}, '2026-01-01 00:00:00')")
+
+    yield sql("a project for this", "INSERT INTO projects (name, slug, is_personal, created_by, created_at, status, app_limit) VALUES ('Ops', 'parity-ops', false, 1, '2026-01-01 00:00:00', 'active', 20)")
+    yield "its id", "ID", "SELECT id FROM projects WHERE slug = 'parity-ops'", None, None, "sql:ops"
+    yield sql("two is a member", "INSERT INTO project_members (project_id, user_id, role, added_at) VALUES ({{ops}}, 1, 'owner', '2026-01-01 00:00:00'), ({{ops}}, 2, 'member', '2026-01-01 00:00:00')")
+    yield "a read key", "POST", "/api/keys", {"scope": "read"}, B, "key:opsread"
+    yield sql("a MySQL server", "INSERT INTO db_servers (id, name, host, port, admin_user, admin_password_encrypted, status, engine, max_databases, created_at) "
+              "VALUES (901, 'my-parity', 'db', 3306, 'x', '{{enc_secret}}', 'full', 'mysql', 50, '2026-01-01 00:00:00')")
+    yield app(9001, "ops one", want_db="true", want_storage="true", replicas=2, volume_size_gi=2, volume_used_bytes=5, volume_used_at="'2026-02-01 03:00:00'", volume_phase="'Bound'",
+              image_digest="'sha256:new'", image_update_error="'It is gone.'", custom_domain="'ops.example.net'", custom_domain_status="'error'", custom_domain_error="'No record.'",
+              platform_subdomain="'ops-label'")
+    yield app(9002, "ops-broken", want_db="true", want_storage="true", image="'reg.example.com/down:1'", image_digest="'sha256:x'", sleeping="true")
+    yield app(9003, "ops-bare", replicas=0, custom_domain="'bare.example.net'", image="'reg.example.com/root:1'", image_digest="'sha256:x'")
+    yield app(9004, "ops-stopped", status="'suspended'", suspended_via="'admin'", image_digest="'sha256:x'")
+    yield app(9005, "ops-over", want_db="true", want_storage="true", status="'error'", status_detail="'It is broken.'", status_reason="'crash_loop'", error_count=3, image="'reg.example.com/app@sha256:pinned'", image_digest="'sha256:pinned'")
+    yield app(9006, "ops-full", want_storage="true", want_db="true", db_engine="'pg'", volume_size_gi=1, volume_used_bytes=2 << 30, status="'deploying'")
+    yield app(9007, "ops-hidden", project_id="{{pc}}", owner_id=1)
+    yield from data(9001)
+    yield from data(9002)
+    yield from data(9005, size=70000000, over="true", bucket=120001000, bucket_over="true")
+    yield from data(9006)
+    for key, value, secret in [("DB", "{{enc_plain}}", "false"), ("TOKEN", "{{enc_secret}}", "true"), ("ODD", "nonsense", "false"), ("PEER", "{{enc_peer}}", "false"), ("HIDDEN_PEER", "{{enc_peer2}}", "true")]:
+        yield sql(f"env {key}", f"INSERT INTO app_env_vars (app_id, `key`, value_encrypted, is_secret) VALUES (9001, '{key}', '{value}', {secret})")
+    for n, (a, at, kind, gone) in enumerate([(9001, "{{now}}", "oom", "NULL"), (9001, "2026-02-01 00:00:00", "crashed", "'2026-02-01 00:00:01'"), (9001, "2026-02-01 00:00:02", "scaled", "NULL"), (9005, "2026-02-01 00:00:00", "disk", "NULL")]):
+        yield sql(f"event {kind}", f"INSERT INTO app_events (id, app_id, at, kind, message, dedupe_key, dismissed_at) VALUES ({9100 + n}, {a}, '{at}', '{kind}', 'It is {kind}.', 'ops-{n}', {gone})")
+    for n, digest in enumerate(["sha256:old", "sha256:older", "sha256:new"]):
+        yield sql(f"ran {digest}", f"INSERT INTO app_image_history (app_id, digest, image_ref, run_as_uid, created_at) VALUES (9001, '{digest}', 'reg.example.com/app:{n}', {n + 1}, '2026-02-01 00:00:0{n}')")
+    yield sql("a stopped app ran", "INSERT INTO app_image_history (app_id, digest, image_ref, created_at) VALUES (9004, 'sha256:old', 'x', '2026-02-01 00:00:00')")
+    for n, (cpu, mem, pods, each) in enumerate([(10, 20, 1, "NULL"), (31, 45, 2, "'{\"web-1\": [15, 20], \"web-2\": [16, 25]}'"), (1, 1, 1, "'nonsense'"), (1, 2, 0, "'{\"a\": [1.9]}'"), (5, 7, 2, "'{\"b\": [2.9, 3], \"a\": [1, 4]}'")]):
+        yield sql(f"sample {n}", f"INSERT INTO app_metric_samples (app_id, ts, cpu_m, mem_mi, pods, per_pod) VALUES (9001, '2026-02-01 00:0{n}:00', {cpu}, {mem}, {pods}, {each})")
+
+    look = ["", "/logs", "/events", "/metrics-history", "/image-history", "/database/usage", "/storage/usage", "/wiring", "/pods/web-new-a/events"]
+    for n in (9001, 9002, 9003, 9004, 9005, 9006, 9007):
+        for tail in look:
+            yield f"ops {n}{tail}", "GET", f"/apps/{n}{tail}", None, B, None
+    for who, h in [("nobody", None), ("admin", A), ("outsider", O), ("read key", READ)]:
+        for tail in look:
+            yield f"ops {tail}, {who}", "GET", f"/apps/9001{tail}", None, h, None
+    for a in ("x", "999999", "99999999999"):
+        for tail in look:
+            yield f"ops of no app {a}{tail}", "GET", f"/apps/{a}{tail}", None, B, None
+    yield "ops as an admin, someone else's", "GET", "/apps/9007/wiring", None, A, None
+    for q in ["tail=1", "tail=0", "tail=x", "tail=99999999999999999999", "tail=5000&pod=web-new-b", "pod=web-old", "pod=job-1", "pod=nope", "pod=", "pod=" + "x" * 254, "tail=-1&pod=" + "x" * 254, "since=1"]:
+        yield f"logs?{q[:40]}", "GET", "/apps/9001/logs?" + q, None, B, None
+    yield "logs of no pod", "GET", "/apps/9003/logs?pod=x", None, B, None
+    for q in ["?format=json", "?format=text", "?format=xml", "?format=", "?format=json&format=text"]:
+        yield f"pod events{q}", "GET", "/apps/9001/pods/web-new-a/events" + q, None, B, None
+    for p in ["web-old", "web-new-b", "job-1", "nope", "a%20b", "%22x"]:
+        yield f"pod events of {p}", "GET", f"/apps/9001/pods/{p}/events", None, B, None
+
+    for who, h in [("nobody", None), ("outsider", O), ("read key", READ)]:
+        for m, tail, body in [("POST", "/restart", None), ("POST", "/check-image", None), ("POST", "/rollback", {"digest": "sha256:old"}), ("POST", "/rotate-credentials", {"target": "db"}), ("POST", "/storage/delete", {"all": True}),
+                              ("POST", "/storage/presign", {"method": "PUT", "key": "a", "content_length": 1}), ("POST", "/storage/presign", {"method": "GET", "key": "a"}), ("POST", "/alerts/event/dismiss", None),
+                              ("POST", "/events/9100/dismiss", None), ("DELETE", "/events/9101/dismiss", None)]:
+            yield f"{who}: {m} {tail} {body}", m, "/apps/9001" + tail, body, h, None
+    for m, tail in [("POST", "/events/9100/dismiss"), ("POST", "/events/9100/dismiss"), ("DELETE", "/events/9100/dismiss"), ("DELETE", "/events/9100/dismiss"), ("POST", "/events/9103/dismiss"), ("POST", "/events/x/dismiss"),
+                    ("POST", "/events/99999999999/dismiss"), ("POST", "/alerts/event/dismiss"), ("POST", "/alerts/event/dismiss"), ("POST", "/alerts/image_update/dismiss"), ("POST", "/alerts/image_update/dismiss"), ("POST", "/alerts/x/dismiss")]:
+        yield f"{m} {tail}", m, "/apps/9001" + tail, None, B, None
+    yield "dismiss, bad id and kind", "POST", "/apps/x/alerts/y/dismiss", None, B, None
+    yield "an admin can't dismiss someone else's", "POST", "/apps/9007/alerts/event/dismiss", None, B, None
+    yield "nothing to dismiss", "POST", "/apps/9003/alerts/event/dismiss", None, B, None
+    yield "no message to dismiss", "POST", "/apps/9003/alerts/image_update/dismiss", None, B, None
+
+    for i, body in enumerate([None, {}, "[]", {"method": "POST", "key": "a"}, {"method": "GET"}, {"method": "GET", "key": 5}, {"method": "PUT", "key": "a"}, {"method": "PUT", "key": "a", "content_length": 0},
+                              {"method": "PUT", "key": "a", "content_length": "x", "expires_seconds": 3601, "z": 1}, {"method": "GET", "key": "a", "expires_seconds": 0}, {"method": "GET", "key": ""}, {"method": "GET", "key": "x" * 513},
+                              {"method": "GET", "key": "/a"}, {"method": "GET", "key": "a\\b"}, {"method": "GET", "key": "a\nb"}, {"method": "GET", "key": "a\u0085b"}, {"method": "GET", "key": "a/../b"}, {"method": "GET", "key": "a//b///c", "expires_seconds": 5},
+                              {"method": "GET", "key": "e\u0301", "content_length": 7}, {"method": "PUT", "key": "x" * 200, "content_length": 1000}, {"method": "PUT", "key": "a", "content_length": 104857600}, {"method": "PUT", "key": "a", "content_length": None}]):
+        yield f"link {i}", "POST", "/apps/9001/storage/presign", body, B, None
+    for n in (9002, 9003, 9004, 9005, 9006):
+        for body in ({"method": "GET", "key": "a"}, {"method": "PUT", "key": "a", "content_length": 1}):
+            yield f"link for {n} {body['method']}", "POST", f"/apps/{n}/storage/presign", body, A, None
+    for i in range(32):
+        yield f"link flood {i}", "POST", "/apps/9001/storage/presign", {"method": "GET", "key": "a"}, A, None
+
+    for i, body in enumerate([None, {}, {"all": False}, {"all": True, "prefix": "a"}, {"prefix": None}, {"prefix": ""}, {"prefix": "x" * 1025}, {"prefix": 5, "all": "x", "y": 1}, {"prefix": "nothing"}, {"prefix": "a/"}, {"prefix": "a/"}]):
+        yield f"delete files {i}", "POST", "/apps/9001/storage/delete", body, B, None
+    yield "storage after that", "GET", "/apps/9001/storage/usage", None, B, None
+    for n, body in [(9002, {"all": True}), (9003, {"all": True}), (9005, {"prefix": "small"}), (9005, {"prefix": "big/1"}), (9005, {"all": True})]:
+        yield f"delete files of {n} {body}", "POST", f"/apps/{n}/storage/delete", body, B, None
+        yield f"{n} after that", "GET", f"/apps/{n}", None, B, None
+
+    for i, body in enumerate([None, {}, {"target": "x"}, {"target": None}, {"target": "db", "x": 1}, {"target": "db"}, {"target": "storage"}]):
+        yield f"rotate {i}", "POST", "/apps/9001/rotate-credentials", body, B, None
+    for n in (9002, 9003, 9004, 9005):
+        for target in ("db", "storage"):
+            yield f"rotate {target} of {n}", "POST", f"/apps/{n}/rotate-credentials", {"target": target}, B, None
+
+    for i, body in enumerate([None, {}, {"digest": ""}, {"digest": "x" * 81}, {"digest": 5, "x": 1}, {"digest": "sha256:none"}, {"digest": "sha256:old"}, {"digest": "sha256:old"}, {"digest": "sha256:new"}]):
+        yield f"roll back {i}", "POST", "/apps/9001/rollback", body, B, None
+    for n in (9001, 9002, 9003, 9004, 9005, 9006):
+        for tail in ("/check-image", "/restart", "/check-image"):
+            yield f"{tail} of {n}", "POST", f"/apps/{n}{tail}", None, B, None
+        yield f"image history of {n}", "GET", f"/apps/{n}/image-history", None, B, None
+    yield "roll back a stopped app", "POST", "/apps/9004/rollback", {"digest": "sha256:old"}, B, None
+
+    # new limits count at once
+    for i, body in enumerate([{"db_quota_mb": 1}, {"storage_quota_mb": 1, "db_max_connections": 3}, {"db_quota_mb": None, "storage_quota_mb": None}, {"db_max_connections": 3}, {"cpu_limit_m": 150}]):
+        for n in (9001, 9002, 9003):
+            yield f"limits {i} of {n}", "PATCH", f"/admin/apps/{n}/resources", body, A, None
+            yield f"limits {i} of {n}, now", "GET", f"/apps/{n}", None, B, None
+    yield sql("files in 9006", "UPDATE app_storage SET size_bytes = 104857600 WHERE app_id = 9006")
+    yield "a limit below what is there", "PATCH", "/apps/9006", {"resources": {"storage_quota_mb": 20}}, B, None
+    yield "an owner's limit", "PATCH", "/apps/9001", {"resources": {"storage_quota_mb": 20}}, B, None
+    yield sql("the project is suspended", "UPDATE projects SET status = 'suspended', suspended_reason = 'x' WHERE id = {{ops}}")
+    for who, h in [("member", B), ("admin", A)]:
+        for m, tail, body in [("GET", "/wiring", None), ("GET", "/events", None), ("POST", "/restart", None), ("POST", "/events/9100/dismiss", None), ("POST", "/alerts/event/dismiss", None), ("POST", "/rotate-credentials", {"target": "db"})]:
+            yield f"in a suspended project, {who}: {m} {tail}", m, "/apps/9001" + tail, body, h, None
+    yield sql("and is back", "UPDATE projects SET status = 'active', suspended_reason = NULL WHERE id = {{ops}}")
+
+
 def hostile_steps():
     """Text that would hurt inside a query: both servers keep it as text and answer the same."""
     E = {"Cookie": "{{eve}}"}  # a new account, which has no projects yet: there's a cap
@@ -956,11 +1085,13 @@ def compare(a, b):
         if x != y and not (h == "retry-after" and near(x, y)):
             out.append((h, x, y))
     if a["body"] != b["body"]:
-        out.append(("body", a["body"][:600], b["body"][:600]))
+        i = max(0, next((i for i, (x, y) in enumerate(zip(a["body"], b["body"])) if x != y), 0) - 150)
+        out.append(("body", a["body"][i:i + 400], b["body"][i:i + 400]))
     return out
 
 
-SECRET = {"password_hash", "hashed", "prefix", "token_hash", "slug", "custom_domain_token", "value_encrypted", "dedupe_key"}  # random on each side
+SECRET = {"password_hash", "hashed", "prefix", "token_hash", "slug", "custom_domain_token", "value_encrypted", "dedupe_key",
+          "access_key", "secret_key_encrypted", "password_encrypted", "admin_password_encrypted", "restart_nonce"}  # random on each side
 
 
 def rows(side, table):
@@ -1021,7 +1152,7 @@ def record(name, method, path, body, headers, save, want):
 def main():
     py, go = Side("python", sys.argv[1], sys.argv[3]), Side("go", sys.argv[2], sys.argv[4])
     total = bad = 0
-    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), hostile_steps(), admin_steps(), flood_steps()):
+    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), ops_steps(), hostile_steps(), admin_steps(), flood_steps()):
         want = py.send(method, path, body, headers, save)
         diff = compare(want, go.send(method, path, body, headers, save))
         record(name, method, path, body, headers, save, want)

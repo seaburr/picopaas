@@ -23,7 +23,11 @@ func Services(c *config.Config, getenv func(string) string) (d Deps, err error) 
 	w := &c.Work
 	if d.Kube = kube.New(strings.TrimRight(w.KubeURL, "/")); w.KubeURL == "" {
 		if d.Kube, err = kube.InCluster(getenv); err != nil {
-			return d, err
+			if w.Reconciler {
+				return d, err
+			}
+			slog.Warn("there is no cluster to ask about the apps", "err", err) // enough for work on the API and the pages
+			d.Kube = kube.Missing(err)
 		}
 	}
 	d.Databases = dbadmin.Options{Procedures: w.MySQLProcedures, MySQLCA: w.MySQLCA, MySQLConnections: c.DBConnections, PGConnections: c.PGConnections,

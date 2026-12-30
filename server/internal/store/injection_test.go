@@ -30,7 +30,7 @@ func TestQueriesAreConstant(t *testing.T) {
 			ok   bool
 		}{
 			"a constant":            {`db.ExecContext(ctx, "DELETE FROM x WHERE a = ?", name)`, true},
-			"a constant and In":     {`in, args := store.In(nil); db.ExecContext(ctx, "DELETE FROM x WHERE a IN "+in, args...)`, true},
+			"a constant and In":     {`in, args := store.In([]string{name}); db.ExecContext(ctx, "DELETE FROM x WHERE a IN "+in, args...)`, true},
 			"a joined string":       {`db.ExecContext(ctx, "DELETE FROM x WHERE a = '"+name+"'")`, false},
 			"Sprintf":               {`db.ExecContext(ctx, fmt.Sprintf("DELETE FROM %s", name))`, false},
 			"a string, Query":       {`db.QueryContext(ctx, name)`, false},

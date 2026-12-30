@@ -39,6 +39,7 @@ type App struct {
 	Replicas                                              int64
 	VolumeGi, VolumeUsed                                  sql.NullInt64
 	VolumeMount, VolumePhase                              sql.NullString
+	VolumeUsedAt                                          Time // when VolumeUsed was measured
 	CreatedAt                                             Time
 
 	// What an administrator set for this app; NULL is the platform default.
@@ -54,7 +55,7 @@ const appCols = "id, owner_id, project_id, kaisen_build_id, name, hostname, imag
 	"suspended_reason, suspended_at, custom_domain, custom_domain_status, custom_domain_token, custom_domain_error, platform_subdomain, " +
 	"custom_domain_verified_at, replicas, volume_size_gi, volume_used_bytes, volume_mount_path, volume_phase, created_at, cpu_request_m, cpu_limit_m, " +
 	"mem_request_mi, mem_limit_mi, ephemeral_limit_mi, egress_mbit, db_max_connections, db_quota_mb, storage_quota_mb, image_size_mb, " +
-	"owner_cpu_limit_m, owner_mem_limit_mi, owner_ephemeral_limit_mi, owner_storage_quota_mb, rendered_hash, restart_nonce, deploying_since"
+	"owner_cpu_limit_m, owner_mem_limit_mi, owner_ephemeral_limit_mi, owner_storage_quota_mb, rendered_hash, restart_nonce, deploying_since, volume_used_at"
 
 func (a *App) fields() []any {
 	return []any{&a.ID, &a.OwnerID, &a.ProjectID, &a.BuildID, &a.Name, &a.Hostname, &a.Image, &a.Digest, &a.Rejected, &a.RunAs, &a.AutoUpdate, &a.ImageCheckedAt, &a.UpdateError,
@@ -63,7 +64,7 @@ func (a *App) fields() []any {
 		&a.SuspendedReason, &a.SuspendedAt, &a.Domain, &a.DomainStatus, &a.DomainToken, &a.DomainError, &a.Label,
 		&a.DomainVerified, &a.Replicas, &a.VolumeGi, &a.VolumeUsed, &a.VolumeMount, &a.VolumePhase, &a.CreatedAt, &a.CPURequestM, &a.CPULimitM,
 		&a.MemRequestMi, &a.MemLimitMi, &a.EphemeralMi, &a.EgressMbit, &a.DBConnections, &a.DBQuotaMB, &a.StorageQuotaMB, &a.ImageMB,
-		&a.OwnerCPUM, &a.OwnerMemMi, &a.OwnerEphemeralMi, &a.OwnerStorageMB, &a.Render, &a.RestartNonce, &a.DeployingSince}
+		&a.OwnerCPUM, &a.OwnerMemMi, &a.OwnerEphemeralMi, &a.OwnerStorageMB, &a.Render, &a.RestartNonce, &a.DeployingSince, &a.VolumeUsedAt}
 }
 
 // MemberApps matches the apps a user may manage: those in their live projects, and old apps without a project that they

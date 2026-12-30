@@ -63,6 +63,15 @@ func check[T any](ctx context.Context, r *Reconciler, all []*T, app func(*T) int
 	return nil
 }
 
+// DatabaseSize measures an app's database.
+func (r *Reconciler) DatabaseSize(ctx context.Context, d *store.Database) (int64, error) {
+	admin, err := r.server(&d.Server)
+	if err != nil {
+		return 0, err
+	}
+	return admin.Size(ctx, d.AppID)
+}
+
 func (r *Reconciler) checkDatabase(ctx context.Context, a *store.App, d *store.Database) error {
 	admin, err := r.server(&d.Server)
 	if err != nil {
@@ -91,7 +100,7 @@ func (r *Reconciler) checkDatabase(ctx context.Context, a *store.App, d *store.D
 		}
 		if !d.Over && !ended.Sure() { // restarting the app closes whatever is still open
 			slog.Warn("restarting an app because its database sessions may still be open", "app", a.ID)
-			restart = nonce()
+			restart = Nonce()
 		}
 	case d.Over:
 		if err := admin.Unfreeze(ctx, a.ID); err != nil {
@@ -102,7 +111,8 @@ func (r *Reconciler) checkDatabase(ctx context.Context, a *store.App, d *store.D
 	return r.db.DatabaseMeasured(context.WithoutCancel(ctx), d, size, over, restart)
 }
 
-func nonce() string {
+// Nonce is a value that an app has not had, so that it gets new pods.
+func Nonce() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b) // doesn't fail
 	return hex.EncodeToString(b)
@@ -175,7 +185,10 @@ func (r *Reconciler) RotateDatabase(ctx context.Context, d *store.Database) erro
 		_, back := store.SetPassword(ctx, r.db, d.AppID, d.Token, token)
 		return errors.Join(err, back)
 	}
-	return store.RequeueApp(ctx, r.db, d.AppID)
+	if err := store.RequeueApp(ctx, r.db, d.AppID); err != nil { // the next sweep sees that the app has the old password
+		slog.Warn("an app with a new database password could not be queued", "app", d.AppID, "err", err)
+	}
+	return nil
 }
 
 // RotateBucket gives an app's bucket another key and revokes the old one.

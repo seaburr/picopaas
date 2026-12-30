@@ -28,9 +28,17 @@ type Server struct {
 	fail    func(method, path string) int
 }
 
+// With returns a server with these objects by path and these logs by "namespace/pod/container/whether it is the previous one".
+func With(objects map[string]Object, logs map[string]string) *Server {
+	s := &Server{objects: map[string]Object{}, logs: map[string]string{}}
+	maps.Copy(s.objects, objects)
+	maps.Copy(s.logs, logs)
+	return s
+}
+
 // New starts a server for the time of a test.
 func New(t testing.TB) *Server {
-	s := &Server{objects: map[string]Object{}, logs: map[string]string{}}
+	s := With(nil, nil)
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
 	s.URL = srv.URL
@@ -121,6 +129,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(Object{"kind": "Status", "reason": reason, "message": "refused by the test", "code": status, "status": "Failure"})
 	}
+	if !strings.HasSuffix(path, "/log") {
+		w.Header().Set("Content-Type", "application/json")
+	}
 	if r.Method != http.MethodGet {
 		s.calls = append(s.calls, r.Method+" "+path)
 	}
@@ -197,7 +208,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for i, n := range names {
 			items[i] = s.objects[n]
 		}
-		_ = json.NewEncoder(w).Encode(Object{"items": items})
+		_ = json.NewEncoder(w).Encode(Object{"kind": "List", "apiVersion": "v1", "metadata": Object{}, "items": items})
 	default:
 		refuse(http.StatusMethodNotAllowed, "MethodNotAllowed")
 	}

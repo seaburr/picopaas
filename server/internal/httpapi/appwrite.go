@@ -121,7 +121,7 @@ type image struct {
 
 // checkImage looks an image up and applies the platform's rules. a has the size limit; it may be a new app.
 func (s *Server) checkImage(ctx context.Context, ref string, a *store.App) (*image, error) {
-	info, err := s.images.Inspect(ctx, ref)
+	info, err := s.work.Images.Inspect(ctx, ref)
 	if err != nil { // the reason goes to the log only: it would help someone who probes the network through us
 		slog.Warn("an image can't be used", "image", ref, "err", err)
 		return nil, fail(422, "Couldn't find that image, or it's private. Check the name and tag, and make the image public in your registry.")
@@ -472,18 +472,22 @@ func (s *Server) changeApp(ctx context.Context, id int64, volume bool, fn func(*
 	})
 }
 
-// choose applies an owner's limits and returns the audit log's line about them, or "".
-func (s *Server) choose(ctx context.Context, a *store.App, c resources.Changes) (restarts bool, line string) {
+// choose applies an owner's limits and returns the audit log's line about them, or "". quota reports another storage limit.
+func (s *Server) choose(ctx context.Context, a *store.App, c resources.Changes) (restarts, quota bool, line string) {
 	old := resources.ChoiceText(a)
-	restarts, quota := s.rules.Apply(ctx, a, c)
-	if quota {
-		// Python also applies this at once. The client for that isn't ported; the reconciler's next round does it.
-		slog.Info("a new storage limit waits for the next quota check", "app", a.ID)
-	}
+	restarts, quota = s.rules.Apply(ctx, a, c)
 	if now := resources.ChoiceText(a); now != old {
 		line = old + " -> " + now
 	}
-	return restarts, line
+	return restarts, quota, line
+}
+
+// enforce checks an app's data against its new limits now, so nobody waits for the next round to write again. That round
+// makes up for a check that fails.
+func (s *Server) enforce(ctx context.Context, id int64) {
+	if err := s.work.CheckApp(ctx, id); err != nil {
+		slog.Warn("checking an app's new limits failed", "app", id, "err", err)
+	}
 }
 
 func (s *Server) updateApp(r *request) (*response, error) {
@@ -555,6 +559,7 @@ func (s *Server) updateApp(r *request) (*response, error) {
 		return nil, fail(422, "A persistent volume can't be detached. Delete the app to remove its data.")
 	}
 	var line string
+	var quota bool
 	if err := s.changeApp(ctx, id, volume != nil, func(tx *store.Tx, a *store.App) (restart bool, err error) {
 		if err := s.checkChoices(ctx, tx, a, choices, true); err != nil {
 			return false, err
@@ -595,8 +600,8 @@ func (s *Server) updateApp(r *request) (*response, error) {
 			}
 			restart = restart || changed
 		}
-		more, text := s.choose(ctx, a, choices)
-		line = text
+		var more bool
+		more, quota, line = s.choose(ctx, a, choices)
 		return restart || more, nil
 	}); err != nil {
 		return nil, err
@@ -604,6 +609,9 @@ func (s *Server) updateApp(r *request) (*response, error) {
 	s.db.Audit(ctx, r.user, "", "app.update", "app", id, "")
 	if line != "" {
 		s.db.Audit(ctx, r.user, "", "app.resources", "app", id, line)
+	}
+	if quota {
+		s.enforce(ctx, id)
 	}
 	return s.changedApp(ctx, id)
 }
@@ -812,7 +820,7 @@ func (s *Server) deploySpec(r *request) (*response, error) {
 		if err := s.checkChoiceRate(ctx, tx, a, sp.Owner); err != nil {
 			return false, err
 		}
-		more, text := s.choose(ctx, a, sp.Owner)
+		more, _, text := s.choose(ctx, a, sp.Owner)
 		line = text
 		before, err := envOf(ctx, tx, id)
 		if err != nil {

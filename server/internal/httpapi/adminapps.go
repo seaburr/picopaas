@@ -443,9 +443,13 @@ func (s *Server) patchResources(r *request) (*response, error) {
 	if grown {
 		detail += fmt.Sprintf(",volume_size_gi=%d -> %d", a.VolumeGi.Int64, next.VolumeGi.Int64)
 	}
-	if quota || next.DBConnections != a.DBConnections {
-		// Python also applies these at once. The clients for that aren't ported; the reconciler's next round does it.
-		slog.Info("new database or storage limits wait for the next quota check", "app", id)
+	if next.DBConnections != a.DBConnections {
+		if err := s.work.SetConnections(ctx, id); err != nil {
+			slog.Warn("a new connection limit waits for the next sweep", "app", id, "err", err)
+		}
+	}
+	if quota {
+		s.enforce(ctx, id)
 	}
 	out, err := s.changedAnyApp(r, id, "app.resources", detail)
 	if err != nil {

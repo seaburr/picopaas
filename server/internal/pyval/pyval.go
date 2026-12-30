@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,6 +81,15 @@ func Query(raw string) *Model {
 	return m
 }
 
+// Path starts a model of the parameters in the path, which are all text.
+func Path(params map[string]string) *Model {
+	m := &Model{loc: []any{"path"}, seen: map[string]bool{}}
+	for k, v := range params {
+		m.in, m.seen[k] = append(m.in, pyjson.KV{K: k, V: v}), true
+	}
+	return m
+}
+
 // unescape is urllib's unquote_plus: a malformed escape stays as it is, and bytes that aren't UTF-8 become U+FFFD.
 func unescape(s string) string {
 	var b strings.Builder
@@ -129,6 +139,7 @@ func (m *Model) get(field string, required bool) (any, bool) {
 type Str struct {
 	Required, Nullable bool
 	Min, Max           int
+	Pattern            *regexp.Regexp
 }
 
 // Str reads a string; ok is false when it is absent, null or refused.
@@ -149,6 +160,10 @@ func (m *Model) Str(field string, o Str) (s string, ok bool) {
 	}
 	if o.Max > 0 && n > o.Max {
 		m.fail(field, "string_too_long", "String should have at most "+count(o.Max), v, pyjson.Obj{{K: "max_length", V: o.Max}})
+		return "", false
+	}
+	if o.Pattern != nil && !o.Pattern.MatchString(s) {
+		m.fail(field, "string_pattern_mismatch", "String should match pattern '"+o.Pattern.String()+"'", v, pyjson.Obj{{K: "pattern", V: o.Pattern.String()}})
 		return "", false
 	}
 	return s, true
@@ -262,7 +277,7 @@ func (m *Model) Int(field string, required, nullable bool, lo, hi int64) (int64,
 	case n.Cmp(big.NewInt(lo)) < 0:
 		m.fail(field, "greater_than_equal", fmt.Sprintf("Input should be greater than or equal to %d", lo), v, pyjson.Obj{{K: "ge", V: lo}})
 		return 0, false
-	case hi != 0 && n.Cmp(big.NewInt(hi)) > 0:
+	case hi != 0 && hi != math.MaxInt64 && n.Cmp(big.NewInt(hi)) > 0:
 		m.fail(field, "less_than_equal", fmt.Sprintf("Input should be less than or equal to %d", hi), v, pyjson.Obj{{K: "le", V: hi}})
 		return 0, false
 	case !n.IsInt64():

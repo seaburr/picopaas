@@ -877,8 +877,13 @@ func TestServices(t *testing.T) {
 		return c
 	}
 	none := func(string) string { return "" }
-	if _, err := Services(load(), none); err == nil {
+	if _, err := Services(load("RECONCILER_ENABLED", "1"), none); err == nil {
 		t.Error("found a cluster to run in")
+	}
+	if d, err := Services(load(), none); err != nil { // enough for work on the pages
+		t.Error(err)
+	} else if _, err := d.Kube.PodInfos(context.Background(), "app-1"); err == nil {
+		t.Error("asked a cluster that isn't there")
 	}
 	d, err := Services(load("KUBE_API_URL", "http://127.0.0.1:8001/"), none)
 	if err != nil || d.Objects != nil {

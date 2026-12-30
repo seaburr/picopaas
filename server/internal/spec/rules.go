@@ -100,6 +100,11 @@ func Resolve(value string, known map[string]string) (string, error) {
 	return out, err
 }
 
+// Uses reports whether an env var's value has a reference to something of the kind: "db", "storage" or "app".
+func Uses(value, kind string) bool {
+	return slices.ContainsFunc(refRE.FindAllStringSubmatch(value, -1), func(m []string) bool { return strings.HasPrefix(m[1], kind+".") })
+}
+
 // CheckHealthPath checks the path of an app's HTTP health check.
 func CheckHealthPath(p string) error {
 	if p == "" {

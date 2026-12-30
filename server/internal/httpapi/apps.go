@@ -18,8 +18,8 @@ import (
 	"github.com/seaburr/picopaas/server/internal/store"
 )
 
-// Apps as their owners see them. Port of app/routers/apps.py; creating and changing them is in appwrite.go, and rotating
-// credentials comes with the cluster clients.
+// Apps as their owners see them. Port of app/routers/apps.py; creating and changing them is in appwrite.go, and what the
+// buttons on an app's pages do is in ops.go and usage.go.
 
 // masked stands in for a secret's value, which the API never returns.
 const masked = "********"
@@ -30,14 +30,17 @@ const (
 )
 
 // app finds a live app the caller may manage. A write also needs its project not to be suspended.
-func (s *Server) app(r *request, id int64) (*store.App, error) {
+func (s *Server) app(r *request, id int64) (*store.App, error) { return s.memberApp(r, id, noApp) }
+
+// memberApp is app with the text for one that isn't there.
+func (s *Server) memberApp(r *request, id int64, missing string) (*store.App, error) {
 	ctx := r.Context()
 	a, err := store.FindApp(ctx, s.db, "id = ? AND "+store.MemberApps, id, r.user.ID, r.user.ID)
 	if err != nil {
 		return nil, err
 	}
 	if a == nil {
-		return nil, fail(404, noApp)
+		return nil, fail(404, missing)
 	}
 	if a.ProjectID.Valid && !safeMethod(r.Method) {
 		m, err := store.MembershipOf(ctx, s.db, a.ProjectID.Int64, r.user.ID)
@@ -45,7 +48,7 @@ func (s *Server) app(r *request, id int64) (*store.App, error) {
 			return nil, err
 		}
 		if m == nil { // removed from the project a moment ago
-			return nil, fail(404, noApp)
+			return nil, fail(404, missing)
 		}
 		if err := r.writable(&m.Project, m.Role == "owner"); err != nil {
 			return nil, err
@@ -159,7 +162,7 @@ func (s *Server) appOut(ctx context.Context, v *store.AppView) pyjson.Obj {
 	return pyjson.Obj{{K: "id", V: v.ID}, {K: "owner_id", V: v.OwnerID}, {K: "project_id", V: number(v.ProjectID)}, {K: "kaisen_build_id", V: number(v.BuildID)},
 		{K: "name", V: v.Name}, {K: "hostname", V: v.Hostname + "." + s.cfg.AppDomain}, {K: "image", V: v.Image}, {K: "image_digest", V: null(v.Digest)},
 		{K: "auto_update", V: v.AutoUpdate}, {K: "image_checked_at", V: v.ImageCheckedAt.JSON()}, {K: "image_update_error", V: updateError},
-		{K: "running_since", V: nil}, // comes with the cluster client; Python also says null when it can't ask
+		{K: "running_since", V: nil}, // only getApp asks the cluster
 		{K: "port", V: v.Port}, {K: "want_db", V: v.WantDB}, {K: "db_engine", V: v.Engine}, {K: "want_storage", V: v.WantStorage},
 		{K: "allow_sensitive_paths", V: v.SensitivePaths}, {K: "health_check_enabled", V: v.HealthCheck}, {K: "health_check_path", V: v.HealthPath},
 		{K: "health_check_timeout_seconds", V: number(v.HealthTimeout)}, {K: "replicas", V: v.Replicas}, {K: "volume", V: volumeOut(v.App)},
@@ -236,6 +239,8 @@ func (s *Server) getApp(r *request, a *store.App) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
+	i := slices.IndexFunc(out[0], func(kv pyjson.KV) bool { return kv.K == "running_since" })
+	out[0][i].V = s.runningSince(r.Context(), a)
 	return conditional(r, out[0])
 }
 

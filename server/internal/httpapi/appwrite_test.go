@@ -11,13 +11,17 @@ import (
 	"testing"
 
 	"github.com/seaburr/picopaas/server/internal/registry"
+	"github.com/seaburr/picopaas/server/internal/registry/registrytest"
 )
 
 // What a form or a spec may contain, and what comes back, is compared with Python in TestReplay. Here is what one request
 // after the other can't show.
 
 // slowImages is a registry during whose answer something else happens.
-type slowImages struct{ hook func() }
+type slowImages struct {
+	registrytest.File
+	hook func()
+}
 
 func (s slowImages) Inspect(ctx context.Context, ref string) (registry.Info, error) {
 	s.hook()
@@ -122,7 +126,7 @@ func TestImageRaces(t *testing.T) {
 		c, _, two := writers(t, nil)
 		c.exec("UPDATE apps SET image_digest = 'before' WHERE id = 50")
 		n := c.text("SELECT COUNT(*) FROM apps")
-		c.api.images = slowImages{func() { c.exec(tt.sql) }}
+		c.api.work.Images = slowImages{hook: func() { c.exec(tt.sql) }}
 		w := c.do(tt.call[0], tt.call[1], tt.call[2], "Cookie", two)
 		if w.Code != tt.want {
 			t.Errorf("%v during %s: status %d: %s", tt.call, tt.sql, w.Code, w.Body)
@@ -139,7 +143,7 @@ func TestImageRaces(t *testing.T) {
 // TestUpdatesDoNotUndoEachOther: a change that waited for the registry keeps what others changed in the meantime.
 func TestUpdatesDoNotUndoEachOther(t *testing.T) {
 	c, _, two := writers(t, nil)
-	c.api.images = slowImages{func() {
+	c.api.work.Images = slowImages{hook: func() {
 		c.exec("UPDATE apps SET name = 'renamed', port = 9000, custom_domain_status = 'active', replicas = 2 WHERE id = 50")
 	}}
 	c.want(200, c.do("PATCH", "/apps/50", `{"image":"y","allow_sensitive_paths":true}`, "Cookie", two))

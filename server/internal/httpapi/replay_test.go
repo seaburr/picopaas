@@ -43,6 +43,7 @@ var masks = []struct {
 	{regexp.MustCompile(`/invite/[\w-]{43}`), "/invite/<random>"},
 	{regexp.MustCompile(`("slug":"[a-z0-9-]*-)[0-9a-f]{4}"`), `$1<random>"`},
 	{regexp.MustCompile(`\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b`), "<hostname>"},
+	{regexp.MustCompile(`"uptime_seconds":\d+`), `"uptime_seconds":"<seconds>"`},
 }
 
 func mask(s string) string {
@@ -79,7 +80,11 @@ func TestReplay(t *testing.T) {
 		"enc_plain":  func() (string, error) { return c.api.secrets.Encrypt("caf\u00e9 ${{ db.url }}") },
 		"enc_secret": func() (string, error) { return c.api.secrets.Encrypt("not-the-password") },
 		"enc_bytes":  func() (string, error) { return c.api.secrets.Encrypt("\xff\xfe") },
-		"enc_other":  func() (string, error) { return other.Encrypt("x") },
+		"enc_peer": func() (string, error) {
+			return c.api.secrets.Encrypt("https://OPS-9003.picopaas.xyz/x ops-9007.picopaas.xyz ops-9001.picopaas.xyz")
+		},
+		"enc_peer2": func() (string, error) { return c.api.secrets.Encrypt("https://ops-9005.picopaas.xyz") },
+		"enc_other": func() (string, error) { return other.Encrypt("x") },
 	} {
 		if vars[name], err = seal(); err != nil {
 			t.Fatal(err)

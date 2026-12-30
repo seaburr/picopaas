@@ -57,3 +57,9 @@ func (f File) Inspect(_ context.Context, ref string) (registry.Info, error) {
 	}
 	return registry.Info{Size: size, User: user, Digest: digest}, nil
 }
+
+// Digest finds what a tag names now.
+func (f File) Digest(ctx context.Context, ref string) (string, error) {
+	i, err := f.Inspect(ctx, ref)
+	return i.Digest, err
+}

@@ -54,7 +54,14 @@ type Version struct {
 	ID, AppID     int64
 	Digest, Image string
 	RunAs         sql.NullInt64
+	CreatedAt     Time
 }
+
+func (v *Version) fields() []any {
+	return []any{&v.ID, &v.AppID, &v.Digest, &v.Image, &v.RunAs, &v.CreatedAt}
+}
+
+const versionsOf = "SELECT id, app_id, digest, image_ref, run_as_uid, created_at FROM app_image_history WHERE "
 
 const serverCols = "s.id, s.port, s.max_databases, s.name, s.host, s.admin_user, s.admin_password_encrypted, s.engine, s.ca_cert, s.flavor"
 
@@ -109,8 +116,7 @@ func Deploys(ctx context.Context, q Q, apps []*App) ([]*Deploy, error) {
 		"SELECT app_id, `key`, value_encrypted, is_secret FROM app_env_vars WHERE app_id IN "+in+" ORDER BY `key`", args...)
 	dbs, err2 := Databases(ctx, q, "d.app_id IN "+in, args...)
 	buckets, err3 := Buckets(ctx, q, "app_id IN "+in, args...)
-	versions, err4 := List(ctx, q, func(v *Version) []any { return []any{&v.ID, &v.AppID, &v.Digest, &v.Image, &v.RunAs} },
-		"SELECT id, app_id, digest, image_ref, run_as_uid FROM app_image_history WHERE app_id IN "+in+" ORDER BY created_at DESC, id DESC", args...)
+	versions, err4 := List(ctx, q, (*Version).fields, versionsOf+"app_id IN "+in+" ORDER BY created_at DESC, id DESC", args...)
 	if err := errors.Join(err1, err2, err3, err4); err != nil {
 		return nil, err
 	}

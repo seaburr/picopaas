@@ -1,10 +1,40 @@
-"""The Python server for run.sh: the real one, but with the images listed in the file FAKE_REGISTRY instead of real registries."""
+"""The Python server for run.sh: the real one, but with stand-ins for the services around it. The images are listed in the file
+FAKE_REGISTRY, databases and buckets in FAKE_SERVICES. The cluster is a server of its own (parity/cluster) that both servers ask."""
 import json
 import os
 
 from app.dependencies import get_registry
 from app.main import app
-from app.providers.fake import FakeRegistry
+from app.providers.base import MySQLAdminError, ObjectStoreError
+from app.providers.fake import FakeMySQLAdmin, FakeObjectStore, FakeRegistry
+from app.routers.apps import get_mysql_admin_factory, get_object_store
+
+with open(os.environ["FAKE_SERVICES"], encoding="utf-8") as f:
+    KNOWN = json.load(f)
+
+
+class Breaking:
+    """A fake whose calls fail for the apps listed as broken."""
+
+    def __init__(self, fake, error):
+        self.fake, self.error = fake, error
+
+    def __getattr__(self, name):
+        def call(app_id, *a, **kw):
+            if f"{name} {app_id}" in KNOWN["broken"]:
+                raise self.error("refused by the test")
+            return getattr(self.fake, name)(app_id, *a, **kw)
+        return call
+
+
+DATABASES, BUCKETS = FakeMySQLAdmin(), FakeObjectStore()
+for app_id, size in KNOWN["sizes"].items():
+    DATABASES.create_db_user(int(app_id))
+    DATABASES.sizes[int(app_id)] = size
+for app_id, files in KNOWN["files"].items():
+    BUCKETS.create_bucket_and_key(int(app_id))
+    for key, size in files.items():
+        BUCKETS.put_object(int(app_id), key, size)
 
 
 def registry():
@@ -17,3 +47,5 @@ def registry():
 
 
 app.dependency_overrides[get_registry] = registry
+app.dependency_overrides[get_mysql_admin_factory] = lambda: lambda server: Breaking(DATABASES, MySQLAdminError)
+app.dependency_overrides[get_object_store] = lambda: Breaking(BUCKETS, ObjectStoreError)

@@ -9,6 +9,8 @@ Each test gets its own Go process on the test's own SQLite file; the test keeps 
 its checks on the rows work unchanged. A `config` value that a test patches is handed to the Go server as the environment
 variable of that name (the server restarts, the data stays).
 
+The services around the platform stay the test's own fakes: the Go server calls them over HTTP in this process.
+
 A test is skipped, with the reason, when it can't say anything about the Go server: it calls a route that isn't ported,
 patches Python code, or never sends a request. A binary built with -cover writes its coverage to GOCOVERDIR.
 """
@@ -19,8 +21,12 @@ import signal
 import socket
 import subprocess
 import tempfile
+import threading
 import time
+from datetime import timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import fastapi.testclient
 import httpx
@@ -34,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = (ROOT / "server/internal/httpapi/server.go").read_text()
 PORTED = re.findall(r'^\t\{"([A-Z]+)", "([^"]+)", \w+, \w+,', SOURCE, re.M)
 KNOWN = [(r["method"], r["path"]) for r in json.loads((ROOT / "server/testdata/routes.json").read_text())]
-CONFIG_GO = (ROOT / "server/internal/config/config.go").read_text()
+CONFIG_GO = "".join((ROOT / f"server/internal/config/{f}.go").read_text() for f in ("config", "work", "cluster"))
 BINARY = ROOT / "server/.build/api"
 _state = None
 BASE = {k: v for k, v in vars(config).items() if k.isupper()}  # before any test patches it
@@ -46,17 +52,14 @@ def _match(routes, method, path):
 
 
 PAGES, GZIP = "the public pages aren't ported yet", "compression isn't ported yet"
-LIVE = "new limits reach the live database and bucket with the provider clients, which aren't ported yet"
-SINCE = "running_since comes with the Kubernetes client, which isn't ported yet"
+COMMIT = "patches SQLAlchemy; TestRotationThatCannotBeStored covers it"
 CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
 NOT_HERE = {
-    "test_pg_connection_limit_default_and_applied": LIVE,
-    "test_mysql_recovers_after_quota_raise": LIVE,
-    "test_pg_both_stages_recover": LIVE,
-    "test_storage_recovers_after_quota_raise": LIVE,
-    "test_admin_override_applies_and_records": LIVE,
-    "test_uptime_in_app_and_logs": SINCE,
-    "test_app_detail_reads_no_pod_logs": SINCE,
+    "test_db_rotation_commit_failure_leaves_mysql_untouched": COMMIT,
+    "test_storage_rotation_commit_failure_discards_new_key": COMMIT,
+    "test_storage_rotation_commit_and_discard_both_fail_old_key_still_valid": COMMIT,
+    "test_presign_rate_limit_window_slides": "sets Python's clock; TestLinkLimit covers it",
+    "test_suspension_during_an_image_check_stays": "Go refuses the change with a 403 then; TestImageRaces covers it",
     "test_hostname_reservation_race_is_409": "patches SQLAlchemy; TestHostnameTaken covers it",
     "test_released_reserved_label_is_404_not_503": CACHE,
     "test_suspended_lookup_is_cached_then_expires": CACHE,
@@ -84,7 +87,6 @@ class Go:
         self.db, self.session = dbfile, session
         self.proc, self.env, self.requests, self.stale = None, None, 0, False
         self.static = str(ROOT / "static")
-        self.images = Path(dbfile).with_name("registry.json")
         self.config, self.base = config, BASE
 
     def wanted_env(self):
@@ -107,7 +109,7 @@ class Go:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         full = {"RATE_LIMIT_ENABLED": "1" if self.base["RATE_LIMIT_ENABLED"] else "0", **env, "ENVIRONMENT": "dev",
-                "DATABASE_URL": f"sqlite:///{self.db}", "FAKE_REGISTRY": str(self.images)}
+                "DATABASE_URL": f"sqlite:///{self.db}", "FAKE_SERVICES": FAKES}
         self.proc = subprocess.Popen([str(BINARY), "-addr", f"127.0.0.1:{self.port}", "-static", self.static], env=full,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         self.env, self.stale = env, False
@@ -121,22 +123,84 @@ class Go:
                 time.sleep(0.01)
         raise RuntimeError("the Go server did not start")
 
-    def write_images(self):
-        """Hand the images that the test's FakeRegistry knows to the Go server."""
-        from app.dependencies import get_registry
-        from app.main import app
-        from app.providers.fake import FakeRegistry
-        reg = app.dependency_overrides.get(get_registry, lambda: FakeRegistry(default_size_bytes=10 << 20))()
-        if type(reg) is not FakeRegistry:
-            pytest.skip("go: has a registry with code of its own; TestImageRaces covers it")
-        self.images.write_text(json.dumps({**{k: getattr(reg, k) for k in ("sizes", "users", "digests", "default_size_bytes", "default_user")},
-                                           "missing": sorted(reg.missing), "failing": sorted(reg.failing)}))
-
     def stop(self):
         if self.proc:
             self.proc.send_signal(signal.SIGTERM)
             self.proc.communicate(timeout=20)
             self.proc = None
+
+
+def _utc(t):
+    return t and (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def _pod(i):
+    return {"Name": i.name, "Created": _utc(i.created_at), "Started": _utc(i.started_at), "Phase": i.phase, "Ready": i.ready, "Current": i.current}
+
+
+def _creds(c):
+    return c and {"Endpoint": c.get("endpoint"), "Region": c.get("region"), "Bucket": c.get("bucket"), "KeyID": c["access_key"], "Secret": c["secret_key"]}
+
+
+def _registry():
+    from app.providers.fake import FakeRegistry
+    return FakeRegistry(default_size_bytes=10 << 20)
+
+
+def _ask(service, method, args):
+    """One call of the Go server (internal/servicetest/remote.go), answered by what the test put in place of the service."""
+    from app import dependencies
+    from app.main import app
+    from app.routers import apps
+    known = {"kube": dependencies.get_kube, "registry": dependencies.get_registry, "store": apps.get_object_store}
+    of = known.get(service, apps.get_mysql_admin_factory)
+    fake = app.dependency_overrides.get(of, _registry if service == "registry" else of)()
+    if service in ("mysql", "pg"):
+        fake = fake(SimpleNamespace(engine=service))
+        if method == "freeze":
+            app_id, password, locked = args
+            r = fake.set_read_only(app_id, True, password or None, **({"hard": locked} if service == "pg" else {}))
+            return {"Listed": r["listed"], "Killed": r["killed"], "Failed": r["failed"], "ListFailed": r["list_error"], "Path": r.get("path", "")}
+    if method == "delete_key":
+        return fake.delete_key(next((a for a, keys in fake.valid_keys.items() if args[0] in keys), 0), args[0])
+    r = getattr(fake, method)(*args)
+    if method == "pod_infos":
+        return [_pod(i) for i in r]
+    if method == "pod_logs":
+        return {"Pod": r.pod, "Lines": r.lines, "Note": r.note, "Pods": [_pod(i) for i in r.pod_info],
+                "Sections": [{"Pod": x.pod, "Lines": x.lines, "Note": x.note, "Restarts": x.restarts} for x in r.sections]}
+    if method == "pod_events":
+        return [{**e, "at": _utc(e.get("at"))} for e in r]
+    if method == "inspect":
+        return {"Size": r.size_bytes, "User": r.user, "Digest": r.digest}
+    if method == "usage":
+        return {"Size": r["size_bytes"], "Objects": r["objects"], "Top": [{"Name": p["prefix"], "Size": p["size_bytes"], "Objects": p["objects"]} for p in r["top_prefixes"]]}
+    if service == "store" and method in ("rotate_key", "set_read_only"):
+        return _creds(r)
+    return r if method in ("resolve_digest", "db_size_bytes", "bucket_size_bytes", "delete_objects", "presign") else None
+
+
+class Fakes(BaseHTTPRequestHandler):
+    def do_POST(self):
+        q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        try:
+            out = {"result": _ask(q["service"], q["method"], q["args"])}
+        except Exception as e:  # noqa: BLE001 - whatever a fake raises is a service that fails
+            out = {"unknown": True} if q["service"] == "kube" and isinstance(e, LookupError) else {"error": f"{type(e).__name__}: {e}"}
+        _state.session.commit()  # a fake may change rows, as another process would; left open, that locks SQLite
+        body = json.dumps(out).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+_server = ThreadingHTTPServer(("127.0.0.1", 0), Fakes)
+threading.Thread(target=_server.serve_forever, daemon=True).start()
+FAKES = f"http://127.0.0.1:{_server.server_port}"
 
 
 class Transport(httpx.BaseTransport):
@@ -150,7 +214,6 @@ class Transport(httpx.BaseTransport):
             pytest.skip(f"go: {method} {re.sub('[0-9]+', 'N', path.split('?')[0])} isn't ported yet")
         self.go.session.commit()  # the app used to share this session, so it saw uncommitted rows
         self.go.ensure()
-        self.go.write_images()
         self.go.requests += 1
         host = request.headers.get("host")
         url = request.url.copy_with(scheme="http", host="127.0.0.1", port=self.go.port)
@@ -244,7 +307,7 @@ def monkeypatch(monkeypatch):
             return None
         if name == "routes":  # the test mounts its folder on the Python app; the Go server got it above
             return None
-        if target is not config and re.search(r"(^| )app\.", owner):
+        if target is not config and re.search(r"(^| )app\.(?!providers\.fake)", owner):
             pytest.skip(f"go: patches Python code ({getattr(target, '__name__', target)}.{name if a else ''})")
         return real(target, name, *a, **kw)
 

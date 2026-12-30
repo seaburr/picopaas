@@ -71,7 +71,7 @@ var sideTables = []string{"auth_throttle", "audit_log", "security_alerts"}
 func snapshot(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "kaisen_builds", "security_alerts", "notification_outbox"} {
+	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "kaisen_builds", "security_alerts", "notification_outbox"} {
 		rows, err := db.Query("SELECT * FROM " + table)
 		if err != nil {
 			t.Fatal(err)
@@ -178,6 +178,26 @@ func TestDatabaseFailures(t *testing.T) {
 		{"PUT", "/apps/50/domain", `{"host":"new.example.net"}`, "two", 200},
 		{"POST", "/apps/50/domain/verify", "", "two", 200},
 		{"DELETE", "/apps/50/domain", "", "two", 200},
+		{"POST", "/apps/50/rotate-credentials", `{"target":"db"}`, "two", 200},
+		{"POST", "/apps/50/rotate-credentials", `{"target":"storage"}`, "two", 200},
+		{"GET", "/apps/50/logs", "", "two", 200},
+		{"GET", "/apps/50/pods/web/events", "", "two", 200},
+		{"GET", "/apps/50/metrics-history", "", "two", 200},
+		{"GET", "/apps/50/events", "", "two", 200},
+		{"POST", "/apps/50/alerts/event/dismiss", "", "two", 200},
+		{"POST", "/apps/50/alerts/image_update/dismiss", "", "two", 200},
+		{"POST", "/apps/50/events/1/dismiss", "", "two", 200},
+		{"DELETE", "/apps/50/events/2/dismiss", "", "two", 200},
+		{"POST", "/apps/50/restart", "", "two", 200},
+		{"POST", "/apps/50/check-image", "", "two", 200},
+		{"GET", "/apps/50/image-history", "", "two", 200},
+		{"POST", "/apps/50/rollback", `{"digest":"sha256:old"}`, "two", 200},
+		{"POST", "/apps/50/storage/presign", `{"method":"PUT","key":"a","content_length":5}`, "two", 200},
+		{"GET", "/apps/50/storage/usage", "", "two", 200},
+		{"POST", "/apps/50/storage/delete", `{"prefix":"a/"}`, "two", 200},
+		{"GET", "/apps/50/database/usage", "", "two", 200},
+		{"GET", "/apps/50/wiring", "", "two", 200},
+		{"GET", "/apps/50/wiring", "", "admin", 200},
 		{"GET", "/templates", "", "two", 200},
 		{"GET", "/admin/apps", "", "admin", 200},
 		{"DELETE", "/admin/apps/50", "", "admin", 204},
@@ -215,6 +235,9 @@ func TestDatabaseFailures(t *testing.T) {
 					tokenHash("open-invite"), store.Now())
 				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") {
 					c.oversight()
+					if call.path != "/apps/spec" { // a spec can't take a database away
+						c.deployed()
+					}
 					c.exec("UPDATE projects SET app_limit = 9 WHERE id = 50")
 				}
 				if strings.HasSuffix(call.path, "apps/50/unsuspend") {
@@ -230,13 +253,8 @@ func TestDatabaseFailures(t *testing.T) {
 				c.db.Close()
 				db := store.Wrap(sql.OpenDB(faulty{path, &left}), store.SQLite)
 				db.RawForTests().SetMaxOpenConns(1)
-				api, err := New(c.api.cfg, db, nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				api.dns, api.images = fakeDNS{}, knownImages
-				api.set.TTL = 0 // so that settings are read where a request needs them, which must not be inside a transaction
-				c.api, c.db = api, db
+				c.connect(c.api.cfg, db)
+				c.api.set.TTL = 0 // so that settings are read where a request needs them, which must not be inside a transaction
 				w := c.do(call.method, call.path, call.body, as[call.as]...)
 				reached := n == 0 || left <= 0
 				left = -1
@@ -246,9 +264,10 @@ func TestDatabaseFailures(t *testing.T) {
 				if strings.Contains(w.Body.String(), "injected failure") || strings.Contains(w.Body.String(), "SELECT ") {
 					t.Fatalf("statement %d: the error leaked: %s", n, w.Body)
 				}
+				rotating := strings.HasSuffix(call.path, "/rotate-credentials") // says that the old password still works
 				switch {
 				case w.Code == call.status: // no failure, or one that is meant to be survivable
-				case w.Code == 500 && n > 0:
+				case (w.Code == 500 || w.Code == 502 && rotating) && n > 0:
 					if w.Header().Get("X-Content-Type-Options") == "" {
 						t.Error("a 500 without the security headers")
 					}
@@ -300,21 +319,29 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"POST /admin/projects/60/unsuspend":      {"apps", "projects"},
 		"POST /admin/projects/61/unsuspend":      {"apps", "projects"},
 
-		"POST /apps":                          {"app_env_vars", "apps"},
-		"PATCH /apps/50":                      {"app_env_vars", "apps"},
-		"POST /apps/spec":                     {"app_env_vars", "apps"},
-		"POST /apps/50/move":                  {"apps"},
-		"PUT /apps/50/domain":                 {"apps"},
-		"POST /apps/50/domain/verify":         {"apps"},
-		"DELETE /apps/50/domain":              {"apps"},
-		"POST /admin/apps/20/suspend":         {"apps", "notification_outbox"},
-		"POST /admin/apps/50/suspend":         {"apps"},
-		"POST /admin/apps/66/suspend":         {"apps"},
-		"POST /admin/apps/50/unsuspend":       {"apps"},
-		"PUT /admin/apps/50/platform-host":    {"apps"},
-		"DELETE /admin/apps/50/platform-host": {"apps"},
-		"PUT /admin/apps/50/replicas":         {"app_events", "apps"},
-		"PATCH /admin/apps/50/resources":      {"apps"},
+		"POST /apps":                                {"app_env_vars", "apps"},
+		"PATCH /apps/50":                            {"app_env_vars", "apps"},
+		"POST /apps/spec":                           {"app_env_vars", "apps"},
+		"POST /apps/50/move":                        {"apps"},
+		"PUT /apps/50/domain":                       {"apps"},
+		"POST /apps/50/domain/verify":               {"apps"},
+		"DELETE /apps/50/domain":                    {"apps"},
+		"POST /apps/50/events/1/dismiss":            {"app_events"},
+		"DELETE /apps/50/events/2/dismiss":          {"app_events"},
+		"POST /apps/50/alerts/event/dismiss":        {"app_events"},
+		"POST /apps/50/alerts/image_update/dismiss": {"apps"},
+		"POST /apps/50/restart":                     {"apps"},
+		"POST /apps/50/check-image":                 {"apps"},
+		"POST /apps/50/rollback":                    {"apps"},
+		"POST /apps/50/storage/delete":              {"app_storage"},
+		"POST /admin/apps/20/suspend":               {"apps", "notification_outbox"},
+		"POST /admin/apps/50/suspend":               {"apps"},
+		"POST /admin/apps/66/suspend":               {"apps"},
+		"POST /admin/apps/50/unsuspend":             {"apps"},
+		"PUT /admin/apps/50/platform-host":          {"apps"},
+		"DELETE /admin/apps/50/platform-host":       {"apps"},
+		"PUT /admin/apps/50/replicas":               {"app_events", "apps"},
+		"PATCH /admin/apps/50/resources":            {"apps"},
 	}[method+" "+path]
 	var changed []string
 	for k := range after { // a table that was empty has no entry in before
@@ -325,6 +352,9 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 	slices.Sort(changed)
 	// approving an account without a personal project creates that first; it is complete and harmless on its own
 	fresh := strings.HasSuffix(path, "/approve") && slices.Equal(changed, []string{"project_members", "projects"})
+	if strings.HasSuffix(path, "/rotate-credentials") {
+		return slices.Equal(changed, []string{"app_databases", "apps"}) || slices.Equal(changed, []string{"app_storage", "apps"})
+	}
 	return fresh || whole != nil && slices.Equal(changed, whole)
 }
 

@@ -1,0 +1,158 @@
+package servicetest
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/seaburr/picopaas/server/internal/dbadmin"
+	"github.com/seaburr/picopaas/server/internal/kube"
+	"github.com/seaburr/picopaas/server/internal/objectstore"
+	"github.com/seaburr/picopaas/server/internal/registry"
+)
+
+// Remote is the address of the fakes in a Python test (server/parity/pytest_go.py). They stay in that process, so the test can
+// set them up and look at them as it always did.
+type Remote string
+
+func (r Remote) ask(ctx context.Context, service, method string, into any, args ...any) error {
+	body, err := json.Marshal(map[string]any{"service": service, "method": method, "args": args})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, string(r), bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	out := struct {
+		Result  any
+		Error   string
+		Unknown bool
+	}{Result: into}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return err
+	}
+	if out.Unknown {
+		return kube.ErrUnknown
+	}
+	if out.Error != "" {
+		return errors.New(out.Error)
+	}
+	return nil
+}
+
+func (r Remote) PodInfos(ctx context.Context, namespace string) (out []kube.PodInfo, err error) {
+	return out, r.ask(ctx, "kube", "pod_infos", &out, namespace)
+}
+
+func (r Remote) PodLogs(ctx context.Context, namespace string, tail int, pod string) (*kube.Logs, error) {
+	out := &kube.Logs{}
+	var name any
+	if pod != "" {
+		name = pod
+	}
+	return out, r.ask(ctx, "kube", "pod_logs", out, namespace, tail, name)
+}
+
+func (r Remote) PodEvents(ctx context.Context, namespace, pod string) (out []kube.PodEvent, err error) {
+	return out, r.ask(ctx, "kube", "pod_events", &out, namespace, pod)
+}
+
+func (r Remote) Digest(ctx context.Context, ref string) (out string, err error) {
+	return out, r.ask(ctx, "registry", "resolve_digest", &out, ref)
+}
+
+func (r Remote) Inspect(ctx context.Context, ref string) (out registry.Info, err error) {
+	return out, r.ask(ctx, "registry", "inspect", &out, ref)
+}
+
+// Databases asks the test's fake for the server's engine.
+func (r Remote) Databases(on dbadmin.Server) dbadmin.Admin { return remoteDB{r: r, engine: on.Engine} }
+
+type remoteDB struct {
+	dbadmin.Admin
+	r      Remote
+	engine string
+}
+
+func (d remoteDB) SetPassword(ctx context.Context, app int64, password string) error {
+	return d.r.ask(ctx, d.engine, "set_password", nil, app, password)
+}
+
+func (d remoteDB) SetConnections(ctx context.Context, app, limit int64) error {
+	return d.r.ask(ctx, d.engine, "set_user_connection_limit", nil, app, limit)
+}
+
+func (d remoteDB) Size(ctx context.Context, app int64) (n int64, err error) {
+	return n, d.r.ask(ctx, d.engine, "db_size_bytes", &n, app)
+}
+
+func (d remoteDB) Freeze(ctx context.Context, app int64, password string, locked bool) (*dbadmin.Ended, error) {
+	out := &dbadmin.Ended{}
+	return out, d.r.ask(ctx, d.engine, "freeze", out, app, password, locked)
+}
+
+func (d remoteDB) Unfreeze(ctx context.Context, app int64) error {
+	return d.r.ask(ctx, d.engine, "set_read_only", nil, app, false)
+}
+
+// Store asks the test's object store.
+func (r Remote) Store() objectstore.Store { return remoteStore{r: r} }
+
+type remoteStore struct {
+	objectstore.Store
+	r Remote
+}
+
+func (o remoteStore) Size(ctx context.Context, app int64) (n int64, err error) {
+	return n, o.r.ask(ctx, "store", "bucket_size_bytes", &n, app)
+}
+
+func (o remoteStore) Usage(ctx context.Context, app int64) (*objectstore.Usage, error) {
+	out := &objectstore.Usage{}
+	return out, o.r.ask(ctx, "store", "usage", out, app)
+}
+
+func (o remoteStore) DeleteObjects(ctx context.Context, app int64, prefix string, limit int) (int, bool, error) {
+	var out struct {
+		Deleted   int
+		Truncated bool
+	}
+	err := o.r.ask(ctx, "store", "delete_objects", &out, app, prefix, limit)
+	return out.Deleted, out.Truncated, err
+}
+
+func (o remoteStore) Presign(ctx context.Context, app int64, method, key string, size int64, expires time.Duration) (string, error) {
+	var out struct{ URL string }
+	var length any
+	if size > 0 {
+		length = size
+	}
+	err := o.r.ask(ctx, "store", "presign", &out, app, method, key, int64(expires.Seconds()), length)
+	return out.URL, err
+}
+
+func (o remoteStore) SetReadOnly(ctx context.Context, app int64, on bool) (out *objectstore.Creds, err error) {
+	return out, o.r.ask(ctx, "store", "set_read_only", &out, app, on)
+}
+
+func (o remoteStore) Rotate(ctx context.Context, app int64) (*objectstore.Creds, error) {
+	out := &objectstore.Creds{}
+	return out, o.r.ask(ctx, "store", "rotate_key", out, app)
+}
+
+func (o remoteStore) RevokeOthers(ctx context.Context, app int64, keep string) error {
+	return o.r.ask(ctx, "store", "revoke_other_keys", nil, app, keep)
+}
+
+func (o remoteStore) DeleteKey(ctx context.Context, id string) error {
+	return o.r.ask(ctx, "store", "delete_key", nil, id)
+}

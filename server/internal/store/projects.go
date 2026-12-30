@@ -68,7 +68,7 @@ func List[T any](ctx context.Context, q Q, fields func(*T) []any, query literal,
 }
 
 // In is "(?, ?, ?)" and its arguments. An empty list matches nothing.
-func In(ids []int64) (literal, []any) {
+func In[T any](ids []T) (literal, []any) {
 	if len(ids) == 0 {
 		return "(NULL)", nil
 	}

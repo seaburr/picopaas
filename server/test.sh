@@ -27,7 +27,7 @@ for _ in $(seq 90); do
   docker exec "$pg" pg_isready -h127.0.0.1 -q && docker exec "$my" mysql -h127.0.0.1 -uroot -e 'select 1' >/dev/null 2>&1 && break
   sleep 1
 done
-pkgs=$(go list ./internal/... | grep -vE 'storetest|registrytest|kubetest' | paste -sd, -)
+pkgs=$(go list ./internal/... | grep -vE 'storetest|registrytest|kubetest|servicetest' | paste -sd, -)
 db=(./internal/httpapi ./internal/store ./internal/ratelimit ./internal/reconciler)
 run() { # name, packages...
   local name=$1 code=0; shift

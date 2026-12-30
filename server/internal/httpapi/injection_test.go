@@ -54,6 +54,10 @@ var bodies = map[string]string{
 	"PATCH /apps/{app_id}": `{"name":"b","image":"reg.example.com/app:1","env":[{"key":"A","value":"x"}],"health_check_path":"/up","volume":{"size_gi":1,"mount_path":"/srv"},"resources":{"cpu_limit_m":null}}`,
 	"POST /apps/spec": `{"spec":"apiVersion: picopaas/v1\nname: new\nimage: reg.example.com/app:1\nport: 8080\nresources: {volume: {}, cpuM: 100}\nsecrets: [TOKEN]\n",` +
 		`"secrets":{"TOKEN":"not-the-token"},"project":"team-50"}`,
+	"POST /apps/{app_id}/rotate-credentials": `{"target":"db"}`,
+	"POST /apps/{app_id}/rollback":           `{"digest":"sha256:old"}`,
+	"POST /apps/{app_id}/storage/presign":    `{"method":"PUT","key":"a","content_length":5,"expires_seconds":60}`,
+	"POST /apps/{app_id}/storage/delete":     `{"prefix":"a/"}`,
 	"POST /apps/{app_id}/move":               `{"project_id":2}`,
 	"PUT /apps/{app_id}/domain":              `{"host":"blog.example.net"}`,
 	"POST /admin/apps/{app_id}/suspend":      `{"reason":"x"}`,
@@ -69,9 +73,11 @@ var queries = map[string][]string{
 	"GET /admin/audit":                        {"limit"},
 	"GET /admin/audit/export":                 {"format"},
 	"POST /admin/users/{user_id}/suspend-all": {"dry_run"},
+	"GET /apps/{app_id}/logs":                 {"tail", "pod"},
+	"GET /apps/{app_id}/pods/{pod}/events":    {"format"},
 }
 
-var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": "nope"}
+var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": "nope", "{event_id}": "1", "{kind}": "event", "{pod}": "web"}
 
 func fillPath(path string) string {
 	for k, v := range ids {
@@ -155,6 +161,7 @@ func newAttack(t testing.TB) *attack {
 	c.signup("three@example.com")
 	c.exec("UPDATE users SET status = 'active'")
 	c.oversight()
+	c.deployed()
 	c.exec("INSERT INTO project_members (project_id, user_id, role, added_at) VALUES (50, 1, 'owner', '2026-01-01 00:00:00')")
 	c.exec("UPDATE projects SET app_limit = 90 WHERE id = 50")
 	a.want = a.state()
@@ -169,6 +176,8 @@ func (a *attack) ready() {
 	a.exec("UPDATE projects SET status = 'active' WHERE id IN (2, 50)")
 	a.exec("UPDATE api_keys SET disabled_at = NULL, revoked_at = NULL WHERE id = 2")
 	a.exec("UPDATE apps SET status = 'running', project_id = 50, custom_domain = 'fifty.example.net', custom_domain_token = 'fifty-token' WHERE id = 50")
+	a.exec("UPDATE app_events SET dismissed_at = NULL WHERE id = 1")
+	a.api.links.hit = nil
 	a.exec("DELETE FROM projects WHERE id > 66 AND id NOT IN (SELECT project_id FROM project_members)")
 }
 

@@ -1,0 +1,226 @@
+// Package servicetest stands in for the services that the platform works with, for tests and for the comparison with the
+// Python server (server/parity). The server never uses it. Services keeps databases and buckets in memory the way Python's
+// app/providers/fake.py does; Remote asks the fakes of a Python test.
+package servicetest
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/seaburr/picopaas/server/internal/dbadmin"
+	"github.com/seaburr/picopaas/server/internal/kube/kubetest"
+	"github.com/seaburr/picopaas/server/internal/objectstore"
+)
+
+// Services are a database server and an object store. They note each call that changes something.
+type Services struct {
+	Objects map[string]kubetest.Object // of the cluster
+	Logs    map[string]string
+	Sizes   map[string]int64            // of databases, by app
+	Files   map[string]map[string]int64 // of buckets, by app and name
+	Broken  []string                    // calls that fail, as "name app"
+
+	mu    sync.Mutex
+	calls []string
+	only  map[int64]bool // buckets that can't be written to
+	keys  int
+}
+
+// Load reads them from a JSON file.
+func Load(path string) (*Services, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	s := &Services{}
+	return s, json.Unmarshal(raw, s)
+}
+
+// Cluster serves the objects and logs. Requests for a namespace fail when Broken has "cluster" and its app.
+func (s *Services) Cluster() *kubetest.Server {
+	k := kubetest.With(s.Objects, s.Logs)
+	k.Fail(func(_, path string) int {
+		for _, b := range s.Broken {
+			if app, ok := strings.CutPrefix(b, "cluster "); ok && strings.Contains(path+"/", "/namespaces/app-"+app+"/") {
+				return 500
+			}
+		}
+		return 0
+	})
+	return k
+}
+
+var errRefused = errors.New("refused by the test")
+
+// Calls returns the changes since the last call, as "name app argument".
+func (s *Services) Calls() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.calls
+	s.calls = nil
+	return out
+}
+
+func (s *Services) fails(call string, app int64) error {
+	if slices.Contains(s.Broken, call+" "+strconv.FormatInt(app, 10)) {
+		return errRefused
+	}
+	return nil
+}
+
+func (s *Services) change(call string, app int64, args ...any) error {
+	s.calls = append(s.calls, strings.TrimSpace(fmt.Sprintln(append([]any{call, app}, args...)...)))
+	return s.fails(call, app)
+}
+
+func (s *Services) files(app int64) map[string]int64 { return s.Files[strconv.FormatInt(app, 10)] }
+
+// Databases is a server for them, whichever is asked for.
+func (s *Services) Databases(dbadmin.Server) dbadmin.Admin { return databases{s: s} }
+
+type databases struct {
+	dbadmin.Admin // for the calls that no request makes
+	s             *Services
+}
+
+func (d databases) SetPassword(_ context.Context, app int64, _ string) error {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	return d.s.change("set_password", app)
+}
+
+func (d databases) SetConnections(_ context.Context, app, limit int64) error {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	return d.s.change("set_user_connection_limit", app, limit)
+}
+
+func (d databases) Size(_ context.Context, app int64) (int64, error) {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	return d.s.Sizes[strconv.FormatInt(app, 10)], d.s.fails("db_size_bytes", app)
+}
+
+func (d databases) Freeze(_ context.Context, app int64, _ string, _ bool) (*dbadmin.Ended, error) {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	return &dbadmin.Ended{Listed: 1, Killed: 1}, d.s.change("set_read_only", app, true)
+}
+
+func (d databases) Unfreeze(_ context.Context, app int64) error {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	return d.s.change("set_read_only", app, false)
+}
+
+// Store is the object store.
+func (s *Services) Store() objectstore.Store { return buckets{s: s} }
+
+type buckets struct {
+	objectstore.Store
+	s *Services
+}
+
+func (b buckets) size(app int64) (n int64) {
+	for _, size := range b.s.files(app) {
+		n += size
+	}
+	return n
+}
+
+func (b buckets) Size(_ context.Context, app int64) (int64, error) {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	return b.size(app), b.s.fails("bucket_size_bytes", app)
+}
+
+func (b buckets) Usage(_ context.Context, app int64) (*objectstore.Usage, error) {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	u := &objectstore.Usage{Size: b.size(app), Objects: int64(len(b.s.files(app)))}
+	for key, size := range b.s.files(app) {
+		name, _, folder := strings.Cut(key, "/")
+		if name += "/"; !folder {
+			name = ""
+		}
+		i := slices.IndexFunc(u.Top, func(p objectstore.Prefix) bool { return p.Name == name })
+		if i < 0 {
+			i, u.Top = len(u.Top), append(u.Top, objectstore.Prefix{Name: name})
+		}
+		u.Top[i].Size, u.Top[i].Objects = u.Top[i].Size+size, u.Top[i].Objects+1
+	}
+	slices.SortFunc(u.Top, func(a, b objectstore.Prefix) int { return cmp.Compare(b.Size, a.Size) })
+	u.Top = u.Top[:min(5, len(u.Top))]
+	return u, b.s.fails("usage", app)
+}
+
+func (b buckets) DeleteObjects(_ context.Context, app int64, prefix string, limit int) (n int, more bool, err error) {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	if err := b.s.change("delete_objects", app, prefix); err != nil {
+		return 0, false, err
+	}
+	for key := range b.s.files(app) {
+		if !strings.HasPrefix(key, prefix) {
+			continue
+		}
+		if n == limit {
+			return n, true, nil
+		}
+		delete(b.s.files(app), key)
+		n++
+	}
+	return n, false, nil
+}
+
+func (b buckets) Presign(_ context.Context, app int64, _, key string, _ int64, _ time.Duration) (string, error) {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	return fmt.Sprintf("https://pp-%d.atl1.digitaloceanspaces.com/%s?X-Amz-Signature=fakesig", app, key), b.s.fails("presign", app)
+}
+
+func (b buckets) SetReadOnly(ctx context.Context, app int64, on bool) (*objectstore.Creds, error) {
+	b.s.mu.Lock()
+	err := b.s.change("set_read_only", app, on)
+	same := b.s.only[app] == on
+	if b.s.only == nil {
+		b.s.only = map[int64]bool{}
+	}
+	if err == nil {
+		b.s.only[app] = on
+	}
+	b.s.mu.Unlock()
+	if err != nil || same {
+		return nil, err
+	}
+	return b.Rotate(ctx, app)
+}
+
+func (b buckets) Rotate(_ context.Context, app int64) (*objectstore.Creds, error) {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	b.s.keys++
+	return &objectstore.Creds{Endpoint: "https://atl1.digitaloceanspaces.com", Region: "atl1", Bucket: fmt.Sprintf("pp-%d", app),
+		KeyID: fmt.Sprintf("key-%d", b.s.keys), Secret: "not-the-password"}, b.s.change("rotate_key", app)
+}
+
+func (b buckets) RevokeOthers(_ context.Context, app int64, keep string) error {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	return b.s.change("revoke_other_keys", app, keep)
+}
+
+func (b buckets) DeleteKey(_ context.Context, id string) error {
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	return b.s.change("delete_key", 0, id)
+}
