@@ -1,0 +1,864 @@
+{
+ "keys": [
+  {
+   "in": "A",
+   "out": null
+  },
+  {
+   "in": "_",
+   "out": null
+  },
+  {
+   "in": "A1_B",
+   "out": null
+  },
+  {
+   "in": "",
+   "error": "'' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "1A",
+   "error": "'1A' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "a",
+   "error": "'a' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "A-B",
+   "error": "'A-B' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "A\n",
+   "error": "'A\\n' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "\u00c9",
+   "error": "'\u00c9' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "A B",
+   "error": "'A B' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "A'",
+   "error": "\"A'\" isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "A\"",
+   "error": "'A\"' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "A'\"",
+   "error": "'A\\'\"' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "\\",
+   "error": "'\\\\' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  },
+  {
+   "in": "\t\r\u0000\u007f\u200b\u00e9\ud83d\ude00\udb40\udc01\u00a0",
+   "error": "'\\t\\r\\x00\\x7f\\u200b\u00e9\ud83d\ude00\\U000e0001\\xa0' isn't a valid env var name. Use UPPER_SNAKE_CASE: capital letters, digits and underscores, not starting with a digit."
+  }
+ ],
+ "values": [
+  {
+   "in": "",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "",
+   "db": false,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "",
+   "db": true,
+   "storage": false,
+   "out": null
+  },
+  {
+   "in": "x",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "x",
+   "db": false,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "x",
+   "db": true,
+   "storage": false,
+   "out": null
+  },
+  {
+   "in": "$",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "$",
+   "db": false,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "$",
+   "db": true,
+   "storage": false,
+   "out": null
+  },
+  {
+   "in": "${x}",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "${x}",
+   "db": false,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "${x}",
+   "db": true,
+   "storage": false,
+   "out": null
+  },
+  {
+   "in": "$ {{ db.url }}",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "$ {{ db.url }}",
+   "db": false,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "$ {{ db.url }}",
+   "db": true,
+   "storage": false,
+   "out": null
+  },
+  {
+   "in": "${{",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{}}",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{}}",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{}}",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ }}",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ }}",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ }}",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url }}",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "${{ db.url }}",
+   "db": false,
+   "storage": true,
+   "error": "${{ db.url }} needs a database, but this app doesn't have one. Turn on the database option for this app, or remove the reference."
+  },
+  {
+   "in": "${{ db.url }}",
+   "db": true,
+   "storage": false,
+   "out": null
+  },
+  {
+   "in": "${{db.url}}",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "${{db.url}}",
+   "db": false,
+   "storage": true,
+   "error": "${{ db.url }} needs a database, but this app doesn't have one. Turn on the database option for this app, or remove the reference."
+  },
+  {
+   "in": "${{db.url}}",
+   "db": true,
+   "storage": false,
+   "out": null
+  },
+  {
+   "in": "${{\u00a0\u2003db.url\u001c}}",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "${{\u00a0\u2003db.url\u001c}}",
+   "db": false,
+   "storage": true,
+   "error": "${{ db.url }} needs a database, but this app doesn't have one. Turn on the database option for this app, or remove the reference."
+  },
+  {
+   "in": "${{\u00a0\u2003db.url\u001c}}",
+   "db": true,
+   "storage": false,
+   "out": null
+  },
+  {
+   "in": "${{\u200bdb.url}}",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{\u200bdb.url}}",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{\u200bdb.url}}",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ DB.url }}",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ DB.url }}",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ DB.url }}",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.URL }}",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.URL }}",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.URL }}",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.nope }}",
+   "db": true,
+   "storage": true,
+   "error": "Unknown reference ${{ db.nope }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.nope }}",
+   "db": false,
+   "storage": true,
+   "error": "Unknown reference ${{ db.nope }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.nope }}",
+   "db": true,
+   "storage": false,
+   "error": "Unknown reference ${{ db.nope }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ nope }}",
+   "db": true,
+   "storage": true,
+   "error": "Unknown reference ${{ nope }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ nope }}",
+   "db": false,
+   "storage": true,
+   "error": "Unknown reference ${{ nope }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ nope }}",
+   "db": true,
+   "storage": false,
+   "error": "Unknown reference ${{ nope }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db }}",
+   "db": true,
+   "storage": true,
+   "error": "Unknown reference ${{ db }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db }}",
+   "db": false,
+   "storage": true,
+   "error": "Unknown reference ${{ db }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db }}",
+   "db": true,
+   "storage": false,
+   "error": "Unknown reference ${{ db }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url.x }}",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url.x }}",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url.x }}",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db . url }}",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db . url }}",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db . url }}",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "x${{ storage.bucket }}y${{ app.host }}z",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "x${{ storage.bucket }}y${{ app.host }}z",
+   "db": false,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "x${{ storage.bucket }}y${{ app.host }}z",
+   "db": true,
+   "storage": false,
+   "error": "${{ storage.bucket }} needs a storage bucket, but this app doesn't have one. Turn on the storage bucket option for this app, or remove the reference."
+  },
+  {
+   "in": "${{ storage.bucket }}",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "${{ storage.bucket }}",
+   "db": false,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "${{ storage.bucket }}",
+   "db": true,
+   "storage": false,
+   "error": "${{ storage.bucket }} needs a storage bucket, but this app doesn't have one. Turn on the storage bucket option for this app, or remove the reference."
+  },
+  {
+   "in": "${{ db.url",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url }",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url }",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url }",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ ${{ db.url }} }}",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ ${{ db.url }} }}",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ ${{ db.url }} }}",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url }}${{",
+   "db": true,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url }}${{",
+   "db": false,
+   "storage": true,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.url }}${{",
+   "db": true,
+   "storage": false,
+   "error": "A value containing '${{' may only contain complete references like ${{ db.url }} (lowercase, closed with '}}') mixed with plain text. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}",
+   "db": false,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}",
+   "db": true,
+   "storage": false,
+   "out": null
+  },
+  {
+   "in": "${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}",
+   "db": true,
+   "storage": true,
+   "error": "A value can contain at most 16 references, this one has 17."
+  },
+  {
+   "in": "${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}",
+   "db": false,
+   "storage": true,
+   "error": "A value can contain at most 16 references, this one has 17."
+  },
+  {
+   "in": "${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}${{ app.url }}",
+   "db": true,
+   "storage": false,
+   "error": "A value can contain at most 16 references, this one has 17."
+  },
+  {
+   "in": "${{ db.ca_file }} ${{ x.y }}",
+   "db": true,
+   "storage": true,
+   "error": "Unknown reference ${{ x.y }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "${{ db.ca_file }} ${{ x.y }}",
+   "db": false,
+   "storage": true,
+   "error": "${{ db.ca_file }} needs a database, but this app doesn't have one. Turn on the database option for this app, or remove the reference."
+  },
+  {
+   "in": "${{ db.ca_file }} ${{ x.y }}",
+   "db": true,
+   "storage": false,
+   "error": "Unknown reference ${{ x.y }}. Allowed: ${{ app.host }}, ${{ app.url }}, ${{ db.ca_cert }}, ${{ db.ca_cert_body }}, ${{ db.ca_file }}, ${{ db.host }}, ${{ db.name }}, ${{ db.password }}, ${{ db.port }}, ${{ db.tls }}, ${{ db.url }}, ${{ db.user }}, ${{ storage.access_key }}, ${{ storage.bucket }}, ${{ storage.endpoint }}, ${{ storage.region }}, ${{ storage.secret_key }}"
+  },
+  {
+   "in": "}} ${{ app.url }} {{",
+   "db": true,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "}} ${{ app.url }} {{",
+   "db": false,
+   "storage": true,
+   "out": null
+  },
+  {
+   "in": "}} ${{ app.url }} {{",
+   "db": true,
+   "storage": false,
+   "out": null
+  }
+ ],
+ "health": [
+  {
+   "in": "",
+   "error": "Health check path can't be empty. Start it with /, for example /healthz."
+  },
+  {
+   "in": "/",
+   "out": "/"
+  },
+  {
+   "in": "/healthz",
+   "out": "/healthz"
+  },
+  {
+   "in": "healthz",
+   "error": "Health check path must start with / and use only letters, digits and URL-safe characters (up to 255)."
+  },
+  {
+   "in": "/a b",
+   "error": "Health check path must start with / and use only letters, digits and URL-safe characters (up to 255)."
+  },
+  {
+   "in": "/a\n",
+   "error": "Health check path must start with / and use only letters, digits and URL-safe characters (up to 255)."
+  },
+  {
+   "in": "/\u00e9",
+   "error": "Health check path must start with / and use only letters, digits and URL-safe characters (up to 255)."
+  },
+  {
+   "in": "/a?b",
+   "error": "Health check path must start with / and use only letters, digits and URL-safe characters (up to 255)."
+  },
+  {
+   "in": "/a%20b",
+   "out": "/a%20b"
+  },
+  {
+   "in": "/..",
+   "error": "Health check path can't contain .. segments."
+  },
+  {
+   "in": "/a/../b",
+   "error": "Health check path can't contain .. segments."
+  },
+  {
+   "in": "/a/%2e%2E/b",
+   "error": "Health check path can't contain .. segments."
+  },
+  {
+   "in": "/a/.%2e",
+   "error": "Health check path can't contain .. segments."
+  },
+  {
+   "in": "/a/...",
+   "out": "/a/..."
+  },
+  {
+   "in": "/..a",
+   "out": "/..a"
+  },
+  {
+   "in": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "in": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "error": "Health check path must start with / and use only letters, digits and URL-safe characters (up to 255)."
+  },
+  {
+   "in": "/!$&()*+,;=:@~-_.",
+   "out": "/!$&()*+,;=:@~-_."
+  },
+  {
+   "in": "/a'b",
+   "error": "Health check path must start with / and use only letters, digits and URL-safe characters (up to 255)."
+  },
+  {
+   "in": "/a\"b",
+   "error": "Health check path must start with / and use only letters, digits and URL-safe characters (up to 255)."
+  },
+  {
+   "in": "/a#b",
+   "error": "Health check path must start with / and use only letters, digits and URL-safe characters (up to 255)."
+  },
+  {
+   "in": "//",
+   "out": "//"
+  }
+ ],
+ "mounts": [
+  {
+   "in": "",
+   "error": "Mount path must be an absolute path starting with /, for example /data."
+  },
+  {
+   "in": "/",
+   "error": "Mount path can't be the root directory."
+  },
+  {
+   "in": "//",
+   "error": "Mount path can't be the root directory."
+  },
+  {
+   "in": "/data",
+   "out": "/data"
+  },
+  {
+   "in": " /data ",
+   "out": "/data"
+  },
+  {
+   "in": "data",
+   "error": "Mount path must be an absolute path starting with /, for example /data."
+  },
+  {
+   "in": "/data/",
+   "out": "/data"
+  },
+  {
+   "in": "//data//x",
+   "out": "/data/x"
+  },
+  {
+   "in": "/a/./b",
+   "out": "/a/b"
+  },
+  {
+   "in": "/a/../b",
+   "error": "Mount path can't contain '..'."
+  },
+  {
+   "in": "/..",
+   "error": "Mount path can't contain '..'."
+  },
+  {
+   "in": "/...",
+   "out": "/..."
+  },
+  {
+   "in": "/a b",
+   "error": "Mount path can't contain spaces or special characters."
+  },
+  {
+   "in": "/a\tb",
+   "error": "Mount path can't contain spaces or special characters."
+  },
+  {
+   "in": "/a:b",
+   "error": "Mount path can't contain spaces or special characters."
+  },
+  {
+   "in": "/a,b",
+   "error": "Mount path can't contain spaces or special characters."
+  },
+  {
+   "in": "/a'b",
+   "error": "Mount path can't contain spaces or special characters."
+  },
+  {
+   "in": "/a\"b",
+   "error": "Mount path can't contain spaces or special characters."
+  },
+  {
+   "in": "/a\\b",
+   "error": "Mount path can't contain spaces or special characters."
+  },
+  {
+   "in": "/\u00e9",
+   "out": "/\u00e9"
+  },
+  {
+   "in": "/a\u200bb",
+   "error": "Mount path can't contain spaces or special characters."
+  },
+  {
+   "in": "/etc",
+   "error": "Mount path can't be /etc or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "//etc",
+   "error": "Mount path can't be /etc or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/etc/x",
+   "error": "Mount path can't be /etc or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/etcx",
+   "out": "/etcx"
+  },
+  {
+   "in": "/etc/picopaas",
+   "error": "Mount path can't be /etc/picopaas or inside it: the platform mounts the database CA there."
+  },
+  {
+   "in": "/etc/picopaas/x",
+   "error": "Mount path can't be /etc/picopaas or inside it: the platform mounts the database CA there."
+  },
+  {
+   "in": "/etc/picopaasx",
+   "error": "Mount path can't be /etc or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/proc/1",
+   "error": "Mount path can't be /proc or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/usr",
+   "error": "Mount path can't be /usr or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/lib",
+   "error": "Mount path can't be /lib or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/lib64",
+   "error": "Mount path can't be /lib64 or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/lib6",
+   "out": "/lib6"
+  },
+  {
+   "in": "/libx",
+   "out": "/libx"
+  },
+  {
+   "in": "/tmp",
+   "error": "Mount path can't be /tmp or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/var",
+   "out": "/var"
+  },
+  {
+   "in": "/var/run",
+   "error": "Mount path can't be /var/run or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/var/run/x",
+   "error": "Mount path can't be /var/run or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/var/lib/x",
+   "out": "/var/lib/x"
+  },
+  {
+   "in": "/run",
+   "error": "Mount path can't be /run or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/dev/shm",
+   "error": "Mount path can't be /dev or inside it. Pick an app directory such as /data."
+  },
+  {
+   "in": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "out": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "in": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "error": "Mount path must be 255 characters or fewer."
+  },
+  {
+   "in": "\u00a0/data",
+   "out": "/data"
+  },
+  {
+   "in": "/data\u3000",
+   "out": "/data"
+  },
+  {
+   "in": "/./etc",
+   "error": "Mount path can't be /etc or inside it. Pick an app directory such as /data."
+  }
+ ]
+}

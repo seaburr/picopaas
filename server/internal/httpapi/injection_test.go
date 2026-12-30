@@ -49,12 +49,17 @@ var bodies = map[string]string{
 	"PATCH /admin/projects/{project_id}":                    `{"app_limit":2}`,
 	"PUT /admin/projects/{project_id}/features":             `{"kaisen_uploads":true}`,
 	"POST /admin/projects/{project_id}/suspend":             `{"reason":"x"}`,
-	"POST /apps/{app_id}/move":                              `{"project_id":2}`,
-	"PUT /apps/{app_id}/domain":                             `{"host":"blog.example.net"}`,
-	"POST /admin/apps/{app_id}/suspend":                     `{"reason":"x"}`,
-	"PUT /admin/apps/{app_id}/platform-host":                `{"subdomain":"blog"}`,
-	"PUT /admin/apps/{app_id}/replicas":                     `{"replicas":2}`,
-	"PATCH /admin/apps/{app_id}/resources":                  `{"cpu_limit_m":300,"mem_limit_mi":400,"egress_mbit":null}`,
+	"POST /apps": `{"name":"new","image":"reg.example.com/app:1","port":8080,"want_db":true,"db_engine":"mysql","want_storage":true,"health_check_path":"/up",` +
+		`"env":[{"key":"A","value":"x","is_secret":true}],"volume":{"size_gi":1,"mount_path":"/srv"},"resources":{"cpu_limit_m":100},"project_id":50}`,
+	"PATCH /apps/{app_id}": `{"name":"b","image":"reg.example.com/app:1","env":[{"key":"A","value":"x"}],"health_check_path":"/up","volume":{"size_gi":1,"mount_path":"/srv"},"resources":{"cpu_limit_m":null}}`,
+	"POST /apps/spec": `{"spec":"apiVersion: picopaas/v1\nname: new\nimage: reg.example.com/app:1\nport: 8080\nresources: {volume: {}, cpuM: 100}\nsecrets: [TOKEN]\n",` +
+		`"secrets":{"TOKEN":"not-the-token"},"project":"team-50"}`,
+	"POST /apps/{app_id}/move":               `{"project_id":2}`,
+	"PUT /apps/{app_id}/domain":              `{"host":"blog.example.net"}`,
+	"POST /admin/apps/{app_id}/suspend":      `{"reason":"x"}`,
+	"PUT /admin/apps/{app_id}/platform-host": `{"subdomain":"blog"}`,
+	"PUT /admin/apps/{app_id}/replicas":      `{"replicas":2}`,
+	"PATCH /admin/apps/{app_id}/resources":   `{"cpu_limit_m":300,"mem_limit_mi":400,"egress_mbit":null}`,
 }
 
 // queries are the query parameters each route reads.
@@ -103,6 +108,12 @@ func attacked(t testing.TB, body, payload string) (out []string) {
 			}
 			return
 		}
+		if l, ok := v.([]any); ok {
+			for i := range l {
+				walk(l[i], func(x any) { l[i] = x })
+			}
+			return
+		}
 		set(payload)
 		emit()
 		set(v)
@@ -121,7 +132,7 @@ type attack struct {
 // state is what no request below may change: who exists, what they may do, and the tables themselves.
 func (a *attack) state() string {
 	var b strings.Builder
-	rows, err := a.db.RawForTests().Query("SELECT id, role, (SELECT COUNT(*) FROM api_keys WHERE id <= 3), (SELECT COUNT(*) FROM apps) FROM users WHERE id <= 8 ORDER BY id")
+	rows, err := a.db.RawForTests().Query("SELECT id, role, (SELECT COUNT(*) FROM api_keys WHERE id <= 3), (SELECT COUNT(*) FROM apps WHERE id <= 67) FROM users WHERE id <= 8 ORDER BY id")
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -138,13 +149,14 @@ func (a *attack) state() string {
 }
 
 func newAttack(t testing.TB) *attack {
-	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": strings.Repeat("root-key-for-tests-", 2)})
+	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": strings.Repeat("root-key-for-tests-", 2), "VOLUMES_ENABLED": "1", "OWNER_RESOURCE_CHANGES_PER_HOUR": "100000"})
 	a := &attack{client: c, admin: c.signup("admin@example.com")}
 	c.signup("two@example.com")
 	c.signup("three@example.com")
 	c.exec("UPDATE users SET status = 'active'")
 	c.oversight()
 	c.exec("INSERT INTO project_members (project_id, user_id, role, added_at) VALUES (50, 1, 'owner', '2026-01-01 00:00:00')")
+	c.exec("UPDATE projects SET app_limit = 90 WHERE id = 50")
 	a.want = a.state()
 	return a
 }
@@ -152,6 +164,8 @@ func newAttack(t testing.TB) *attack {
 // ready undoes what an earlier attack may have done legitimately, so that each one gets as far as it can.
 func (a *attack) ready() {
 	a.exec("UPDATE users SET status = 'active' WHERE id = 2")
+	a.exec("DELETE FROM app_env_vars WHERE app_id > 67")
+	a.exec("DELETE FROM apps WHERE id > 67")
 	a.exec("UPDATE projects SET status = 'active' WHERE id IN (2, 50)")
 	a.exec("UPDATE api_keys SET disabled_at = NULL, revoked_at = NULL WHERE id = 2")
 	a.exec("UPDATE apps SET status = 'running', project_id = 50, custom_domain = 'fifty.example.net', custom_domain_token = 'fifty-token' WHERE id = 50")
@@ -265,6 +279,32 @@ func TestInjectionThroughHeaders(t *testing.T) {
 		a.send("Host: "+p, "GET", "/", "", "Host", p+".picopaas.xyz")
 	}
 	a.unchanged("headers")
+}
+
+// The same for a spec, whose text is YAML inside JSON.
+func TestHostileSpecs(t *testing.T) {
+	t.Parallel()
+	a := newAttack(t)
+	for _, p := range payloads {
+		for _, field := range []string{"name", "image", "project", "port", "KEY", "env", "secret", "mount", "health"} {
+			a.ready()
+			text := func(f, normal string) string {
+				if f == field {
+					normal = p
+				}
+				b, _ := json.Marshal(normal) // JSON's strings are YAML's too
+				return string(b)
+			}
+			doc := fmt.Sprintf("apiVersion: picopaas/v1\nname: %s\nimage: %s\nproject: %s\nport: %s\nenv: {%s: %s}\nsecrets: [%s]\nresources: {volume: {mountPath: %s}}\nhealthCheck: {path: %s}\n",
+				text("name", "new"), text("image", "x"), text("project", "team-50"), strings.Trim(text("port", "8080"), `"`), text("KEY", "A"), text("env", "x"), text("secret", "TOKEN"), text("mount", "/srv"), text("health", "/"))
+			body, _ := json.Marshal(map[string]any{"spec": doc, "secrets": map[string]string{strings.Trim(text("secret", "TOKEN"), `"`): p}})
+			w := a.send(field+": "+p, "POST", "/apps/spec", string(body), "Cookie", a.admin)
+			if fine := field == "name" || field == "env" || field == "image"; fine && !strings.ContainsAny(p, "\x00\x1a") && w.Code != 200 {
+				t.Errorf("%s: %q is only text: %d %s", field, p, w.Code, w.Body)
+			}
+		}
+	}
+	a.unchanged("specs")
 }
 
 // Text that people may write is kept to the letter, and a search for it finds that and nothing else.

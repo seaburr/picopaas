@@ -125,12 +125,15 @@ func start(t testing.TB, env map[string]string) *client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api.dns = fakeDNS{}
+	api.dns, api.images = fakeDNS{}, knownImages
 	return &client{t, api, db}
 }
 
 func (c *client) do(method, path, body string, headers ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, "http://localhost"+path, strings.NewReader(body))
+	// a request that waits for itself, such as for a second connection inside a transaction, must not hang the tests
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	r := httptest.NewRequestWithContext(ctx, method, "http://localhost"+path, strings.NewReader(body))
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}

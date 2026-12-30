@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -212,4 +213,18 @@ func FuzzNormalize(f *testing.F) {
 			t.Fatalf("%q became the label %q", raw, label)
 		}
 	})
+}
+
+func TestHostname(t *testing.T) {
+	if len(adjectives) < 50 || len(animals) < 50 {
+		t.Fatal(len(adjectives), len(animals))
+	}
+	seen := map[string]bool{}
+	for range 2000 {
+		h := Hostname()
+		if seen[h] || !regexp.MustCompile(`^[a-z]+-[a-z]+-[a-z0-9]{7}$`).MatchString(h) || len(h) > 63 {
+			t.Fatal(h)
+		}
+		seen[h] = true
+	}
 }

@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 work=$(mktemp -d) pg=picopaas-test-pg-$$ my=picopaas-test-my-$$
-trap 'docker rm -f "$pg" "$my" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+trap 'docker rm -fv "$pg" "$my" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 mkdir "$work"/{lite,pg,my}
 docker run -d --name "$pg" --tmpfs /var/lib/postgresql/data -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1::5432 postgres:17 -c max_connections=300 >/dev/null
 docker run -d --name "$my" --tmpfs /var/lib/mysql -e MYSQL_ALLOW_EMPTY_PASSWORD=1 -p 127.0.0.1::3306 mysql:8.4 --max-connections=400 >/dev/null
@@ -13,7 +13,7 @@ for _ in $(seq 90); do
   docker exec "$pg" pg_isready -h127.0.0.1 -q && docker exec "$my" mysql -h127.0.0.1 -uroot -e 'select 1' >/dev/null 2>&1 && break
   sleep 1
 done
-pkgs=$(go list ./internal/... | grep -v storetest | paste -sd, -)
+pkgs=$(go list ./internal/... | grep -vE 'storetest|registrytest' | paste -sd, -)
 db=(./internal/httpapi ./internal/store ./internal/ratelimit)
 run() { # name, packages...
   local name=$1 code=0; shift

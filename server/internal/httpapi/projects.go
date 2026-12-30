@@ -47,7 +47,7 @@ func (s *Server) project(r *request, id int64, a access) (*store.Membership, err
 	case err != nil:
 		return nil, err
 	case m == nil:
-		return nil, fail(404, "We can't find that project.")
+		return nil, fail(404, noProject)
 	case a.owner && m.Role != "owner":
 		return nil, fail(403, "Only a project owner can do that.")
 	case a.allowSuspended:
@@ -65,13 +65,13 @@ func (s *Server) sharedProject(r *request, id int64, a access) (*store.Membershi
 }
 
 // projectAppLimit is how many active apps a project may have.
-func (s *Server) projectAppLimit(ctx context.Context, p *store.Project) (int, error) {
+func (s *Server) projectAppLimit(ctx context.Context, q store.Q, p *store.Project) (int, error) {
 	if p.Personal {
-		u, err := s.db.UserByID(ctx, p.CreatedBy)
-		if err != nil || u == nil {
+		u := store.User{Role: "user"}
+		if err := q.QueryRowContext(ctx, "SELECT role, app_limit FROM users WHERE id = ?", p.CreatedBy).Scan(&u.Role, &u.AppLimit); err != nil {
 			return 0, fmt.Errorf("personal project %d has no owner: %w", p.ID, err)
 		}
-		return s.appLimit(ctx, u), nil
+		return s.appLimit(ctx, &u), nil
 	}
 	base := s.cfg.ProjectAppLimit
 	if p.AppLimit.Valid {
@@ -101,7 +101,7 @@ func (s *Server) projectsOut(ctx context.Context, ms ...*store.Membership) ([]py
 	}
 	out := make([]pyjson.Obj, len(ms))
 	for i, m := range ms {
-		limit, err := s.projectAppLimit(ctx, &m.Project)
+		limit, err := s.projectAppLimit(ctx, s.db, &m.Project)
 		if err != nil {
 			return nil, err
 		}

@@ -1,0 +1,4187 @@
+[
+ {
+  "name": "plain",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "spaces around it",
+  "ref": " reg.example.com/a/b:1\n",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "by digest",
+  "ref": "reg.example.com/a/b@sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "no such tag",
+  "ref": "reg.example.com/a/b:2",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no such host",
+  "ref": "nope.example.com/a/b",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "hub: nginx",
+  "ref": "nginx",
+  "answers": {
+   "https://registry-1.docker.io/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/1.25": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "hub: nginx:1.25",
+  "ref": "nginx:1.25",
+  "answers": {
+   "https://registry-1.docker.io/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/1.25": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "hub: docker.io/nginx",
+  "ref": "docker.io/nginx",
+  "answers": {
+   "https://registry-1.docker.io/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/1.25": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "hub: index.docker.io/library/nginx",
+  "ref": "index.docker.io/library/nginx",
+  "answers": {
+   "https://registry-1.docker.io/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/1.25": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "hub: me/app",
+  "ref": "me/app",
+  "answers": {
+   "https://registry-1.docker.io/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/1.25": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "hub: docker.io/me/app:latest",
+  "ref": "docker.io/me/app:latest",
+  "answers": {
+   "https://registry-1.docker.io/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/1.25": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "hub: registry.hub.docker.com/nginx",
+  "ref": "registry.hub.docker.com/nginx",
+  "answers": {
+   "https://registry-1.docker.io/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/1.25": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "hub: localhost/nginx",
+  "ref": "localhost/nginx",
+  "answers": {
+   "https://registry-1.docker.io/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/manifests/1.25": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/manifests/latest": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://registry-1.docker.io/v2/library/nginx/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://registry-1.docker.io/v2/me/app/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: ''",
+  "ref": "",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: ':'",
+  "ref": ":",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: '@'",
+  "ref": "@",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: 'reg.example.com/a/b:'",
+  "ref": "reg.example.com/a/b:",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: 'reg.example.com/a/b@'",
+  "ref": "reg.example.com/a/b@",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: 'reg.example.com/a/b@sha256:abc'",
+  "ref": "reg.example.com/a/b@sha256:abc",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: 'reg.example.com/'",
+  "ref": "reg.example.com/",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: 'reg.example.com/a/../b:1'",
+  "ref": "reg.example.com/a/../b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: 'reg.example.com/a/b:1?x=1'",
+  "ref": "reg.example.com/a/b:1?x=1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: 'reg.example.com/a/b:1#x'",
+  "ref": "reg.example.com/a/b:1#x",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: 'reg.example.com/a b:1'",
+  "ref": "reg.example.com/a b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no reference: 'reg.example.com/a/b:\u00e9'",
+  "ref": "reg.example.com/a/b:\u00e9",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "token",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "{\"token\": \"t0k\"}"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "access_token",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "{\"token\": \"\", \"access_token\": \"t0k\"}"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "token refused",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    403,
+    {},
+    ""
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "token is no JSON",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "<html>"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "token of another shape",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "[]"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "no realm",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Basic"
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "plain realm",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"http://auth.example.com/token\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "registry is down",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    500,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest is private",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    401,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest fails",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    500,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "config is missing",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    404,
+    {},
+    ""
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "config is another",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}} "
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "header agrees",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "docker-content-digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+    },
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "header disagrees",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "docker-content-digest": "sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898"
+    },
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "not what was asked for",
+  "ref": "reg.example.com/a/b@sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "index",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"unknown\", \"architecture\": \"unknown\"}}, {\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"linux\", \"architecture\": \"arm64\"}}, {\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "index, by digest",
+  "ref": "reg.example.com/a/b@sha256:3502defbbeabcec8b0c14a5bc82b4d768be429ae86720669fd8c980799f6089d",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3502defbbeabcec8b0c14a5bc82b4d768be429ae86720669fd8c980799f6089d": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"unknown\", \"architecture\": \"unknown\"}}, {\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"linux\", \"architecture\": \"arm64\"}}, {\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "index by its fields",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "text/plain"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"linux\", \"architecture\": \"arm64\"}}, {\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "index by its fields, by digest",
+  "ref": "reg.example.com/a/b@sha256:41c73cb8261bcc3352df1d2f7b60f873ce7bf52f11339917d744abe809e568a7",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:41c73cb8261bcc3352df1d2f7b60f873ce7bf52f11339917d744abe809e568a7": [
+    200,
+    {
+     "content-type": "text/plain"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"linux\", \"architecture\": \"arm64\"}}, {\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "index by mediaType",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": ""
+    },
+    "{\"mediaType\": \"application/vnd.oci.image.index.v1+json\", \"manifests\": [{\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "index by mediaType, by digest",
+  "ref": "reg.example.com/a/b@sha256:93a31dd29fce37559ff5ea798bf2525815fc426b9a7909978b9b0dd789c2372a",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:93a31dd29fce37559ff5ea798bf2525815fc426b9a7909978b9b0dd789c2372a": [
+    200,
+    {
+     "content-type": ""
+    },
+    "{\"mediaType\": \"application/vnd.oci.image.index.v1+json\", \"manifests\": [{\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "index without amd64",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json; charset=utf-8"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"unknown\", \"architecture\": \"unknown\"}}, {\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"arm64\"}}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "index without amd64, by digest",
+  "ref": "reg.example.com/a/b@sha256:0798b07def6e81c2ed8f6aaccc69a5887d8631d2d38d80001efb0b7eac68e1b2",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:0798b07def6e81c2ed8f6aaccc69a5887d8631d2d38d80001efb0b7eac68e1b2": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json; charset=utf-8"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"unknown\", \"architecture\": \"unknown\"}}, {\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"arm64\"}}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "only attestations",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"unknown\", \"architecture\": \"unknown\"}}, {\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"unknown\", \"architecture\": \"unknown\"}}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "only attestations, by digest",
+  "ref": "reg.example.com/a/b@sha256:89d97e11ff1c3f7c037ac577dad273b0b251ccb26e68274a35d74bbd1c159945",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:89d97e11ff1c3f7c037ac577dad273b0b251ccb26e68274a35d74bbd1c159945": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"unknown\", \"architecture\": \"unknown\"}}, {\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"unknown\", \"architecture\": \"unknown\"}}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "another name for amd64",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"linux\", \"architecture\": \"x86_64\"}}, {\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "another name for amd64, by digest",
+  "ref": "reg.example.com/a/b@sha256:46e705b19bd1ef878e79d4f69578d06eaeff01a98af40ea63acecd5af58c407b",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:46e705b19bd1ef878e79d4f69578d06eaeff01a98af40ea63acecd5af58c407b": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898\", \"platform\": {\"os\": \"linux\", \"architecture\": \"x86_64\"}}, {\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "empty index",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": []}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "empty index, by digest",
+  "ref": "reg.example.com/a/b@sha256:fdbdcd12a9687e09000b694f75c25de04be151d880560d5a88d62b5f39b2f0e7",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:fdbdcd12a9687e09000b694f75c25de04be151d880560d5a88d62b5f39b2f0e7": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": []}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "index of nothing",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": null}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "index of nothing, by digest",
+  "ref": "reg.example.com/a/b@sha256:f4901070817734e253774bc7ca367714fec3ccf2fc559c9d72b863f0da09d2a1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:f4901070817734e253774bc7ca367714fec3ccf2fc559c9d72b863f0da09d2a1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": null}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "index without a list",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "index without a list, by digest",
+  "ref": "reg.example.com/a/b@sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "entry without platform",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\"}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "entry without platform, by digest",
+  "ref": "reg.example.com/a/b@sha256:92544cba0dbfcac94148f30c7348c3388387b5b0e6d4cd97e039d324c2f96931",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:92544cba0dbfcac94148f30c7348c3388387b5b0e6d4cd97e039d324c2f96931": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\"}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "entry without digest",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "entry without digest, by digest",
+  "ref": "reg.example.com/a/b@sha256:1900aa7cd14f64290ee9a6b549b6656fb5021266be34896fe58770d8bccb16db",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:1900aa7cd14f64290ee9a6b549b6656fb5021266be34896fe58770d8bccb16db": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [{\"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "entry is no object",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [5]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "entry is no object, by digest",
+  "ref": "reg.example.com/a/b@sha256:a6603b4db77f7d25be51452df018caa6ee1bc7f323094325dbb0179827a7ccfa",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7ddc8d08f8ff2e5327771ad6ba7758dbc44bffc4ded016c199e972e0f1655898": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 7}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:a6603b4db77f7d25be51452df018caa6ee1bc7f323094325dbb0179827a7ccfa": [
+    200,
+    {
+     "content-type": "application/vnd.oci.image.index.v1+json"
+    },
+    "{\"manifests\": [5]}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "an index in an index",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"manifests\": [{\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"manifests\": [{\"digest\": \"sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6\", \"platform\": {\"os\": \"linux\", \"architecture\": \"amd64\"}}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":0}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":0}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:8380df63acda0b3ddfc93016586a381126f439ba96fe6c7d31af588b583314bb": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":0}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:0cf810783f01fe1e30fe17bc1a7edc1c6e3667030c0f6673ab41e2486e8ff310": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: []",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:ff5f2754fb0c7085d8265ae3c7e68b1bffa5b356d4bc39e8897bf71ebb6d1673": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 0,
+   "user": "10001",
+   "digest": "sha256:ff5f2754fb0c7085d8265ae3c7e68b1bffa5b356d4bc39e8897bf71ebb6d1673"
+  }
+ },
+ {
+  "name": "layers: [{\"size\":-5}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":-5}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:07f4007af08ddacb2889b6df718199f28dc73c16d3ed01292f432abcead7b5a3": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":-5}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":9000000000},{\"size\":-8999999999}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":9000000000},{\"size\":-8999999999}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:fe199cf8bdce012eae041e7fa3536feee8cab68fd5f99d2ed048b46e1619f5b0": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":9000000000},{\"size\":-8999999999}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":\"5\"}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":\"5\"}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:a0b15329b99073878d11940d4e438ddc5103734593c36049821fd4daf16f7321": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":\"5\"}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":5.0}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5.0}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:95985df5ded590cc3a7925a4a44447f660759a457720f6700521e50828e4d53b": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5.0}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":true}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":true}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:510b1d570abe085cc3b6edf665eb61c471f7dc4b766da4199b0abdeef76c6bf2": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":true}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":null}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":null}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:6054a36b0b24531660c8aa1b75fef2360358e97199f0ae01d9c3fb2965ffb347": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":null}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [5]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[5]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:7bb9ac38813cb266ae01bc05691fbbcc3c175740a45b2227b7966223424e8265": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[5]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: 5",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":5}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:de86eba7de687320e13fc3fe77d7d3b918b9298679d1b58aa9ca5fce45adf763": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":5}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: null",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":null}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:911b09b9ab6734b77e1740ad074acecdd0e47dab77b2f0fa80fc1d0b18d54575": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":null}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":5,\"Size\":9}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5,\"Size\":9}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:816ec28347ce144868f8709ef66e2b523a39b4d1f2332c60d4c76d892f4661a7": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5,\"Size\":9}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"\u017fize\":9,\"size\":5}]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"\u017fize\":9,\"size\":5}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:87fd10b4c3786bcc5e539b25a038d82a05bd5cef2aeef22606f0d2ed98b368ab": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"\u017fize\":9,\"size\":5}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":5}],\"Layers\":[]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"Layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:1ef39b9d717b50ac5c371fb535c81433b46cd057518b3ddf07b8d3fe679bbdfc": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"Layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":5}],\"layers\":[]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:c5b3baca66f824314e44d6936db48b28a2d370036d60da1e39897e1da17a8ebe": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":5}],\"CONFIG\":{}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"CONFIG\":{}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:ec825c419e6ba871e50eb0eb36718c31c8c2aa1b6d5c21ba78bd5d86e83b8eae": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"CONFIG\":{}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":5}],\"manifests\":[]",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"manifests\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:9831a5e3262e56ebce2a2a4eda7cf230a2aa84d325e95871b035aed9ad608826": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"manifests\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "layers: [{\"size\":5}],\"annotations\":{\"T\":\"a\",\"t\":\"b\"}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"annotations\":{\"T\":\"a\",\"t\":\"b\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:6a446b172956966619ff4a29b4411c000ad82a4eb4b766003b8ad3759dcb33d4": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"},\"layers\":[{\"size\":5}],\"annotations\":{\"T\":\"a\",\"t\":\"b\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 5,
+   "user": "10001",
+   "digest": "sha256:6a446b172956966619ff4a29b4411c000ad82a4eb4b766003b8ad3759dcb33d4"
+  }
+ },
+ {
+  "name": "manifest: []",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "[]"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945": [
+    200,
+    {},
+    "[]"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: 5",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "5"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d": [
+    200,
+    {},
+    "5"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: null",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "null"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b": [
+    200,
+    {},
+    "null"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: ",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: x",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "x"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881": [
+    200,
+    {},
+    "x"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:dd30fcf2aa5c103e5e2327646d0ebc52a6f27fe56c7daad8c16ce1e97330c2d9": [
+    200,
+    {},
+    "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: {\"layers\":[]}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:c824a9aa7d2e3471306648c6d4baa1abbcb97ff0276181ab4722ca27127cdba0": [
+    200,
+    {},
+    "{\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: {\"config\":5,\"layers\":[]}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":5,\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:ca09714c7553c8ab17de42417d23c09eb3fdfb5db5c18de25b85da544b1c802e": [
+    200,
+    {},
+    "{\"config\":5,\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: {\"config\":{\"digest\":\"sha256:x\"},\"layers\":[]}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:x\"},\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:34cd7722930bde4ef0fb973a5998d73630173373a42365ab39d3c9a7e1902d53": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:x\"},\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: {\"config\":{\"digest\":\"/../x\"},\"layers\":[]}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"/../x\"},\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:90b7459b08279e20ec8cd52f78efbcd705e02f84860f082d5bc46f438590cf5d": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"/../x\"},\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: {\"config\":{\"digest\":5},\"layers\":[]}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":5},\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:12755954fa00f6b7c8b792eabefd24d9f76ee0c6212158b22d8a1cc2e618b995": [
+    200,
+    {},
+    "{\"config\":{\"digest\":5},\"layers\":[]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "manifest: {\"config\":{\"digest\":\"CFG\"}}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3e85617fa2e0e36ac11768f9e442d339c8123ff77982d58ac3cabb1c8e17a195": [
+    200,
+    {},
+    "{\"config\":{\"digest\":\"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "user: {}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:65d03bbad65e3dea69e6ee49d647c46718ea0cae617aa3d65b257409c3365079\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:d86ddbddb028ab3dcd2865a22432a3cabac9158238bbda20714cacc075422c06": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:65d03bbad65e3dea69e6ee49d647c46718ea0cae617aa3d65b257409c3365079\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:65d03bbad65e3dea69e6ee49d647c46718ea0cae617aa3d65b257409c3365079": [
+    200,
+    {},
+    "{\"config\": {}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 1,
+   "user": "",
+   "digest": "sha256:d86ddbddb028ab3dcd2865a22432a3cabac9158238bbda20714cacc075422c06"
+  }
+ },
+ {
+  "name": "user: None",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:e42d73f8f4e1a3b358cfd36e248d49828c2d4701eee0c916a16297ef6ae6ea72\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:586536e358fb07a26a6a36362f36fac0c65e957d3967e09cf5fe22a0d3f22bf1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:e42d73f8f4e1a3b358cfd36e248d49828c2d4701eee0c916a16297ef6ae6ea72\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:e42d73f8f4e1a3b358cfd36e248d49828c2d4701eee0c916a16297ef6ae6ea72": [
+    200,
+    {},
+    "{\"config\": null}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 1,
+   "user": "",
+   "digest": "sha256:586536e358fb07a26a6a36362f36fac0c65e957d3967e09cf5fe22a0d3f22bf1"
+  }
+ },
+ {
+  "name": "user: Ellipsis",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:81d5cd5fde9897bb2858e4da22084d564f88a97a86bcaf4f82a1eef6f1ea20e4": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a": [
+    200,
+    {},
+    "{}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 1,
+   "user": "",
+   "digest": "sha256:81d5cd5fde9897bb2858e4da22084d564f88a97a86bcaf4f82a1eef6f1ea20e4"
+  }
+ },
+ {
+  "name": "user: {'User': None}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:f41f3d7a552bc015e8bc913cea493f6ea9440008d1e71cfed34d209b5e71af75\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:82ca49ee8681cceda8ec921d1b3d1977f034634ea4dcef819b1b551487720f68": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:f41f3d7a552bc015e8bc913cea493f6ea9440008d1e71cfed34d209b5e71af75\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:f41f3d7a552bc015e8bc913cea493f6ea9440008d1e71cfed34d209b5e71af75": [
+    200,
+    {},
+    "{\"config\": {\"User\": null}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 1,
+   "user": "",
+   "digest": "sha256:82ca49ee8681cceda8ec921d1b3d1977f034634ea4dcef819b1b551487720f68"
+  }
+ },
+ {
+  "name": "user: {'User': ''}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:07c70a51a8b57bbf9ed4625f56825174bb857e3d441ebc9076e6142c82312211\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:20324106cdc2f7a95e22928c9b741b2f6f65c9efdc80a269dfb10c066a24a27f": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:07c70a51a8b57bbf9ed4625f56825174bb857e3d441ebc9076e6142c82312211\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:07c70a51a8b57bbf9ed4625f56825174bb857e3d441ebc9076e6142c82312211": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 1,
+   "user": "",
+   "digest": "sha256:20324106cdc2f7a95e22928c9b741b2f6f65c9efdc80a269dfb10c066a24a27f"
+  }
+ },
+ {
+  "name": "user: {'User': 5}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:6d5af98a4e4e447d3fe78a105398e53143f2b65b6f20e87ac9c70d13cb41f614\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:e59650ffc86c109003a76bb5bc27bab87eeb4117da80b844559377925d612be9": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:6d5af98a4e4e447d3fe78a105398e53143f2b65b6f20e87ac9c70d13cb41f614\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:6d5af98a4e4e447d3fe78a105398e53143f2b65b6f20e87ac9c70d13cb41f614": [
+    200,
+    {},
+    "{\"config\": {\"User\": 5}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "user: {'User': 'root'}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:4e1243d8be4806359bac54c50f9220683010c82c3736ecde0f11aa423ba274fd\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:6f24c6e146e9c6d294e0a0480211d971cfef9f6f6fa741a53c3fba9797da5af9": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:4e1243d8be4806359bac54c50f9220683010c82c3736ecde0f11aa423ba274fd\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:4e1243d8be4806359bac54c50f9220683010c82c3736ecde0f11aa423ba274fd": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"root\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 1,
+   "user": "root",
+   "digest": "sha256:6f24c6e146e9c6d294e0a0480211d971cfef9f6f6fa741a53c3fba9797da5af9"
+  }
+ },
+ {
+  "name": "user: {'User': ' 0:0'}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:6122bc820e8060db7f339d677d9a29d445ef88face12fb1ef16db9dbf528f817\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:dc77bc82eebfad0f84285ac3c7dac155ad2d421651a247fa9ef361ad2dd0e686": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:6122bc820e8060db7f339d677d9a29d445ef88face12fb1ef16db9dbf528f817\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:6122bc820e8060db7f339d677d9a29d445ef88face12fb1ef16db9dbf528f817": [
+    200,
+    {},
+    "{\"config\": {\"User\": \" 0:0\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 1,
+   "user": " 0:0",
+   "digest": "sha256:dc77bc82eebfad0f84285ac3c7dac155ad2d421651a247fa9ef361ad2dd0e686"
+  }
+ },
+ {
+  "name": "user: {'User': 'app:app'}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:78ca84cb4f03233ce40323a64ef0a532715f3ff5d56d7b37fd37c614bac0e4f8\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:68c10af44849e1a9838accd833f6d8c6618e15aac0fa7a5273e896532785fee2": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:78ca84cb4f03233ce40323a64ef0a532715f3ff5d56d7b37fd37c614bac0e4f8\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:78ca84cb4f03233ce40323a64ef0a532715f3ff5d56d7b37fd37c614bac0e4f8": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"app:app\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 1,
+   "user": "app:app",
+   "digest": "sha256:68c10af44849e1a9838accd833f6d8c6618e15aac0fa7a5273e896532785fee2"
+  }
+ },
+ {
+  "name": "user: {'user': '10001'}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:624edac16832b295eba25e4288b97cdea640e252bccb378d47182d3c1353b939\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:ec2500f748f40bf3dfbe2ed171baf1eff282d811d1f3c501f9b79b422d664ce3": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:624edac16832b295eba25e4288b97cdea640e252bccb378d47182d3c1353b939\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:624edac16832b295eba25e4288b97cdea640e252bccb378d47182d3c1353b939": [
+    200,
+    {},
+    "{\"config\": {\"user\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 1,
+   "user": "",
+   "digest": "sha256:ec2500f748f40bf3dfbe2ed171baf1eff282d811d1f3c501f9b79b422d664ce3"
+  }
+ },
+ {
+  "name": "user: {'User': '1', 'user': '0'}",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:d4424850e0708b6bc66a7d4595e5cb9e55f9c4b04fdbf399329df8eb22031d9d\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:5155d137f84f685720b977477d0b9a1dc2b808fc7b1ebd129007b5bce04cba0b": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:d4424850e0708b6bc66a7d4595e5cb9e55f9c4b04fdbf399329df8eb22031d9d\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:d4424850e0708b6bc66a7d4595e5cb9e55f9c4b04fdbf399329df8eb22031d9d": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"1\", \"user\": \"0\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "user: 5",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:d4ee12255fb570a0366fcce42782d0592aa92c1a2a2e071ddafdad43ca6f9963\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:82643f95e4c13c6c0a8d2fc5e839c40b6cc2b958cdc259f9c11812ec8023fd98": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:d4ee12255fb570a0366fcce42782d0592aa92c1a2a2e071ddafdad43ca6f9963\"}, \"layers\": [{\"size\": 1}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:d4ee12255fb570a0366fcce42782d0592aa92c1a2a2e071ddafdad43ca6f9963": [
+    200,
+    {},
+    "{\"config\": 5}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "redirect",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    307,
+    {
+     "location": "https://blobs.example.net/x"
+    },
+    ""
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "{\"token\": \"t0k\"}"
+   ],
+   "https://blobs.example.net/x": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [
+   "https://blobs.example.net/x"
+  ],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "redirect on the same host",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    307,
+    {
+     "location": "https://reg.example.com/x"
+    },
+    ""
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "{\"token\": \"t0k\"}"
+   ],
+   "https://reg.example.com/x": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "five redirects",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    307,
+    {
+     "location": "https://reg.example.com/0"
+    },
+    ""
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "{\"token\": \"t0k\"}"
+   ],
+   "https://reg.example.com/0": [
+    307,
+    {
+     "location": "https://reg.example.com/1"
+    },
+    ""
+   ],
+   "https://reg.example.com/1": [
+    307,
+    {
+     "location": "https://reg.example.com/2"
+    },
+    ""
+   ],
+   "https://reg.example.com/2": [
+    307,
+    {
+     "location": "https://reg.example.com/3"
+    },
+    ""
+   ],
+   "https://reg.example.com/3": [
+    307,
+    {
+     "location": "https://reg.example.com/4"
+    },
+    ""
+   ],
+   "https://reg.example.com/4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "six redirects",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    307,
+    {
+     "location": "https://reg.example.com/0"
+    },
+    ""
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "{\"token\": \"t0k\"}"
+   ],
+   "https://reg.example.com/0": [
+    307,
+    {
+     "location": "https://reg.example.com/1"
+    },
+    ""
+   ],
+   "https://reg.example.com/1": [
+    307,
+    {
+     "location": "https://reg.example.com/2"
+    },
+    ""
+   ],
+   "https://reg.example.com/2": [
+    307,
+    {
+     "location": "https://reg.example.com/3"
+    },
+    ""
+   ],
+   "https://reg.example.com/3": [
+    307,
+    {
+     "location": "https://reg.example.com/4"
+    },
+    ""
+   ],
+   "https://reg.example.com/4": [
+    307,
+    {
+     "location": "https://reg.example.com/5"
+    },
+    ""
+   ],
+   "https://reg.example.com/5": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "redirect to http",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    307,
+    {
+     "location": "http://reg.example.com/x"
+    },
+    ""
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "{\"token\": \"t0k\"}"
+   ],
+   "http://reg.example.com/x": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "redirect to a file",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    307,
+    {
+     "location": "file:///etc/passwd"
+    },
+    ""
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "{\"token\": \"t0k\"}"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "redirect away and back",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    401,
+    {
+     "www-authenticate": "Bearer realm=\"https://auth.example.com/token\",service=\"a service\",scope=\"ignored\""
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    307,
+    {
+     "location": "https://blobs.example.net/x"
+    },
+    ""
+   ],
+   "https://auth.example.com/token?scope=repository%3Aa%2Fb%3Apull&service=a+service": [
+    200,
+    {},
+    "{\"token\": \"t0k\"}"
+   ],
+   "https://blobs.example.net/x": [
+    307,
+    {
+     "location": "https://reg.example.com/x"
+    },
+    ""
+   ],
+   "https://reg.example.com/x": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "Bearer t0k",
+  "open": [
+   "https://blobs.example.net/x",
+   "https://reg.example.com/x"
+  ],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "relative redirect",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    302,
+    {
+     "location": "../x"
+    },
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/x": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": {
+   "size": 30,
+   "user": "10001",
+   "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
+  }
+ },
+ {
+  "name": "redirect to nowhere",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6": [
+    200,
+    {},
+    "{\"config\": {\"digest\": \"sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4\"}, \"layers\": [{\"size\": 10}, {\"size\": 20}]}"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    302,
+    {},
+    ""
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ },
+ {
+  "name": "too large",
+  "ref": "reg.example.com/a/b:1",
+  "answers": {
+   "https://reg.example.com/v2/": [
+    200,
+    {},
+    ""
+   ],
+   "https://reg.example.com/v2/a/b/manifests/1": [
+    200,
+    {},
+    "PAD 4194435"
+   ],
+   "https://reg.example.com/v2/a/b/manifests/sha256:914005a1a135de1585712914c2c19d86edadeddde910e1d26a17bd9493fe3ec4": [
+    200,
+    {},
+    "PAD 4194435"
+   ],
+   "https://reg.example.com/v2/a/b/blobs/sha256:8666d9cf2e64b38a1d629c0315e72dc1655a1f4dc7d202fb2d96105a6d862aa4": [
+    200,
+    {},
+    "{\"config\": {\"User\": \"10001\"}}"
+   ]
+  },
+  "needs": "",
+  "open": [],
+  "want": null
+ }
+]

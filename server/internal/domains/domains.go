@@ -5,9 +5,11 @@ package domains
 
 import (
 	"context"
+	"crypto/rand"
 	_ "embed"
 	"errors"
 	"fmt"
+	"math/big"
 	"net"
 	"net/netip"
 	"regexp"
@@ -180,4 +182,30 @@ func Verify(ctx context.Context, c *config.Config, l Lookup, host, token string)
 	}
 	return "", Error(fmt.Sprintf("%s resolves, but not to the platform. Point it at %s with a CNAME and try again. "+
 		"Records proxied by Cloudflare are accepted; other proxies and CDNs are not.", host, c.CNAMETarget))
+}
+
+//go:embed adjectives.txt
+var adjectivesTXT string
+
+//go:embed animals.txt
+var animalsTXT string
+
+var adjectives, animals = strings.Fields(adjectivesTXT), strings.Fields(animalsTXT)
+
+func pick(n int) int {
+	i, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
+	if err != nil {
+		panic(err) // crypto/rand's reader never fails
+	}
+	return int(i.Int64())
+}
+
+// Hostname makes up a name for an app, such as clever-robin-a1b2c3d. The caller checks that it is free.
+func Hostname() string {
+	const letters = "abcdefghijklmnopqrstuvwxyz0123456789"
+	suffix := make([]byte, 7)
+	for i := range suffix {
+		suffix[i] = letters[pick(len(letters))]
+	}
+	return adjectives[pick(len(adjectives))] + "-" + animals[pick(len(animals))] + "-" + string(suffix)
 }

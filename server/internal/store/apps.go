@@ -12,7 +12,8 @@ type App struct {
 	ID, OwnerID                                           int64
 	ProjectID, BuildID                                    sql.NullInt64
 	Name, Hostname, Image                                 string
-	Digest                                                sql.NullString
+	Digest, Rejected                                      sql.NullString // Rejected is a digest that failed to start
+	RunAs                                                 sql.NullInt64  // the uid to force; none = the image's own
 	AutoUpdate                                            bool
 	ImageCheckedAt                                        Time
 	UpdateError                                           sql.NullString
@@ -45,7 +46,7 @@ type App struct {
 	OwnerCPUM, OwnerMemMi, OwnerEphemeralMi, OwnerStorageMB sql.NullInt64
 }
 
-const appCols = "id, owner_id, project_id, kaisen_build_id, name, hostname, image, image_digest, auto_update, image_checked_at, image_update_error, " +
+const appCols = "id, owner_id, project_id, kaisen_build_id, name, hostname, image, image_digest, rejected_digest, run_as_uid, auto_update, image_checked_at, image_update_error, " +
 	"image_update_error_dismissed, port, want_db, want_storage, allow_sensitive_paths, db_engine, health_check_enabled, health_check_path, " +
 	"health_check_timeout_seconds, status, status_detail, status_reason, sleeping, error_count, last_attempt_at, error_retryable, suspended_via, " +
 	"suspended_reason, suspended_at, custom_domain, custom_domain_status, custom_domain_token, custom_domain_error, platform_subdomain, " +
@@ -54,7 +55,7 @@ const appCols = "id, owner_id, project_id, kaisen_build_id, name, hostname, imag
 	"owner_cpu_limit_m, owner_mem_limit_mi, owner_ephemeral_limit_mi, owner_storage_quota_mb"
 
 func (a *App) fields() []any {
-	return []any{&a.ID, &a.OwnerID, &a.ProjectID, &a.BuildID, &a.Name, &a.Hostname, &a.Image, &a.Digest, &a.AutoUpdate, &a.ImageCheckedAt, &a.UpdateError,
+	return []any{&a.ID, &a.OwnerID, &a.ProjectID, &a.BuildID, &a.Name, &a.Hostname, &a.Image, &a.Digest, &a.Rejected, &a.RunAs, &a.AutoUpdate, &a.ImageCheckedAt, &a.UpdateError,
 		&a.UpdateErrorDismissed, &a.Port, &a.WantDB, &a.WantStorage, &a.SensitivePaths, &a.Engine, &a.HealthCheck, &a.HealthPath,
 		&a.HealthTimeout, &a.Status, &a.Detail, &a.Reason, &a.Sleeping, &a.ErrorCount, &a.LastAttempt, &a.Retryable, &a.SuspendedVia,
 		&a.SuspendedReason, &a.SuspendedAt, &a.Domain, &a.DomainStatus, &a.DomainToken, &a.DomainError, &a.Label,
@@ -289,4 +290,62 @@ func (db *DB) SetOverrides(ctx context.Context, a *App, restart bool) error {
 		}
 		return RequeueApp(ctx, tx, a.ID)
 	})
+}
+
+// CreateApp inserts an app with its env vars, waiting for the reconciler. It sets a.ID.
+func (db *DB) CreateApp(ctx context.Context, tx *Tx, a *App, env []EnvVar) (err error) {
+	a.ID, err = db.Insert(ctx, tx, "INSERT INTO apps (owner_id, project_id, name, hostname, image, image_digest, image_checked_at, run_as_uid, auto_update, port, "+
+		"want_db, db_engine, want_storage, allow_sensitive_paths, health_check_enabled, health_check_path, health_check_timeout_seconds, volume_size_gi, "+
+		"volume_mount_path, owner_cpu_limit_m, owner_mem_limit_mi, owner_ephemeral_limit_mi, owner_storage_quota_mb, status, created_at) "+
+		"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+		a.OwnerID, a.ProjectID, a.Name, a.Hostname, a.Image, a.Digest, a.ImageCheckedAt, a.RunAs, a.AutoUpdate, a.Port,
+		a.WantDB, a.Engine, a.WantStorage, a.SensitivePaths, a.HealthCheck, a.HealthPath, a.HealthTimeout, a.VolumeGi,
+		a.VolumeMount, a.OwnerCPUM, a.OwnerMemMi, a.OwnerEphemeralMi, a.OwnerStorageMB, Now())
+	if err != nil {
+		return err
+	}
+	return addEnv(ctx, tx, a.ID, env)
+}
+
+// SaveApp stores what an app's owner can change. The caller holds the app's lock and read a inside the transaction. restart
+// has the reconciler render the app again.
+func SaveApp(ctx context.Context, tx *Tx, a *App, restart bool) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE apps SET name = ?, image = ?, image_digest = ?, rejected_digest = ?, image_checked_at = ?, image_update_error = ?, "+
+		"run_as_uid = ?, auto_update = ?, port = ?, want_db = ?, db_engine = ?, want_storage = ?, allow_sensitive_paths = ?, health_check_enabled = ?, "+
+		"health_check_path = ?, health_check_timeout_seconds = ?, volume_size_gi = ?, volume_mount_path = ?, volume_phase = ?, owner_cpu_limit_m = ?, "+
+		"owner_mem_limit_mi = ?, owner_ephemeral_limit_mi = ?, owner_storage_quota_mb = ? WHERE id = ?",
+		a.Name, a.Image, a.Digest, a.Rejected, a.ImageCheckedAt, a.UpdateError,
+		a.RunAs, a.AutoUpdate, a.Port, a.WantDB, a.Engine, a.WantStorage, a.SensitivePaths, a.HealthCheck,
+		a.HealthPath, a.HealthTimeout, a.VolumeGi, a.VolumeMount, a.VolumePhase, a.OwnerCPUM,
+		a.OwnerMemMi, a.OwnerEphemeralMi, a.OwnerStorageMB, a.ID); err != nil || !restart {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE apps SET status_detail = NULL WHERE id = ? AND status != 'suspended'", a.ID); err != nil {
+		return err
+	}
+	return RequeueApp(ctx, tx, a.ID)
+}
+
+// Env lists an app's env vars by name.
+func Env(ctx context.Context, q Q, appID int64) ([]*EnvVar, error) {
+	return List(ctx, q, func(e *EnvVar) []any { return []any{&e.Key, &e.Token, &e.Secret} },
+		"SELECT `key`, value_encrypted, is_secret FROM app_env_vars WHERE app_id = ? ORDER BY `key`", appID)
+}
+
+// ReplaceEnv gives an app these env vars and no others.
+func ReplaceEnv(ctx context.Context, tx *Tx, appID int64, env []EnvVar) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM app_env_vars WHERE app_id = ?", appID); err != nil {
+		return err
+	}
+	return addEnv(ctx, tx, appID, env)
+}
+
+func addEnv(ctx context.Context, tx *Tx, appID int64, env []EnvVar) error {
+	for _, e := range env {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO app_env_vars (app_id, `key`, value_encrypted, is_secret) VALUES (?, ?, ?, ?)",
+			appID, e.Key, e.Token, e.Secret); err != nil {
+			return err
+		}
+	}
+	return nil
 }

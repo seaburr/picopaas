@@ -42,6 +42,7 @@ var masks = []struct {
 	{regexp.MustCompile(`"(token|temporary_password|challenge_token)":"[\w-]{16,}"`), `"$1":"<random>"`},
 	{regexp.MustCompile(`/invite/[\w-]{43}`), "/invite/<random>"},
 	{regexp.MustCompile(`("slug":"[a-z0-9-]*-)[0-9a-f]{4}"`), `$1<random>"`},
+	{regexp.MustCompile(`\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b`), "<hostname>"},
 }
 
 func mask(s string) string {

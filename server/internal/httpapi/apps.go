@@ -18,8 +18,8 @@ import (
 	"github.com/seaburr/picopaas/server/internal/store"
 )
 
-// Apps as their owners see them. Port of app/routers/apps.py; creating, changing and rotating come with the registry and
-// cluster clients.
+// Apps as their owners see them. Port of app/routers/apps.py; creating and changing them is in appwrite.go, and rotating
+// credentials comes with the cluster clients.
 
 // masked stands in for a secret's value, which the API never returns.
 const masked = "********"
@@ -54,11 +54,13 @@ func (s *Server) app(r *request, id int64) (*store.App, error) {
 	return a, nil
 }
 
+const appSuspended = "This app is suspended by an administrator, so it can't be changed. Contact an administrator to get it restored."
+
 // runningApp is app for changes that an app suspended on its own refuses too.
 func (s *Server) runningApp(r *request, id int64) (*store.App, error) {
 	a, err := s.app(r, id)
 	if err == nil && a.Status == "suspended" {
-		return nil, fail(403, "This app is suspended by an administrator, so it can't be changed. Contact an administrator to get it restored.")
+		return nil, fail(403, appSuspended)
 	}
 	return a, err
 }
@@ -182,6 +184,14 @@ func (s *Server) appsOut(ctx context.Context, apps ...*store.App) ([]pyjson.Obj,
 
 // changedApp answers with the app as it is now.
 func (s *Server) changedApp(ctx context.Context, id int64) (*response, error) {
+	out, err := s.appNow(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &response{status: 200, value: out}, nil
+}
+
+func (s *Server) appNow(ctx context.Context, id int64) (pyjson.Obj, error) {
 	a, err := store.FindApp(ctx, s.db, "id = ?", id)
 	if err != nil {
 		return nil, err
@@ -193,7 +203,7 @@ func (s *Server) changedApp(ctx context.Context, id int64) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &response{status: 200, value: out[0]}, nil
+	return out[0], nil
 }
 
 func (s *Server) listApps(r *request) (*response, error) {
@@ -241,19 +251,36 @@ func limitError(p *store.Project, limit int) error {
 	return fail(403, fmt.Sprintf("This project has reached its limit of %d app%s. Delete one, or ask an administrator to raise this project's limit.", limit, s))
 }
 
-// roomForApp runs fn under the project's lock once the project has room for another app.
-func (s *Server) roomForApp(ctx context.Context, p *store.Project, fn func(*store.Tx) error) error {
-	limit, err := s.projectAppLimit(ctx, p)
+// checkRoom refuses another app in a project that is full.
+func (s *Server) checkRoom(ctx context.Context, q store.Q, p *store.Project) error {
+	limit, err := s.projectAppLimit(ctx, q, p)
 	if err != nil {
 		return err
 	}
-	return s.db.LockProjects(ctx, []int64{p.ID}, func(tx *store.Tx) error {
-		n, err := store.Count(ctx, tx, liveApps, p.ID)
+	n, err := store.Count(ctx, q, liveApps, p.ID)
+	if err == nil && n >= limit {
+		return limitError(p, limit)
+	}
+	return err
+}
+
+// roomForApp runs fn under the project's lock once the project has room for another app and still takes changes from the
+// caller. volume says that fn may add a volume.
+func (s *Server) roomForApp(r *request, p *store.Project, volume bool, fn func(*store.Tx) error) error {
+	ctx := s.set.Hold(r.Context())
+	return s.db.Locked(ctx, store.Locks{Volumes: volume, Projects: []int64{p.ID}}, func(tx *store.Tx) error {
+		m, err := store.MembershipOf(ctx, tx, p.ID, r.user.ID)
 		if err != nil {
 			return err
 		}
-		if n >= limit {
-			return limitError(p, limit)
+		if m == nil {
+			return fail(404, noProject)
+		}
+		if err := r.writable(&m.Project, m.Role == "owner"); err != nil {
+			return err
+		}
+		if err := s.checkRoom(ctx, tx, &m.Project); err != nil {
+			return err
 		}
 		return fn(tx)
 	})
@@ -296,7 +323,7 @@ func (s *Server) moveApp(r *request) (*response, error) {
 	if n > 0 {
 		return nil, fail(409, "That project already has an app with this name. Rename one first.")
 	}
-	if err := s.roomForApp(ctx, &target.Project, func(tx *store.Tx) error {
+	if err := s.roomForApp(r, &target.Project, false, func(tx *store.Tx) error {
 		_, err := tx.ExecContext(ctx, "UPDATE apps SET project_id = ? WHERE id = ?", to, id)
 		return err
 	}); err != nil {

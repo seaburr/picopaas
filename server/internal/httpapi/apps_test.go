@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/seaburr/picopaas/server/internal/domains"
+	"github.com/seaburr/picopaas/server/internal/registry/registrytest"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
 
@@ -38,6 +39,9 @@ func (f fakeDNS) A(_ context.Context, name string) ([]netip.Addr, error) {
 }
 
 func (f fakeDNS) AAAA(context.Context, string) ([]netip.Addr, error) { return nil, nil }
+
+// knownImages are the images of the comparisons with Python, so no test asks a registry.
+const knownImages = registrytest.File("../../parity/registry.json")
 
 // apps is a server with oversight's data. The admin owns project 50 together with user 2.
 func apps(t *testing.T, env map[string]string) (c *client, admin, two string) {

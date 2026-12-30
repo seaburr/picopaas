@@ -71,7 +71,7 @@ var sideTables = []string{"auth_throttle", "audit_log", "security_alerts"}
 func snapshot(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_events", "kaisen_builds", "security_alerts", "notification_outbox"} {
+	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "kaisen_builds", "security_alerts", "notification_outbox"} {
 		rows, err := db.Query("SELECT * FROM " + table)
 		if err != nil {
 			t.Fatal(err)
@@ -169,6 +169,10 @@ func TestDatabaseFailures(t *testing.T) {
 		{"GET", "/apps", "", "two", 200},
 		{"GET", "/apps?project_id=50", "", "two", 200},
 		{"GET", "/apps/50", "", "two", 200},
+		{"POST", "/apps", bodies["POST /apps"], "two", 201},
+		{"PATCH", "/apps/50", bodies["PATCH /apps/{app_id}"], "two", 200},
+		{"POST", "/apps/spec", bodies["POST /apps/spec"], "two", 200},
+		{"POST", "/apps/spec", strings.Replace(bodies["POST /apps/spec"], "name: new", "name: a", 1), "two", 200},
 		{"POST", "/apps/50/move", `{"project_id":3}`, "two", 200},
 		{"DELETE", "/apps/50", "", "two", 204},
 		{"PUT", "/apps/50/domain", `{"host":"new.example.net"}`, "two", 200},
@@ -191,7 +195,7 @@ func TestDatabaseFailures(t *testing.T) {
 		t.Run(call.method+" "+call.path, func(t *testing.T) {
 			t.Parallel()
 			for n := 0; ; n++ { // 0 = no failure, to see that the call works at all
-				c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root})
+				c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root, "VOLUMES_ENABLED": "1"})
 				as := map[string][]string{"": nil, "root": {"Authorization", "Bearer " + root}}
 				for _, u := range []string{"admin", "two", "three"} {
 					as[u] = []string{"Cookie", c.signup(u + "@example.com")}
@@ -211,6 +215,7 @@ func TestDatabaseFailures(t *testing.T) {
 					tokenHash("open-invite"), store.Now())
 				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") {
 					c.oversight()
+					c.exec("UPDATE projects SET app_limit = 9 WHERE id = 50")
 				}
 				if strings.HasSuffix(call.path, "apps/50/unsuspend") {
 					c.exec("UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 50")
@@ -229,7 +234,8 @@ func TestDatabaseFailures(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				api.dns = fakeDNS{}
+				api.dns, api.images = fakeDNS{}, knownImages
+				api.set.TTL = 0 // so that settings are read where a request needs them, which must not be inside a transaction
 				c.api, c.db = api, db
 				w := c.do(call.method, call.path, call.body, as[call.as]...)
 				reached := n == 0 || left <= 0
@@ -294,6 +300,9 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"POST /admin/projects/60/unsuspend":      {"apps", "projects"},
 		"POST /admin/projects/61/unsuspend":      {"apps", "projects"},
 
+		"POST /apps":                          {"app_env_vars", "apps"},
+		"PATCH /apps/50":                      {"app_env_vars", "apps"},
+		"POST /apps/spec":                     {"app_env_vars", "apps"},
 		"POST /apps/50/move":                  {"apps"},
 		"PUT /apps/50/domain":                 {"apps"},
 		"POST /apps/50/domain/verify":         {"apps"},

@@ -35,6 +35,7 @@ MASKS = [
     (re.compile(r'"(token|temporary_password|challenge_token)":"[\w-]{16,}"'), r'"\1":"<random>"'),
     (re.compile(r"/invite/[\w-]{43}"), "/invite/<random>"),
     (re.compile(r'("slug":"[a-z0-9-]*-)[0-9a-f]{4}"'), r'\1<random>"'),
+    (re.compile(r"\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b"), "<hostname>"),
 ]
 
 
@@ -505,7 +506,7 @@ HOSTILE = ["' OR '1'='1", "' OR 1=1 -- ", '" OR ""="', "'; DROP TABLE api_keys; 
 
 
 def app_steps():
-    """Apps, set up with SQL because creating one isn't ported yet. The admin and two share a project; three is an outsider."""
+    """Apps in every state, set up with SQL. The admin and two share a project; three is an outsider."""
     B, O = {"Cookie": "{{two}}"}, {"Cookie": "{{three}}"}
     KEY, BKEY, READ = {"Authorization": "Bearer {{appkey}}"}, {"Authorization": "Bearer {{bkey}}"}, {"Authorization": "Bearer {{bread}}"}
     n = 0
@@ -714,6 +715,133 @@ def app_steps():
     yield "templates without PostgreSQL", "GET", "/templates", None, B, None
 
 
+def write_steps():
+    """Creating and changing apps, by form and by spec."""
+    B, O = {"Cookie": "{{two}}"}, {"Cookie": "{{three}}"}
+    BKEY, READ = {"Authorization": "Bearer {{bkey}}"}, {"Authorization": "Bearer {{bread}}"}
+    IMG = "reg.example.com/app:1"
+
+    def sql(name, text):
+        return name, "SQL", text, None, None, None
+
+    for var, limit in [("w", 60), ("small", 1)]:
+        yield sql(f"project {var}", "INSERT INTO projects (name, slug, is_personal, created_by, created_at, status, app_limit) VALUES "
+                  f"('W {var}', 'write-{var}', false, 2, '2026-01-01 00:00:00', 'active', {limit})")
+        yield f"id of {var}", "ID", f"SELECT id FROM projects WHERE slug = 'write-{var}'", None, None, "sql:" + var
+        yield sql(f"two owns {var}", f"INSERT INTO project_members (project_id, user_id, role, added_at) VALUES ({{{{{var}}}}}, 2, 'owner', '2026-01-01 00:00:00')")
+    yield sql("the admin helps", "INSERT INTO project_members (project_id, user_id, role, added_at) VALUES ({{w}}, 1, 'member', '2026-01-01 00:00:00')")
+
+    yield "volumes of 3 GiB", "PUT", "/admin/settings", {"settings": {"volume_max_gi": 3, "volumes_max_total": 9}}, A, None
+
+    def app(**kw):
+        return {"name": "a", "image": IMG, "port": 8080, "project_id": "{{w}}", **kw}
+
+    def bare(**kw):
+        return {k: v for k, v in app(**kw).items() if v is not ...}
+    env = {"key": "A", "value": "x", "is_secret": False}
+    # one at a time: what the form can send wrong
+    fields = [("name", ["", None, 5, "n" * 255, "n" * 256, "caf\u00e9 \U0001f600", ...]), ("image", ["", None, "i" * 513, 5, "reg.example.com/big:1", "reg.example.com/edge:1", "reg.example.com/root:1", "reg.example.com/zero:1", "reg.example.com/none:1", "reg.example.com/named:1",
+              "reg.example.com/missing:1", "reg.example.com/down:1", "reg.example.com/a@sha256:" + "a" * 64, "' OR 1=1 -- ", ...]),
+              ("port", [80, 1023, 1024, 65535, 65536, "8080", "x", 8080.0, 8080.5, True, None, 10**30, -10**30, "1e400", ...]), ("want_db", [None, 1, "yes", 2, 1.0, 0.0, 1.5, "1e400", {}]), ("want_storage", [None, "off", []]), ("db_engine", ["pg", "mysql", "oracle", None, 5]),
+              ("allow_sensitive_paths", [True, None, "maybe"]), ("auto_update", [False, None, 0]), ("health_check_enabled", [True, None, "x"]),
+              ("health_check_path", ["/up", "", "up", "/a b", "/../x", "/" + "a" * 254, "/" + "a" * 255, None, 5]), ("health_check_timeout_seconds", [1, 90, 0, 91, None, "5", 5.5, 10**30]),
+              ("env", [[], None, {}, "x", [{}], [5], [None], [{"key": "A"}], [{**env, "x": 1}], [env, env], [env, {**env, "key": "B"}], [{**env, "key": "1a"}], [{**env, "key": ""}], [{**env, "key": "K" * 255}], [{**env, "key": "K" * 256}], [{**env, "key": 5, "value": 5, "is_secret": 5}],
+                       [{**env, "value": "v" * 8192}], [{**env, "value": "v" * 8193}], [{**env, "value": "\u00e9" * 4097}], [{**env, "value": "\u0000 ' \" \\\\ \U0001f600"}], [{**env, "value": "${{ db.url }}"}], [{**env, "value": "${{ storage.bucket }}"}], [{**env, "value": "${{ app.url }}${{ app.host }}"}],
+                       [{**env, "value": "${{ nope }}"}], [{**env, "value": "${{"}], [{**env, "undecryptable": True}], [{**env, "undecryptable": "x"}], [{**env, "is_secret": True}, {**env, "key": "Z", "value": "\u2022" * 8, "is_secret": True}], [{**env, "key": "1a", "value": "v" * 9000}, {}, {**env, "zz": 1, "aa": 2}]]),
+              ("volume", [None, {}, 5, [], {"size_gi": 1}, {"size_gi": 0}, {"size_gi": "2"}, {"size_gi": 3}, {"size_gi": 1001}, {"mount_path": "/srv//x/"}, {"mount_path": "/etc"}, {"mount_path": "x"}, {"mount_path": ""}, {"mount_path": "/" + "a" * 255}, {"mount_path": None, "size_gi": None}, {"x": 1}]),
+              ("resources", [None, {}, 5, {"x": 1}, {"cpu_limit_m": None}, {"cpu_limit_m": 100}, {"cpu_limit_m": 1}, {"cpu_limit_m": 10**6}, {"cpu_limit_m": 10**30}, {"cpu_limit_m": -10**30}, {"cpu_limit_m": "100"}, {"cpu_limit_m": 100.0}, {"cpu_limit_m": True}, {"mem_limit_mi": 128, "ephemeral_limit_mi": 100},
+                             {"mem_limit_mi": 1, "ephemeral_limit_mi": 1, "cpu_limit_m": 1, "storage_quota_mb": 1}, {"storage_quota_mb": 50}]),
+              ("project_id", [None, "x", 0, -1, 999999, "{{pa}}", "{{p}}", True, 1.0]), ("zz", [1])]
+    yield "create", "POST", "/apps", app(), B, "json:made:id"  # after a refusal below, the delete finds this or an earlier one already gone
+    n = 0
+    for field, values in fields:
+        for v in values:
+            n += 1
+            yield f"create {n}: {field} {str(v)[:60]}", "POST", "/apps", bare(**{field: v}), B, "json:made:id"
+            yield f"create {n}: gone again", "DELETE", "/apps/{{made}}", None, B, None
+    for i, body in enumerate([None, "null", "[]", "{", {}, {"name": "", "image": "", "port": 1, "db_engine": "x", "env": [{"key": "", "value": 1}], "volume": {"size_gi": 0, "mount_path": "x"}, "resources": {"cpu_limit_m": "x"}, "project_id": "x", "b": 1, "a": 2},
+                              app(want_db=True, want_storage=True, db_engine="pg"), app(want_db=True, env=[{**env, "value": "mysql://${{ db.host }}:${{ db.port }}/${{ db.name }}"}]),
+                              app(want_storage=True, resources={"storage_quota_mb": 50}), app(want_storage=True, resources={"storage_quota_mb": 1}), app(want_storage=True, resources={"storage_quota_mb": 10**6}),
+                              app(volume={}, resources={"cpu_limit_m": 50, "mem_limit_mi": 128}), app(volume={}, resources={"cpu_limit_m": 100, "mem_limit_mi": 384}), app(image="reg.example.com/big:1", env=[env, env], want_db=True, db_engine="pg")]):
+        yield f"create body {i}", "POST", "/apps", body, B, "json:made:id"
+        yield f"create body {i}: gone again", "DELETE", "/apps/{{made}}", None, B, None
+    for who, h in [("nobody", None), ("outsider", O), ("read key", READ), ("key", BKEY), ("member", A)]:
+        yield f"{who} creates", "POST", "/apps", app(name="by " + who), h, None
+    yield "small, first", "POST", "/apps", app(project_id="{{small}}"), B, None
+    yield "small, full", "POST", "/apps", app(project_id="{{small}}"), B, None
+    yield "small, full, bad image", "POST", "/apps", app(project_id="{{small}}", image="reg.example.com/missing:1"), B, None
+    yield sql("small stops", "UPDATE projects SET status = 'suspended' WHERE id = {{small}}")
+    yield "small, stopped", "POST", "/apps", app(project_id="{{small}}"), B, None
+    yield "small, stopped, by spec", "POST", "/apps/spec", {"spec": SPEC, "project": "write-small"}, B, None
+    yield sql("small is back", "UPDATE projects SET status = 'active' WHERE id = {{small}}")
+
+    # changing one
+    yield "an app to change", "POST", "/apps", app(name="change", want_storage=True, env=[env, {"key": "TOKEN", "value": "not-the-token", "is_secret": True}]), B, "json:ch:id"
+    C = "/apps/{{ch}}"
+    yield sql("it runs", "UPDATE apps SET status = 'running', error_count = 3, error_retryable = false, status_detail = 'x' WHERE id = {{ch}}")
+    bodies = [None, "null", "[]", {}, {"x": 1}] + [{f: v} for f, values in fields if f not in ("project_id", "want_db", "want_storage", "db_engine", "zz") for v in values if v is not ...]
+    masked = {"key": "TOKEN", "value": "\u2022" * 8, "is_secret": True}
+    bodies += [{"env": [masked]}, {"env": [masked, env]}, {"env": [{**masked, "is_secret": False}]}, {"env": [masked]}, {"env": [{**masked, "key": "NEW"}]}, {"env": [env], "name": "both", "port": 9090}, {"env": [env]},
+               {"want_db": True}, {"project_id": "{{pa}}"}, {"image": "reg.example.com/six:1"}, {"image": IMG, "health_check_enabled": False, "health_check_timeout_seconds": None}, {"health_check_timeout_seconds": 30},
+               {"health_check_timeout_seconds": None}, {"health_check_enabled": True, "health_check_timeout_seconds": None}, {"volume": None}, {"volume": {"size_gi": 1}}, {"volume": {"size_gi": 2, "mount_path": "/srv/x"}}, {"volume": {"size_gi": 1}},
+               {"resources": {"storage_quota_mb": 40}}, {"resources": {"storage_quota_mb": 40}}, {"resources": {"storage_quota_mb": None}}, {"resources": {"mem_limit_mi": 200}}]
+    for i, body in enumerate(bodies):
+        yield f"change {i}: {str(body)[:70]}", "PATCH", C, body, B, None
+        yield f"change {i}: runs again", "SQL", "UPDATE apps SET status = 'running', status_detail = 'x' WHERE id = {{ch}} AND status = 'pending'", None, None, None
+    yield sql("it stores something", "INSERT INTO app_storage (app_id, bucket, endpoint, region, access_key, secret_key_encrypted, size_bytes, over_quota, created_at) VALUES ({{ch}}, 'b-change', 'e', 'r', 'not-a-key', 'x', 31000000, false, '2026-01-01 00:00:00')")
+    for mb in (29, 30, 31):
+        yield f"a limit of {mb} MB with 30 in use", "PATCH", C, {"resources": {"storage_quota_mb": mb}}, B, None
+    yield sql("resource changes start over", "DELETE FROM audit_log WHERE action = 'app.resources'")
+    for i in range(14):
+        yield f"resource change {i}", "PATCH", C, {"resources": {"cpu_limit_m": 100 + i}}, B, None
+    yield "same values again", "PATCH", C, {"resources": {"cpu_limit_m": 111}}, B, None
+    yield "a name only", "PATCH", C, {"name": "renamed"}, B, None
+    for who, h in [("nobody", None), ("outsider", O), ("read key", READ), ("key", BKEY), ("member", A)]:
+        yield f"{who} changes", "PATCH", C, {"name": "by " + who}, h, None
+    for path in ["/apps/x", "/apps/999999", "/apps/0"]:
+        yield f"change {path}", "PATCH", path, {"name": "", "x": 1}, B, None
+        yield f"change {path}, fine", "PATCH", path, {"name": "x"}, B, None
+    yield sql("stopped", "UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = {{ch}}")
+    yield "change a stopped app", "PATCH", C, {"name": "x"}, B, None
+    yield sql("runs", "UPDATE apps SET status = 'running', suspended_via = NULL WHERE id = {{ch}}")
+
+    # by spec
+    def spec(text="", project="write-w", **kw):
+        return {"spec": SPEC + text, "project": project, **kw}
+    for i, body in enumerate([None, {}, {"spec": 5}, {"spec": SPEC, "x": 1}, {"spec": SPEC, "secrets": []}, {"spec": SPEC, "secrets": None}, {"spec": SPEC, "secrets": {"A": 1, "B": None}}, {"spec": SPEC, "project": ""}, {"spec": SPEC, "project": "p" * 81}, {"spec": "s" * 65537},
+                              {"spec": ""}, {"spec": "a: b: c"}, {"spec": "a: 1"}, spec(project="nope"), spec("project: write-w\n", "write-small"), spec("project: write-w\n", "write-w"), spec("project: write-w\n", None), spec(project="parity-pb"),
+                              spec(secrets={"B": "1", "A": "2"}), spec("secrets: [A, B]\n"), spec("secrets: [A, B]\n", secrets={"A": "1"}), spec("secrets: [A, B]\n", secrets={"A": "not-a", "B": "not-b"}), spec("secrets: [A, B]\n"), spec("secrets: [A, B]\n", secrets={"B": "not-c"}),
+                              spec("secrets: [A]\n"), spec("env: {A: x}\n"), spec("env: {A: x}\n"), spec("env: {A: '${{ db.url }}'}\n"), spec("env: {1A: x}\n"), spec("env: {" + "K" * 256 + ": '" + "v" * 8193 + "'}\n"), spec("env: {A: x}\nsecrets: [A]\n", secrets={"A": "x"}), spec("secrets: [A]\n", secrets={"A": "v" * 8193}), spec("env: {A: '" + "v" * 8193 + "'}\n"),
+                              spec("resources: {db: true}\n"), spec("resources: {db: true}\n"), spec(), spec("resources: {db: true, db_engine: pg}\n"), spec("resources: {db: true, storage: true, storageMb: 5}\nenv: {U: '${{ db.url }}'}\n"),
+                              spec("resources: {db: true, storage: true, storageMb: 50}\n"), spec("resources: {db: true, storage: true, volume: {sizeGi: 9}}\n"), spec("resources: {db: true, storage: true, volume: {}}\n"), spec("resources: {db: true, storage: true}\n"),
+                              spec("resources: {db: true, storage: true, volume: {sizeGi: 2, mountPath: /srv}, cpuM: 100}\n"), spec("resources: {db: true, storage: true, volume: {sizeGi: 2, mountPath: /srv}, cpuM: 1, memoryMi: 1}\n"),
+                              spec("resources: {db: true, storage: true, volume: {sizeGi: 2, mountPath: /srv}, cpuM: }\nhealthCheck: {enabled: true, path: /up, timeoutSeconds: 9}\nallowSensitivePaths: true\n")]):
+        yield f"spec {i}", "POST", "/apps/spec", body, B, "json:sp:id"
+        yield f"spec {i}: runs", "SQL", "UPDATE apps SET status = 'running', status_detail = 'x', rejected_digest = 'r', image_update_error = 'e' WHERE name = 'by-spec' AND status = 'pending'", None, None, None
+    for i, ref in enumerate(["reg.example.com/six:1", "reg.example.com/root:1", "reg.example.com/missing:1", "reg.example.com/named:1"]):
+        yield f"spec image {i}", "POST", "/apps/spec", {"spec": SPEC.replace("reg.example.com/spec:1", ref).replace("by-spec", "other-spec"), "project": "write-w"}, B, None
+    yield "spec, PostgreSQL", "POST", "/apps/spec", {"spec": SPEC.replace("by-spec", "pg-spec") + "resources: {db: true, db_engine: pg}\n", "project": "write-w"}, B, None
+    yield "spec, full project", "POST", "/apps/spec", spec(project="write-small"), B, None
+    yield sql("room for more", "UPDATE apps SET deleted_at = '2026-03-01 00:00:00' WHERE deleted_at IS NULL AND project_id = {{w}} AND name <> 'by-spec'")
+    yield sql("a PostgreSQL server", "UPDATE db_servers SET engine = 'pg'")
+    yield "spec, PostgreSQL there", "POST", "/apps/spec", {"spec": SPEC.replace("by-spec", "pg-spec") + "resources: {db: true, db_engine: pg, cpuM: 1, memoryMi: 1}\n", "project": "write-w"}, B, None
+    yield "spec, PostgreSQL works", "POST", "/apps/spec", {"spec": SPEC.replace("by-spec", "pg-spec") + "resources: {db: true, db_engine: pg, cpuM: 100}\nenv: {U: '${{ db.url }}'}\n", "project": "write-w"}, B, None
+    yield "create, PostgreSQL works", "POST", "/apps", app(want_db=True, db_engine="pg", env=[{**env, "value": "${{ db.ca_file }}"}]), B, None
+    yield sql("MySQL again", "UPDATE db_servers SET engine = 'mysql'")
+    for who, h in [("nobody", None), ("outsider", O), ("read key", READ), ("key", BKEY), ("member", A)]:
+        yield f"{who} deploys", "POST", "/apps/spec", {"spec": SPEC.replace("by-spec", "s-" + who.replace(" ", "-")), "project": "write-w"}, h, None
+    yield "spec to the personal project", "POST", "/apps/spec", {"spec": SPEC, "project": "personal"}, O, None
+    yield "spec without a project", "POST", "/apps/spec", {"spec": SPEC}, O, None
+    yield sql("the spec's app stops", "UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE name = 'by-spec'")
+    yield "spec for a stopped app", "POST", "/apps/spec", spec(), B, None
+    yield "everything written", "GET", "/apps", None, B, None
+    yield "volumes as before", "PUT", "/admin/settings", {"settings": {"volume_max_gi": None, "volumes_max_total": None}}, A, None
+    yield sql("tidy up written apps", "UPDATE apps SET deleted_at = '2026-03-01 00:00:00' WHERE deleted_at IS NULL AND project_id IN ({{w}}, {{small}})")
+
+
+SPEC = "apiVersion: picopaas/v1\nname: by-spec\nimage: reg.example.com/spec:1\nport: 8080\n"
+
+
 def hostile_steps():
     """Text that would hurt inside a query: both servers keep it as text and answer the same."""
     E = {"Cookie": "{{eve}}"}  # a new account, which has no projects yet: there's a cap
@@ -889,7 +1017,7 @@ def record(name, method, path, body, headers, save, want):
 def main():
     py, go = Side("python", sys.argv[1], sys.argv[3]), Side("go", sys.argv[2], sys.argv[4])
     total = bad = 0
-    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), hostile_steps(), admin_steps(), flood_steps()):
+    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), hostile_steps(), admin_steps(), flood_steps()):
         want = py.send(method, path, body, headers, save)
         diff = compare(want, go.send(method, path, body, headers, save))
         record(name, method, path, body, headers, save, want)

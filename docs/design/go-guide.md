@@ -22,14 +22,17 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 |---|---|---|
 | `entrypoint.sh`, uvicorn | `cmd/api/main.go` | Starts the process, stops it cleanly |
 | `app/main.py` | `internal/httpapi/pipeline.go`, `server.go` | Host routing, security headers, CSRF, static files, route table |
-| `app/routers/*.py` | `internal/httpapi/auth.go`, `keys.go`, `projects.go`, `apps.go`, `admin.go`, `adminapps.go` | One function per route |
+| `app/routers/*.py` | `internal/httpapi/auth.go`, `keys.go`, `projects.go`, `apps.go`, `appwrite.go`, `admin.go`, `adminapps.go` | One function per route |
 | `app/dependencies.py` (`Depends(...)`) | `internal/httpapi/guards.go` | Who may call a route; each line of the route table names its guard |
 | `app/schemas.py` (pydantic) | `internal/pyval` | Validates requests, with the same error bodies |
 | `app/models.py`, `app/db.py` | `internal/store` | SQL and row types; `dialect.go` has the MySQL and PostgreSQL differences |
 | `app/config.py` | `internal/config` | Environment variables |
 | `app/platform_settings.py` | `internal/settings` | Admin settings and their limits |
 | `app/resources.py` | `internal/resources` | What an app may use: defaults, an administrator's changes, the owner's choices |
-| `app/custom_domains.py`, `app/cloudflare_ips.py` | `internal/domains` | Custom domains, their DNS checks, and fixed subdomains |
+| `app/custom_domains.py`, `app/cloudflare_ips.py`, `app/naming.py` | `internal/domains` | Custom domains, their DNS checks, fixed subdomains, and made-up hostnames |
+| `app/spec.py`, `app/env_refs.py`, `app/health_path.py` | `internal/spec` | Spec files, and the rules for env vars and paths |
+| `app/providers/registry.py`, `app/image_check.py` | `internal/registry` | Looks up an image and decides whether it may run |
+| `is_public_ip` in `app/notifications.py` | `internal/netsafe` | An HTTP client that can't reach the platform's own network |
 | `app/ratelimit.py` | `internal/ratelimit` | Login, signup and API key throttles |
 | `app/security.py` | `internal/security` | Passwords, sessions, API key hashes |
 | `app/crypto.py` | `internal/fernet` | Encrypted values in the database |
@@ -50,6 +53,8 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | Password hashes | bcrypt | `golang.org/x/crypto/bcrypt` | Go team |
 | Session tokens | PyJWT | `golang-jwt/jwt/v5` | Yes |
 | Encrypted values | cryptography (Fernet) | our `fernet`, on Go's `crypto/aes` and `crypto/hmac` | No |
+| Spec files (YAML) | PyYAML | `go.yaml.in/yaml/v4`, from the YAML project | Yes |
+| Image registries | httpx | `net/http` | No |
 | Logs | logging | `log/slog` | No |
 | Tests | pytest | `testing` | No |
 
@@ -72,7 +77,7 @@ None of these are added yet. Each gets checked when its slice starts.
 | Brotli | brotli | `andybalholm/brotli` |
 | Network flows | grpclib | `google.golang.org/grpc`, official |
 | Scheduler | APScheduler | None: a goroutine with a ticker, and our own cron parser ported as is |
-| Registry checks, webhooks | httpx | None: `net/http` |
+| Webhooks | httpx | None: `net/http` |
 | DNS checks for custom domains | dnspython | None: `net` |
 | Image processing | Pillow | None: it stays Python, in its own container |
 

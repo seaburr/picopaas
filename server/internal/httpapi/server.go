@@ -22,6 +22,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/pyjson"
 	"github.com/seaburr/picopaas/server/internal/pyval"
 	"github.com/seaburr/picopaas/server/internal/ratelimit"
+	"github.com/seaburr/picopaas/server/internal/registry"
 	"github.com/seaburr/picopaas/server/internal/resources"
 	"github.com/seaburr/picopaas/server/internal/security"
 	"github.com/seaburr/picopaas/server/internal/settings"
@@ -38,6 +39,7 @@ type Server struct {
 	rules     *resources.Rules
 	secrets   *fernet.Box
 	dns       domains.Lookup
+	images    registry.Images
 	dummyHash string // compared against when a login names no account, so timing doesn't reveal which emails exist
 
 	mu        sync.Mutex
@@ -56,7 +58,7 @@ func New(cfg *config.Config, db *store.DB, static *os.Root) (*Server, error) {
 	}
 	set := settings.New(db, cfg)
 	return &Server{cfg: cfg, db: db, set: set, limit: ratelimit.New(db, cfg), static: static, rules: &resources.Rules{Config: cfg, Settings: set},
-		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, dummyHash: h, suspended: map[string]hostState{}}, nil
+		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, images: newImages(), dummyHash: h, suspended: map[string]hostState{}}, nil
 }
 
 // request is one API call on its way through a guard into a handler.
@@ -163,6 +165,9 @@ var routes = []route{
 	{"PUT", "/admin/banner", adminAction, true, (*Server).putBanner},
 	{"GET", "/admin/settings", adminSession, false, (*Server).getSettings},
 	{"PUT", "/admin/settings", adminAction, true, (*Server).putSettings},
+	{"POST", "/apps", activeUser, true, (*Server).createApp},
+	{"POST", "/apps/spec", activeUser, true, (*Server).deploySpec},
+	{"PATCH", "/apps/{app_id}", activeUser, true, (*Server).updateApp},
 	{"GET", "/apps", activeUser, false, (*Server).listApps},
 	{"GET", "/apps/{app_id}", activeUser, false, onApp((*Server).getApp)},
 	{"DELETE", "/apps/{app_id}", activeUser, false, onApp((*Server).deleteApp)},

@@ -87,6 +87,7 @@ type Config struct {
 	ProjectAppLimit, MaxProjectsPerUser          int
 	MaxProjectMembers, MaxPendingInvites         int
 	InviteAcceptMax, RootKeyMaxFails             int
+	OwnerChangesPerHour                          int
 	NotifyThrottleMinutes                        int
 	RootKey                                      string
 	StorageConfigured                            bool
@@ -164,6 +165,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	c.ProjectAppLimit, c.MaxProjectsPerUser = num("PROJECT_DEFAULT_APP_LIMIT", 3), num("MAX_PROJECTS_PER_USER", 5)
 	c.MaxProjectMembers, c.MaxPendingInvites = num("MAX_PROJECT_MEMBERS", 10), num("MAX_PENDING_INVITES_PER_PROJECT", 20)
 	c.InviteAcceptMax, c.RootKeyMaxFails = num("INVITE_ACCEPT_MAX", 20), num("ROOT_KEY_MAX_FAILS", 5)
+	c.OwnerChangesPerHour = num("OWNER_RESOURCE_CHANGES_PER_HOUR", 12)
 	c.NotifyThrottleMinutes = num("NOTIFY_THROTTLE_MINUTES", 10)
 	c.RootKey = strings.TrimSpace(getenv("ROOT_MANAGEMENT_KEY"))
 	if c.RootKey != "" && len(c.RootKey) < RootKeyMin {

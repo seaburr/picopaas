@@ -278,7 +278,7 @@ func (db *DB) OwnedKey(ctx context.Context, id, userID int64) (*APIKey, error) {
 
 // Keys lists a user's keys, newest first.
 func (db *DB) Keys(ctx context.Context, userID int64) ([]*APIKey, error) {
-	return db.KeysWhere(ctx, "user_id = ? ORDER BY created_at DESC", userID)
+	return db.KeysWhere(ctx, "user_id = ? ORDER BY created_at DESC, id DESC", userID)
 }
 
 // KeysWhere lists the keys that match a condition.

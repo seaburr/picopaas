@@ -220,11 +220,16 @@ var (
 const maxDepth = 900 // Python's recursion limit stops at about this depth; it also bounds our stack
 
 // Unmarshal parses doc like json.loads. Numbers become int64, *big.Int or float64; objects become Obj.
-func Unmarshal(doc []byte) (any, error) {
+func Unmarshal(doc []byte) (any, error) { return unmarshal(doc, false) }
+
+// UnmarshalAll is Unmarshal, but a name that is in an object more than once stays there every time.
+func UnmarshalAll(doc []byte) (any, error) { return unmarshal(doc, true) }
+
+func unmarshal(doc []byte, all bool) (any, error) {
 	if !utf8.Valid(doc) {
 		return nil, ErrEncoding
 	}
-	d := &decoder{s: []rune(strings.TrimPrefix(string(doc), "\ufeff"))}
+	d := &decoder{s: []rune(strings.TrimPrefix(string(doc), "\ufeff")), all: all}
 	i := d.ws(0)
 	v, end, err := d.value(i, 0)
 	if err != nil {
@@ -242,6 +247,7 @@ func Unmarshal(doc []byte) (any, error) {
 type decoder struct {
 	s    []rune
 	lone bool
+	all  bool // keep repeated names
 }
 
 func (d *decoder) at(i int) rune {
@@ -361,7 +367,7 @@ func (d *decoder) object(i, depth int) (any, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		if seen[k] {
+		if seen[k] && !d.all {
 			out.set(k, v)
 		} else {
 			seen[k] = true

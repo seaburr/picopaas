@@ -6,10 +6,10 @@
 # Tests about routes that aren't ported yet are skipped and counted. Coverage of the Go code is printed at the end.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-MIN_PASSED=314
+MIN_PASSED=855
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir "$work/cov"
-(cd server && go build -cover -coverpkg=./... -o .build/api ./cmd/api)
+(cd server && go build -tags parity -cover -coverpkg=./... -o .build/api ./cmd/api)
 all=("$@")
 if [ $# = 0 ]; then
   while read -r f; do all+=("$f"); done <server/parity/ported_tests.txt

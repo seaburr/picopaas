@@ -1,0 +1,9 @@
+{
+  "default_size_bytes": 10485760,
+  "default_user": "10001",
+  "sizes": {"reg.example.com/big:1": 536870913, "reg.example.com/edge:1": 536870912, "reg.example.com/six:1": 600000000},
+  "users": {"reg.example.com/root:1": "root", "reg.example.com/zero:1": "0:0", "reg.example.com/none:1": "", "reg.example.com/named:1": "app:app"},
+  "digests": {},
+  "missing": ["reg.example.com/missing:1"],
+  "failing": ["reg.example.com/down:1"]
+}

@@ -13,10 +13,10 @@ import (
 	"github.com/seaburr/picopaas/server/internal/store"
 )
 
-const cacheTTL = 5 * time.Second
-
 // Settings reads settings through a short cache, so other replicas see a change within a few seconds.
 type Settings struct {
+	TTL time.Duration // how long the cache lasts
+
 	db       *store.DB
 	defaults map[string]any // int, bool or string: the type of the setting
 
@@ -26,7 +26,9 @@ type Settings struct {
 }
 
 // New builds the registry from c.
-func New(db *store.DB, c *config.Config) *Settings { return &Settings{db: db, defaults: Defaults(c)} }
+func New(db *store.DB, c *config.Config) *Settings {
+	return &Settings{TTL: 5 * time.Second, db: db, defaults: Defaults(c)}
+}
 
 // Defaults is every setting with its default value.
 func Defaults(c *config.Config) map[string]any {
@@ -51,10 +53,22 @@ func Defaults(c *config.Config) map[string]any {
 	}
 }
 
+type held struct{}
+
+// Hold reads the settings now and has everything that uses the returned context see these values. A request that needs
+// settings inside a transaction must do this before it: reading them there would wait for a second connection, which on a
+// busy server may never come free.
+func (s *Settings) Hold(ctx context.Context) context.Context {
+	return context.WithValue(ctx, held{}, s.overrides(ctx))
+}
+
 func (s *Settings) overrides(ctx context.Context) map[string]string {
+	if rows, ok := ctx.Value(held{}).(map[string]string); ok {
+		return rows
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.rows != nil && time.Since(s.loaded) < cacheTTL {
+	if s.rows != nil && time.Since(s.loaded) < s.TTL {
 		return s.rows
 	}
 	rows, err := s.load(ctx)

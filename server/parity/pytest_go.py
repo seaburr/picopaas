@@ -28,7 +28,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app import config
+from app import config, platform_settings
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = (ROOT / "server/internal/httpapi/server.go").read_text()
@@ -46,8 +46,18 @@ def _match(routes, method, path):
 
 
 PAGES, GZIP = "the public pages aren't ported yet", "compression isn't ported yet"
+LIVE = "new limits reach the live database and bucket with the provider clients, which aren't ported yet"
+SINCE = "running_since comes with the Kubernetes client, which isn't ported yet"
 CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
 NOT_HERE = {
+    "test_pg_connection_limit_default_and_applied": LIVE,
+    "test_mysql_recovers_after_quota_raise": LIVE,
+    "test_pg_both_stages_recover": LIVE,
+    "test_storage_recovers_after_quota_raise": LIVE,
+    "test_admin_override_applies_and_records": LIVE,
+    "test_uptime_in_app_and_logs": SINCE,
+    "test_app_detail_reads_no_pod_logs": SINCE,
+    "test_hostname_reservation_race_is_409": "patches SQLAlchemy; TestHostnameTaken covers it",
     "test_released_reserved_label_is_404_not_503": CACHE,
     "test_suspended_lookup_is_cached_then_expires": CACHE,
     "test_suspended_cache_is_bounded": CACHE,
@@ -74,6 +84,7 @@ class Go:
         self.db, self.session = dbfile, session
         self.proc, self.env, self.requests, self.stale = None, None, 0, False
         self.static = str(ROOT / "static")
+        self.images = Path(dbfile).with_name("registry.json")
         self.config, self.base = config, BASE
 
     def wanted_env(self):
@@ -96,7 +107,7 @@ class Go:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         full = {"RATE_LIMIT_ENABLED": "1" if self.base["RATE_LIMIT_ENABLED"] else "0", **env, "ENVIRONMENT": "dev",
-                "DATABASE_URL": f"sqlite:///{self.db}"}
+                "DATABASE_URL": f"sqlite:///{self.db}", "FAKE_REGISTRY": str(self.images)}
         self.proc = subprocess.Popen([str(BINARY), "-addr", f"127.0.0.1:{self.port}", "-static", self.static], env=full,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         self.env, self.stale = env, False
@@ -109,6 +120,17 @@ class Go:
                     raise RuntimeError(self.proc.stderr.read()) from None
                 time.sleep(0.01)
         raise RuntimeError("the Go server did not start")
+
+    def write_images(self):
+        """Hand the images that the test's FakeRegistry knows to the Go server."""
+        from app.dependencies import get_registry
+        from app.main import app
+        from app.providers.fake import FakeRegistry
+        reg = app.dependency_overrides.get(get_registry, lambda: FakeRegistry(default_size_bytes=10 << 20))()
+        if type(reg) is not FakeRegistry:
+            pytest.skip("go: has a registry with code of its own; TestImageRaces covers it")
+        self.images.write_text(json.dumps({**{k: getattr(reg, k) for k in ("sizes", "users", "digests", "default_size_bytes", "default_user")},
+                                           "missing": sorted(reg.missing), "failing": sorted(reg.failing)}))
 
     def stop(self):
         if self.proc:
@@ -128,6 +150,7 @@ class Transport(httpx.BaseTransport):
             pytest.skip(f"go: {method} {re.sub('[0-9]+', 'N', path.split('?')[0])} isn't ported yet")
         self.go.session.commit()  # the app used to share this session, so it saw uncommitted rows
         self.go.ensure()
+        self.go.write_images()
         self.go.requests += 1
         host = request.headers.get("host")
         url = request.url.copy_with(scheme="http", host="127.0.0.1", port=self.go.port)
@@ -137,6 +160,7 @@ class Transport(httpx.BaseTransport):
         resp = self.inner.handle_request(out)
         body = b"".join(resp.iter_raw())
         self.go.session.expire_all()
+        platform_settings._cache.clear()  # the request may have changed settings, and here that's another process
         headers = [(k, v) for k, v in resp.headers.multi_items() if k != "transfer-encoding"]
         return httpx.Response(resp.status_code, headers=headers, content=body, request=request)
 
@@ -234,7 +258,6 @@ def _go_settings_cache(request):
     """Tests that write settings rows drop Python's cache; do the same for the Go server's."""
     if why := NOT_HERE.get(request.node.name.split("[")[0]):
         pytest.skip(f"go: {why}")
-    from app import platform_settings
     real = platform_settings.invalidate
 
     def invalidate():

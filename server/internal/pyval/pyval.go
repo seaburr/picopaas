@@ -44,10 +44,10 @@ func (e Errors) Detail() []pyjson.Obj {
 
 // Model reads the fields of one body object. Read every field in declaration order, then call Done.
 type Model struct {
-	in    pyjson.Obj
-	where string // "body" or "query"
-	seen  map[string]bool
-	errs  Errors
+	in   pyjson.Obj
+	loc  []any // where the object is: "body" or "query", then the fields that lead to it
+	seen map[string]bool
+	errs Errors
 }
 
 // Body starts a model. sent is false when the request had no body; a JSON null was sent, but isn't an object.
@@ -60,13 +60,13 @@ func Body(v any, sent bool) (*Model, error) {
 		return nil, Errors{{Type: "model_attributes_type", Loc: []any{"body"},
 			Msg: "Input should be a valid dictionary or object to extract fields from", Input: v}}
 	}
-	return &Model{in: o, where: "body", seen: map[string]bool{}}, nil
+	return &Model{in: o, loc: []any{"body"}, seen: map[string]bool{}}, nil
 }
 
 // Query starts a model of the query string: every value is text, the last of a repeated name counts, and names nobody
 // reads are ignored.
 func Query(raw string) *Model {
-	m := &Model{where: "query", seen: map[string]bool{}}
+	m := &Model{loc: []any{"query"}, seen: map[string]bool{}}
 	for part := range strings.SplitSeq(raw, "&") {
 		if part == "" {
 			continue
@@ -101,8 +101,10 @@ func unescape(s string) string {
 	return strings.ToValidUTF8(b.String(), "\uFFFD")
 }
 
+func (m *Model) at(more ...any) []any { return append(slices.Clone(m.loc), more...) }
+
 func (m *Model) fail(field, typ, msg string, input any, ctx pyjson.Obj) {
-	m.errs = append(m.errs, Error{typ, []any{m.where, field}, msg, input, ctx})
+	m.errs = append(m.errs, Error{typ, m.at(field), msg, input, ctx})
 }
 
 // Refuse records a validator's own ValueError on a field.
@@ -313,6 +315,83 @@ func (m *Model) Dict(field string) pyjson.Obj {
 	return o
 }
 
+// Sub reads an optional nested object with fn; ok is false when it is absent, null (if nullable) or refused.
+func (m *Model) Sub(field string, nullable bool, fn func(*Model)) bool {
+	v, sent := m.get(field, false)
+	if !sent || v == nil && nullable {
+		return false
+	}
+	return m.nested(m.at(field), v, fn)
+}
+
+func (m *Model) nested(loc []any, v any, fn func(*Model)) bool {
+	o, ok := v.(pyjson.Obj)
+	if !ok {
+		m.errs = append(m.errs, Error{"model_attributes_type", loc, "Input should be a valid dictionary or object to extract fields from", v, nil})
+		return false
+	}
+	sub := &Model{in: o, loc: loc, seen: map[string]bool{}}
+	fn(sub)
+	err := sub.Done()
+	m.errs = append(m.errs, sub.errs...)
+	return err == nil
+}
+
+// List reads an optional list of objects, each with fn; ok is false when it is absent, null (if nullable) or refused.
+func (m *Model) List(field string, nullable bool, fn func(*Model)) bool {
+	v, sent := m.get(field, false)
+	if !sent || v == nil && nullable {
+		return false
+	}
+	list, ok := v.([]any)
+	if !ok {
+		m.fail(field, "list_type", "Input should be a valid list", v, nil)
+		return false
+	}
+	for i, x := range list {
+		ok = m.nested(m.at(field, i), x, fn) && ok
+	}
+	return ok
+}
+
+// StrMap reads an optional object whose values are all strings.
+func (m *Model) StrMap(field string) map[string]string {
+	v, sent := m.get(field, false)
+	if !sent {
+		return nil
+	}
+	o, ok := v.(pyjson.Obj)
+	if !ok {
+		m.fail(field, "dict_type", "Input should be a valid dictionary", v, nil)
+	}
+	out := make(map[string]string, len(o))
+	for _, kv := range o {
+		if out[kv.K], ok = kv.V.(string); !ok {
+			m.errs = append(m.errs, Error{"string_type", m.at(field, kv.K), "Input should be a valid string", kv.V, nil})
+		}
+	}
+	return out
+}
+
+// StrictInt reads an optional whole number that has to be written as one. null is the value with valid false; ok is false
+// when it is absent or refused. A number beyond 64 bits comes back as the nearest one.
+func (m *Model) StrictInt(field string) (n int64, valid, ok bool) {
+	v, sent := m.get(field, false)
+	switch v := v.(type) {
+	case nil:
+		return 0, false, sent
+	case int64:
+		return v, true, true
+	case *big.Int:
+		if v.Sign() < 0 {
+			return math.MinInt64, true, true
+		}
+		return math.MaxInt64, true, true
+	}
+	m.fail(field, "int_type", "Input should be a valid integer", v, nil)
+	return 0, false, false
+}
+
 // Join merges validation errors in order (FastAPI reports path parameters and body together). Any other error wins.
 func Join(errs ...error) error {
 	var all Errors
@@ -417,3 +496,36 @@ var zones = sync.OnceValue(func() map[string]bool {
 
 // Timezone reports whether s is a known IANA name.
 func Timezone(s string) bool { return zones()[s] && s != "" }
+
+// Repr is Python's repr() of a string.
+func Repr(s string) string {
+	quote := '\''
+	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
+		quote = '"'
+	}
+	var b strings.Builder
+	b.WriteRune(quote)
+	for _, r := range s {
+		switch {
+		case r == quote || r == '\\':
+			b.WriteRune('\\')
+			b.WriteRune(r)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case unicode.IsPrint(r):
+			b.WriteRune(r)
+		case r < 0x100:
+			fmt.Fprintf(&b, `\x%02x`, r)
+		case r < 0x10000:
+			fmt.Fprintf(&b, `\u%04x`, r)
+		default:
+			fmt.Fprintf(&b, `\U%08x`, r)
+		}
+	}
+	b.WriteRune(quote)
+	return b.String()
+}

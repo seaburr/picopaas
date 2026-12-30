@@ -92,7 +92,7 @@ func (s *Server) adminProjectsOut(ctx context.Context, ps ...*store.Project) ([]
 	}
 	out := make([]pyjson.Obj, len(ps))
 	for i, p := range ps {
-		limit, err := s.projectAppLimit(ctx, p)
+		limit, err := s.projectAppLimit(ctx, s.db, p)
 		if err != nil {
 			return nil, err
 		}

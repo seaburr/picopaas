@@ -125,19 +125,45 @@ func CountBy(ctx context.Context, q Q, query literal, ids []int64) (map[int64]in
 	return out, err
 }
 
-// LockProjects runs fn in a transaction that holds the projects' row locks, taken in one statement and always by
-// ascending id. The lock is the first statement, so the counts in fn see what the previous holder committed (K174).
-func (db *DB) LockProjects(ctx context.Context, ids []int64, fn func(*Tx) error) error {
+// Locks are the rows that a transaction locks before it does anything else. They are always taken in this order, so two
+// transactions never wait for each other.
+type Locks struct {
+	Volumes  bool // how many apps on the platform have a volume
+	Projects []int64
+	App      int64
+}
+
+// Locked runs fn in a transaction that holds the locks. They come before the first ordinary read, so everything fn reads
+// includes what the previous holder committed (K174).
+func (db *DB) Locked(ctx context.Context, l Locks, fn func(*Tx) error) error {
 	return db.Tx(ctx, func(tx *Tx) error {
-		if len(ids) > 0 {
-			in, args := In(ids)
-			if _, err := List(ctx, tx, func(id *int64) []any { return []any{id} },
-				"SELECT id FROM projects WHERE id IN "+in+" ORDER BY id"+db.ForUpdate(), args...); err != nil {
+		lock := func(query literal, args ...any) error {
+			_, err := List(ctx, tx, func(id *int64) []any { return []any{id} }, query+db.ForUpdate(), args...)
+			return err
+		}
+		if l.Volumes { // no row stands for the count, so everyone who changes it locks the one row of this table
+			if err := lock("SELECT id FROM platform_init WHERE id = 1"); err != nil {
+				return err
+			}
+		}
+		if len(l.Projects) > 0 {
+			in, args := In(l.Projects)
+			if err := lock("SELECT id FROM projects WHERE id IN "+in+" ORDER BY id", args...); err != nil {
+				return err
+			}
+		}
+		if l.App != 0 {
+			if err := lock("SELECT id FROM apps WHERE id = ?", l.App); err != nil {
 				return err
 			}
 		}
 		return fn(tx)
 	})
+}
+
+// LockProjects is Locked for projects alone.
+func (db *DB) LockProjects(ctx context.Context, ids []int64, fn func(*Tx) error) error {
+	return db.Locked(ctx, Locks{Projects: ids}, fn)
 }
 
 // CreateProject inserts a shared project owned by userID.

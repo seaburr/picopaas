@@ -71,18 +71,19 @@ func OverrideText(a *store.App) string {
 
 // choice is a limit that the owner can lower.
 type choice struct {
-	key        string
-	floor      int64
-	withVolume int64 // the floor of an app with a volume, so that its backup, which runs within the same limits, fits
-	of         func(*Limits) *int64
-	own        func(*store.App) sql.NullInt64
+	key         string
+	floor       int64
+	withVolume  int64 // the floor of an app with a volume, so that its backup, which runs within the same limits, fits
+	of          func(*Limits) *int64
+	own         func(*store.App) *sql.NullInt64
+	label, unit string
 }
 
 var choices = []choice{
-	{"cpu_limit_m", config.OwnerCPUMinM, 0, func(l *Limits) *int64 { return &l.CPULimitM }, func(a *store.App) sql.NullInt64 { return a.OwnerCPUM }},
-	{"mem_limit_mi", config.OwnerMemMinMi, config.OwnerVolumeMemMinMi, func(l *Limits) *int64 { return &l.MemLimitMi }, func(a *store.App) sql.NullInt64 { return a.OwnerMemMi }},
-	{"ephemeral_limit_mi", config.OwnerEphemeralMinMi, config.OwnerVolumeEphemeralMinMi, func(l *Limits) *int64 { return &l.EphemeralMi }, func(a *store.App) sql.NullInt64 { return a.OwnerEphemeralMi }},
-	{"storage_quota_mb", config.OwnerStorageMinMB, 0, func(l *Limits) *int64 { return &l.StorageQuotaMB }, func(a *store.App) sql.NullInt64 { return a.OwnerStorageMB }},
+	{"cpu_limit_m", config.OwnerCPUMinM, 0, func(l *Limits) *int64 { return &l.CPULimitM }, func(a *store.App) *sql.NullInt64 { return &a.OwnerCPUM }, "CPU", "m"},
+	{"mem_limit_mi", config.OwnerMemMinMi, config.OwnerVolumeMemMinMi, func(l *Limits) *int64 { return &l.MemLimitMi }, func(a *store.App) *sql.NullInt64 { return &a.OwnerMemMi }, "Memory", "MiB"},
+	{"ephemeral_limit_mi", config.OwnerEphemeralMinMi, config.OwnerVolumeEphemeralMinMi, func(l *Limits) *int64 { return &l.EphemeralMi }, func(a *store.App) *sql.NullInt64 { return &a.OwnerEphemeralMi }, "Scratch disk", "MiB"},
+	{"storage_quota_mb", config.OwnerStorageMinMB, 0, func(l *Limits) *int64 { return &l.StorageQuotaMB }, func(a *store.App) *sql.NullInt64 { return &a.OwnerStorageMB }, "Storage", "MB"},
 }
 
 func (c *choice) volumeFloor(a *store.App) int64 {
@@ -90,6 +91,11 @@ func (c *choice) volumeFloor(a *store.App) int64 {
 		return c.withVolume
 	}
 	return 0
+}
+
+// lowest is the least an owner can choose. It never exceeds what the app may have, or a low limit would make it unsavable.
+func (c *choice) lowest(a *store.App, most int64) int64 {
+	return min(max(c.floor, c.volumeFloor(a)), most)
 }
 
 // Rules are the limits of this platform.
@@ -150,7 +156,7 @@ func controls(a *store.App, most, now Limits) pyjson.Obj {
 			continue
 		}
 		top := *c.of(&most)
-		out[i].V = pyjson.Obj{{K: "value", V: *c.of(&now)}, {K: "owner", V: Nullable(c.own(a))}, {K: "min", V: min(max(c.floor, c.volumeFloor(a)), top)}, {K: "max", V: top}}
+		out[i].V = pyjson.Obj{{K: "value", V: *c.of(&now)}, {K: "owner", V: Nullable(*c.own(a))}, {K: "min", V: c.lowest(a, top)}, {K: "max", V: top}}
 	}
 	return out
 }
@@ -167,4 +173,77 @@ func (r *Rules) Describe(ctx context.Context, a *store.App) (out pyjson.Obj, exc
 	}
 	return append(now.json(), pyjson.Obj{{K: "overridden", V: changed}, {K: "exceeds_platform_caps", V: exceeds}, {K: "defaults", V: def.json()},
 		{K: "controls", V: controls(a, most, now)}, {K: "admin_values", V: admin}}...), exceeds
+}
+
+// Changes are limits that an owner sends, by name. One that isn't there stays as it is; null means all the app may have.
+type Changes map[string]sql.NullInt64
+
+// Problem is what is wrong with one of them.
+type Problem struct{ Key, Message string }
+
+// Check returns the changes that are outside the allowed range. used is the size of the app's bucket in bytes.
+func (r *Rules) Check(ctx context.Context, a *store.App, c Changes, used int64) (out []Problem) {
+	most := r.Ceilings(ctx, a)
+	for _, ch := range choices {
+		v := c[ch.key]
+		if !v.Valid {
+			continue
+		}
+		top := *ch.of(&most)
+		low := ch.lowest(a, top)
+		usedMB := (used + 1<<20 - 1) >> 20
+		switch {
+		case ch.key == "storage_quota_mb" && !a.WantStorage:
+			out = append(out, Problem{ch.key, "This app has no storage bucket, so there is no storage limit to set."})
+		case v.Int64 < low || v.Int64 > top:
+			why := ""
+			if v.Int64 < low && ch.volumeFloor(a) != 0 {
+				why = " Apps with a persistent volume need this much so their backups can run."
+			}
+			out = append(out, Problem{ch.key, fmt.Sprintf("%s must be between %d and %d %s.%s", ch.label, low, top, ch.unit, why)})
+		case ch.key == "storage_quota_mb" && usedMB > v.Int64:
+			out = append(out, Problem{ch.key, fmt.Sprintf("%s is already using %d %s. Free space first, or choose at least %d %s so the bucket doesn't turn read-only.",
+				ch.label, usedMB, ch.unit, usedMB, ch.unit)})
+		}
+	}
+	return out
+}
+
+// Apply stores checked changes in a. All the app may have is stored as null, so it keeps up when an administrator raises
+// that. restarts and quota report whether what the app really gets has changed.
+func (r *Rules) Apply(ctx context.Context, a *store.App, c Changes) (restarts, quota bool) {
+	before, most := r.Effective(ctx, a), r.Ceilings(ctx, a)
+	for _, ch := range choices {
+		if v, sent := c[ch.key]; sent {
+			if v.Int64 >= *ch.of(&most) {
+				v = sql.NullInt64{}
+			}
+			*ch.own(a) = v
+		}
+	}
+	after := r.Effective(ctx, a)
+	quota = before.StorageQuotaMB != after.StorageQuotaMB
+	before.StorageQuotaMB = after.StorageQuotaMB
+	return before != after, quota
+}
+
+// ChoiceText is the audit log's form of what an owner chose.
+func ChoiceText(a *store.App) string {
+	parts := make([]string, len(choices))
+	for i, ch := range choices {
+		parts[i] = ch.key + "=None"
+		if v := *ch.own(a); v.Valid {
+			parts[i] = fmt.Sprintf("%s=%d", ch.key, v.Int64)
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+// ChoiceKeys are the names of the limits that an owner can choose.
+func ChoiceKeys() []string {
+	out := make([]string, len(choices))
+	for i, ch := range choices {
+		out[i] = ch.key
+	}
+	return out
 }
