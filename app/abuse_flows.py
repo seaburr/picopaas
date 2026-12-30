@@ -60,12 +60,10 @@ class _NsAgg:
 
     def prune(self, cutoff: datetime) -> None:
         self.pruned_to = cutoff
-        self.dsts = {k: v for k, v in self.dsts.items() if v >= cutoff}
         self.ports = {k: v for k, v in self.ports.items() if v[1] >= cutoff}
-        for p in list(self.brute):
-            self.brute[p] = {k: v for k, v in self.brute[p].items() if v >= cutoff}
-            if not self.brute[p]:
-                del self.brute[p]
+        for hosts in (self.dsts, *self.brute.values()):  # in place: `add` goes on with the set it had cleaned
+            for k in [k for k, v in hosts.items() if v < cutoff]:
+                del hosts[k]
         while self.dropped and self.dropped[0][0] < cutoff:
             self.dropped.popleft()
         floor = int(cutoff.timestamp() // 60)
@@ -78,7 +76,7 @@ class _NsAgg:
             self.prune(cutoff)
 
     def empty(self) -> bool:
-        return not (self.dsts or self.ports or self.brute or self.dropped or self.conn_minutes)
+        return not (self.dsts or self.ports or any(self.brute.values()) or self.dropped or self.conn_minutes)
 
 
 class FlowAggregator:

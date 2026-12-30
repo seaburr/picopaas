@@ -351,6 +351,15 @@ def test_no_thread_is_started_by_default():
     assert not [t for t in threading.enumerate() if t.name == "abuse-flow-stream"]
 
 
+def test_the_flow_that_cleans_a_full_set_is_counted():
+    agg = abuse_flows.FlowAggregator()
+    full, later = 2 * config.ABUSE_SCAN_DISTINCT_DSTS, NOW + timedelta(minutes=config.ABUSE_FLOWS_WINDOW_MINUTES + 1)
+    for i in range(full):
+        agg.add(FlowRecord("app-7", f"10.0.{i // 250}.{i % 250}", 22, "forwarded", NOW))
+    agg.add(FlowRecord("app-7", "new", 22, "forwarded", later))
+    assert list(agg._ns["app-7"].dsts) == ["new"] and list(agg._ns["app-7"].brute[22]) == ["new"]
+
+
 # --- codec and transport ---------------------------------------------------------------------------------------------
 # Destination endpoints as seen live (2026-12-23): reserved world identity, or a per-CIDR identity labelled reserved:world.
 WORLD_DST = hubble._vi(2, 2)
