@@ -410,7 +410,7 @@ class AppDatabase(Base):
     db_user: Mapped[str] = mapped_column(String(32), nullable=False)
     # Fernet token (ciphertext) — the app db user's password, via app/crypto.
     password_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
-    size_bytes: Mapped[int] = mapped_column(default=0, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     over_quota: Mapped[bool] = mapped_column(default=False, nullable=False)
     # Per-user connection cap last applied to the DB server (ALTER USER / ALTER ROLE). NULL = unknown (new row or
     # credentials rotated): the next sweep applies the effective limit once, then records it here.
@@ -437,7 +437,7 @@ class AppStorage(Base):
     access_key: Mapped[str] = mapped_column(String(128), nullable=False)
     # Fernet token (ciphertext) — the scoped key's secret, via app/crypto.
     secret_key_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
-    size_bytes: Mapped[int] = mapped_column(default=0, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     over_quota: Mapped[bool] = mapped_column(default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)
 

@@ -254,3 +254,15 @@ def test_app_user_failure_falls_back_to_pod_roll(db_session):
     admin.sizes[app.id] = DB_QUOTA_BYTES + 1
     _poll(db_session, admin, FakeObjectStore())
     assert app.status == "pending"
+
+
+def test_byte_counts_are_64_bits_wide():
+    """SQLite, which these tests run on, has no narrow integers, so it would not notice."""
+    from sqlalchemy import BigInteger
+
+    import app.kaisen.models  # noqa: F401
+    from app.db import Base
+
+    narrow = {f"{t.name}.{c.name}" for t in Base.metadata.sorted_tables for c in t.columns
+              if c.name.endswith("_bytes") and not isinstance(c.type, BigInteger)}
+    assert narrow == set()
