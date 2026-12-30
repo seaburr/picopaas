@@ -55,8 +55,9 @@ def digest_of_ref(image: str) -> Optional[str]:
 
 
 def pinned_image(app: models.App) -> str:
-    """What the Deployment runs: a digest ref as typed, else repo@digest once resolved, else the plain image."""
-    if is_digest_ref(app.image) or not app.image_digest:
+    """What the Deployment runs: repo@digest of the manifest we checked, else (nothing resolved yet) the image as typed.
+    For a digest ref of a multi-arch index that is its amd64 entry (K254)."""
+    if not app.image_digest or digest_of_ref(app.image) == app.image_digest:
         return app.image
     return f"{image_repo(app.image)}@{app.image_digest}"
 
@@ -68,7 +69,7 @@ def short_digest(digest: Optional[str]) -> str:
 def evaluate(info: ImageInfo, max_bytes: Optional[int] = None) -> Optional[int]:
     """Platform checks on an inspected image. Returns the run_as_uid to force (None = numeric USER)."""
     uid = info.user.split(":", 1)[0].strip()
-    if uid in ("", "0", "root"):
+    if not uid.strip("0") or uid == "root":  # "", 0, 00
         raise ImageRejected("root", ROOT_MESSAGE)
     size = info.size_bytes
     cap = max_bytes or MAX_IMAGE_SIZE_BYTES
@@ -80,7 +81,7 @@ def evaluate(info: ImageInfo, max_bytes: Optional[int] = None) -> Optional[int]:
             "Slim it down (for example a -slim or alpine base, or a multi-stage build).",
             size_mb=mb,
         )
-    return None if uid.isdigit() else NAMED_USER_RUN_AS_UID
+    return None if uid.isascii() and uid.isdigit() else NAMED_USER_RUN_AS_UID
 
 
 def _utcnow() -> datetime:

@@ -937,7 +937,7 @@ def list_user_api_keys(user_id: int, db: Session = Depends(get_db)):
     return (
         db.query(models.ApiKey)
         .filter(models.ApiKey.user_id == user.id)
-        .order_by(models.ApiKey.created_at.desc())
+        .order_by(models.ApiKey.created_at.desc(), models.ApiKey.id.desc())
         .all()
     )
 
@@ -1205,7 +1205,7 @@ def patch_app_resources(app_id: int, payload: AppResourcesPatch, db: Session = D
                         object_store=Depends(_object_store_or_none)):
     a = _get_app_or_404(db, app_id)
     _check_ceilings(db, payload)
-    changes = {f: getattr(payload, f) for f in payload.model_fields_set if f != "volume_size_gi"}
+    changes = {f: getattr(payload, f) for f in type(payload).model_fields if f in payload.model_fields_set and f != "volume_size_gi"}
     volume_grown = False
     old_volume = a.volume_size_gi
     if "volume_size_gi" in payload.model_fields_set:

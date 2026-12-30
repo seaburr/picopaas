@@ -117,14 +117,17 @@ def parse_spec(text: str) -> AppSpec:
             if isinstance(event, yaml.AliasEvent):
                 raise SpecError("Specs can't use YAML anchors or aliases (& and *). Write the values out in full.")
         data = yaml.safe_load(text)
-    except yaml.YAMLError as exc:
+    except SpecError:
+        raise
+    except RecursionError:
+        raise SpecError("Your spec is nested too deeply. Flatten it.")
+    except (yaml.YAMLError, ValueError, LookupError, AttributeError, ArithmeticError) as exc:
+        # the last four: PyYAML lets them through for values it can't convert, like the date 2026-13-45
         mark = getattr(exc, "problem_mark", None)
         where = f" (line {mark.line + 1})" if mark is not None else ""
         reason = getattr(exc, "problem", None)
         reason = f": {reason}" if reason else ""
         raise SpecError(f"Your spec isn't valid YAML{where}{reason}. Check indentation and colons.")
-    except RecursionError:
-        raise SpecError("Your spec is nested too deeply. Flatten it.")
     if not isinstance(data, dict):
         raise SpecError("A spec must be a YAML mapping of keys and values, starting with apiVersion: picopaas/v1.")
     try:

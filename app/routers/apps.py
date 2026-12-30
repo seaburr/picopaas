@@ -52,7 +52,7 @@ def _check_image_cap(registry: Registry, image: str, app: Optional[models.App] =
         run_as_uid = image_check.evaluate(info, resources.image_size_bytes(app))
     except image_check.ImageRejected as rej:
         raise HTTPException(status_code=422, detail=rej.message)
-    return run_as_uid, (image_check.digest_of_ref(image) or info.digest or None)
+    return run_as_uid, (info.digest or image_check.digest_of_ref(image) or None)
 
 
 def _env_var_out(env_var: models.AppEnvVar) -> schemas.EnvVarOut:
@@ -163,7 +163,7 @@ def _owner_changes(payload_resources: Optional[schemas.OwnerResources]) -> dict[
     """The fields the caller sent (omitted = unchanged, null = back to the full ceiling)."""
     if payload_resources is None:
         return {}
-    return {f: getattr(payload_resources, f) for f in payload_resources.model_fields_set}
+    return {f: getattr(payload_resources, f) for f in type(payload_resources).model_fields if f in payload_resources.model_fields_set}
 
 
 def _check_owner_changes(app: models.App, changes: dict[str, Optional[int]], db: Session) -> None:
@@ -300,7 +300,7 @@ def list_apps(
             selectinload(models.App.events),
             selectinload(models.App.image_history),  # AppOut.updating reads it (no per-app query)
         )
-        .order_by(models.App.created_at.desc())
+        .order_by(models.App.created_at.desc(), models.App.id.desc())
         .all()
     )
     return http_cache.conditional_json(request, current_user.id, [_app_out(a) for a in apps])

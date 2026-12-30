@@ -526,6 +526,8 @@ class FakeRegistry(Registry):
             raise RegistryError("injected registry failure")
         if image_ref in self.digests:
             return self.digests[image_ref]
+        if "@" in image_ref:
+            return image_ref.split("@", 1)[1]
         return "sha256:" + hashlib.sha256(image_ref.encode()).hexdigest()
 
     def resolve_digest(self, image_ref: str) -> str:

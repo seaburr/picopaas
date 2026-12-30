@@ -28,6 +28,16 @@ def test_list_shows_prefix_and_created_revoked_only(client):
     assert raw_key not in listed.text
 
 
+def test_keys_of_the_same_second_are_listed_newest_first(client, db_session):
+    from datetime import datetime
+    from app import models
+    register_and_login(client, "samesecond@example.com")
+    ids = [client.post("/api/keys").json()["id"] for _ in range(4)]
+    db_session.query(models.ApiKey).update({"created_at": datetime(2026, 1, 1)})
+    db_session.commit()
+    assert [k["id"] for k in client.get("/api/keys").json()] == ids[::-1]
+
+
 def test_revoke_api_key(client):
     register_and_login(client, "revoke@example.com")
     created = client.post("/api/keys")

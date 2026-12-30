@@ -423,3 +423,82 @@ def test_pinned_backend_refuses_private_resolution_and_connects_to_validated_ip(
                         lambda self, host, port, **k: called.setdefault("host", host))
     reg._PinnedBackend().connect_tcp("ok.example.com", 443)
     assert called["host"] == "93.184.216.34"  # the validated IP, not the name
+
+
+# --- manifests we refuse, and which digest runs (K254) ---
+
+def _serve(monkeypatch, manifest: bytes, more=()):
+    _public(monkeypatch)
+    cfg_raw, cfg_d = _enc({"config": {"User": "10001"}})
+    manifest = manifest.replace(b"CFG", cfg_d.encode())
+    blobs = {cfg_d: cfg_raw, **dict(more)}
+
+    def handler(r):
+        if r.url.path == "/v2/":
+            return httpx.Response(200)
+        return httpx.Response(200, content=blobs.get(r.url.path.rsplit("/", 1)[1], manifest))
+    return _client_with(handler), "sha256:" + hashlib.sha256(manifest).hexdigest()
+
+
+@pytest.mark.parametrize("layers", ['[{"size":0}]', "[{}]", '[{"size":-5}]', '[{"size":9000000000},{"size":-8999999999}]', '[{"size":"5"}]', '[{"size":5.0}]', '[{"size":true}]',
+                                    '[{"size":null}]', "[5]", "{}5", '[{"size":5,"Size":9000000000}]', '[{"size":9000000000,"size":5}]', '[{"\u017fize":9,"size":5}]'])
+def test_layers_without_a_true_size_are_refused(monkeypatch, layers):
+    client, _ = _serve(monkeypatch, f'{{"config":{{"digest":"CFG"}},"layers":{layers}}}'.encode())
+    with pytest.raises(RegistryError):
+        client.inspect("reg.example.com/a/b:1")
+
+
+@pytest.mark.parametrize("extra", ['"Layers":[{"size":9000000000}]', '"layers":[{"size":9}]', '"CONFIG":{"digest":"sha256:other"}', '"Manifests":[],"manifests":[]'])
+def test_manifests_that_can_be_read_two_ways_are_refused(monkeypatch, extra):
+    client, _ = _serve(monkeypatch, f'{{"config":{{"digest":"CFG"}},"layers":[{{"size":5}}],{extra}}}'.encode())
+    with pytest.raises(RegistryError):
+        client.inspect("reg.example.com/a/b:1")
+
+
+@pytest.mark.parametrize("body", [b"[]", b"5", b"null", b"[" * 5000, b'{"manifests":5}', b'{"manifests":[5]}', b'{"manifests":[{"platform":{"os":"linux","architecture":"amd64"}}]}', b'{"config":5,"layers":[]}'])
+def test_json_of_another_shape_is_a_registry_error(monkeypatch, body):
+    client, _ = _serve(monkeypatch, body)
+    with pytest.raises(RegistryError):
+        client.inspect("reg.example.com/a/b:1")
+
+
+def test_annotations_may_repeat_themselves(monkeypatch):
+    client, _ = _serve(monkeypatch, b'{"config":{"digest":"CFG"},"layers":[{"size":5}],"annotations":{"Title":"a","title":"b"}}')
+    assert client.inspect("reg.example.com/a/b:1").size_bytes == 5
+
+
+def test_an_index_named_by_digest_runs_the_entry_we_checked(monkeypatch):
+    from app import image_check, models
+    good = json.dumps({"config": {"digest": _enc({"config": {"User": "10001"}})[1]}, "layers": [{"size": 5}]}).encode()
+    good_d = "sha256:" + hashlib.sha256(good).hexdigest()
+    index = json.dumps({"manifests": [{"digest": "sha256:other", "platform": {"os": "linux", "architecture": "x86_64"}},
+                                      {"digest": good_d, "platform": {"os": "linux", "architecture": "amd64"}}]}).encode()
+    client, index_d = _serve(monkeypatch, index, {good_d: good})
+    image = f"reg.example.com/a/b@{index_d}"
+    info = client.inspect(image)
+    assert info.digest == good_d
+    assert image_check.pinned_image(models.App(image=image, image_digest=info.digest)) == f"reg.example.com/a/b@{good_d}"
+    assert image_check.pinned_image(models.App(image=image, image_digest=index_d)) == image  # deployed before: no new rollout
+
+
+@pytest.mark.parametrize("user", ["", "0", "00", "0:5", "root", " root "])
+def test_every_way_to_say_root(user):
+    from app import image_check
+    from app.providers.base import ImageInfo
+    with pytest.raises(image_check.ImageRejected):
+        image_check.evaluate(ImageInfo(size_bytes=1, user=user), 10)
+
+
+def test_a_sha512_manifest_digest_is_refused(monkeypatch):
+    raw = b'{"config":{"digest":"CFG"},"layers":[{"size":5}]}'.replace(b"CFG", _enc({"config": {"User": "10001"}})[1].encode())
+    client, _ = _serve(monkeypatch, raw)
+    with pytest.raises(RegistryError):
+        client.inspect("reg.example.com/a/b@sha512:" + hashlib.sha512(raw).hexdigest())
+
+
+@pytest.mark.parametrize("user", [5, ["root"], {"a": 1}])
+def test_a_user_that_is_no_text_is_a_registry_error(monkeypatch, user):
+    cfg_raw, cfg_d = _enc({"config": {"User": user}})
+    client, _ = _serve(monkeypatch, json.dumps({"config": {"digest": cfg_d}, "layers": [{"size": 5}]}).encode(), {cfg_d: cfg_raw})
+    with pytest.raises(RegistryError):
+        client.inspect("reg.example.com/a/b:1")

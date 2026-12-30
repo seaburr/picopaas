@@ -73,7 +73,7 @@ def list_api_keys(
     keys = (
         db.query(models.ApiKey)
         .filter(models.ApiKey.user_id == current_user.id)
-        .order_by(models.ApiKey.created_at.desc())
+        .order_by(models.ApiKey.created_at.desc(), models.ApiKey.id.desc())
         .all()
     )
     return keys

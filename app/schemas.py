@@ -220,7 +220,7 @@ class MeOut(UserOut):
 
 class EnvVarIn(BaseModel):
     model_config = ConfigDict(extra="forbid")  # unknown fields are rejected, never passed through (PENTEST #12)
-    key: str
+    key: str = Field(max_length=255)
     value: str
     is_secret: bool = False
     undecryptable: bool = Field(default=False, exclude=True)  # echoed back from EnvVarOut; ignored

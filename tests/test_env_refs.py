@@ -197,3 +197,11 @@ def test_app_host_ref_is_allowed_and_resolves():
     assert "app.host" in env_refs.ALLOWED_REFS
     env_refs.validate_env_value("${{ app.host }}", False, False)
     assert env_refs.resolve({"D": "${{ app.host }}"}, {"app.host": "x.example.org"}) == {"D": "x.example.org"}
+
+
+def test_env_key_length_fits_the_column():
+    from pydantic import ValidationError
+    from app.schemas import EnvVarIn
+    EnvVarIn(key="K" * 255, value="x")
+    with pytest.raises(ValidationError, match="at most 255"):
+        EnvVarIn(key="K" * 256, value="x")

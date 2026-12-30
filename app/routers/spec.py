@@ -146,7 +146,7 @@ def deploy_spec(
     _validate_env(items, want_db=spec.resources.db, want_storage=spec.resources.storage)
 
     owner_changes = {SPEC_OWNER_FIELDS[f]: getattr(spec.resources, f)
-                     for f in spec.resources.model_fields_set if f in SPEC_OWNER_FIELDS}
+                     for f in SPEC_OWNER_FIELDS if f in spec.resources.model_fields_set}
 
     if created:
         app = models.App(

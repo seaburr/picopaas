@@ -175,6 +175,7 @@ def effective_project_app_limit(db: Session, project: models.Project) -> int:
 
 def check_app_limit(db: Session, project: models.Project) -> None:
     lock_project(db, project.id)
+    forbid_if_suspended(db, project)  # again, now that nobody else can change it (K252)
     eff = effective_project_app_limit(db, project)
     if live_app_count(db, project.id) >= eff:
         plural = "" if eff == 1 else "s"

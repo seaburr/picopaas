@@ -102,3 +102,9 @@ def test_non_string_env_values_rejected():
 def test_health_path_validation_flows_through():
     assert parse_spec(BASE + "healthCheck:\n  enabled: true\n  path: /up\n").healthCheck.path == "/up"
     assert err(BASE + "healthCheck:\n  path: nope\n")
+
+
+@pytest.mark.parametrize("value", ["2026-13-45", "0b_", "!!int x", "!!float x", "!!bool x", "!!timestamp x", "9" * 5000])
+def test_values_yaml_cannot_convert_are_a_spec_error(value):
+    with pytest.raises(SpecError, match=r"^Your spec isn't valid YAML\. Check indentation and colons\.$"):
+        parse_spec(f"name: {value}\n")

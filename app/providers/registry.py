@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import ipaddress
+import json
 import logging
 import re
 import socket
@@ -141,6 +142,24 @@ def _verify_digest(content: bytes, expected: str) -> str:
     return expected
 
 
+# The fields we decide on.
+_TELLING = frozenset({"config", "digest", "layers", "manifests", "size", "platform", "os", "architecture", "mediatype", "user"})
+
+
+def _load(content: bytes) -> dict[str, Any]:
+    """The JSON object in `content`. Each field that matters may be there once, in any spelling (K254)."""
+    def pairs(items: list) -> dict[str, Any]:
+        names = [k.casefold() for k, _ in items]
+        if any(n in _TELLING and names.count(n) > 1 for n in set(names)):
+            raise RegistryError("ambiguous image manifest")
+        return dict(items)
+
+    doc = json.loads(content, object_pairs_hook=pairs)
+    if not isinstance(doc, dict):
+        raise RegistryError("unsupported image manifest")
+    return doc
+
+
 def _parse_www_authenticate(header: str) -> dict[str, str]:
     return dict(_WWW_AUTH_PARAM_RE.findall(header))
 
@@ -213,7 +232,9 @@ class RegistryClient(Registry):
             # config exposes uncompressed layer sizes (rootfs.diff_ids are hashes only), so a
             # decompressed-layer bomb is not bounded here. Layers are deliberately not fetched
             # or inflated (that would be its own DoS); kubelet ephemeral-storage limits apply.
-            user = (resp.json().get("config") or {}).get("User") or ""
+            user = (_load(resp.content).get("config") or {}).get("User") or ""
+            if not isinstance(user, str):
+                raise RegistryError("unsupported image config")
             return ImageInfo(size_bytes=size, user=user, digest=manifest_digest)
 
         return self._wrap(_do)
@@ -234,7 +255,7 @@ class RegistryClient(Registry):
             return fn()
         except RegistryError:
             raise
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, ValueError, AttributeError, KeyError, TypeError, RecursionError) as exc:  # the last four: JSON of another shape
             raise RegistryError(f"registry request failed: {exc}") from exc
 
     def _get_token(self, registry: str, repository: str) -> Optional[str]:
@@ -280,6 +301,8 @@ class RegistryClient(Registry):
             digest = _verify_digest(resp.content, reference)  # asked for exact content
         else:
             digest = "sha256:" + hashlib.sha256(resp.content).hexdigest()
+        if not digest.startswith("sha256:"):
+            raise RegistryError("unsupported digest algorithm")  # nothing uses sha512 here, and it doesn't fit apps.image_digest
         header = resp.headers.get("docker-content-digest")
         if header and header != digest:
             if header.partition(":")[0] != "sha256":
@@ -287,7 +310,7 @@ class RegistryClient(Registry):
             else:
                 log.warning("registry Docker-Content-Digest header mismatch for %s", reference)
                 raise RegistryError("image content does not match its digest")
-        return resp.json(), resp.headers.get("content-type", ""), digest
+        return _load(resp.content), resp.headers.get("content-type", ""), digest
 
     @staticmethod
     def _is_manifest_list(manifest: dict[str, Any], content_type: str) -> bool:
@@ -317,7 +340,10 @@ class RegistryClient(Registry):
         layers = manifest.get("layers")
         if layers is None:
             raise RegistryError("manifest has no 'layers' field; unsupported schema")
-        return sum(int(layer.get("size", 0)) for layer in layers)
+        sizes = [layer.get("size") for layer in layers]
+        if not all(type(n) is int and n > 0 for n in sizes):  # even an empty layer has a few bytes
+            raise RegistryError("a layer has no valid size")
+        return sum(sizes)
 
 
 def image_ref_desc(repository: str, reference: str) -> str:

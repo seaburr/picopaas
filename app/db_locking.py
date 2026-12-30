@@ -109,7 +109,7 @@ def _suspension_wins(session, _context, _instances) -> None:
     status. If the app was suspended in between, that write would start it again. So the row is read once more, under
     its lock, right before the UPDATE. Lifting a suspension is not affected: there the loaded status is 'suspended'."""
     from app import models
-    for app in [o for o in session.dirty if isinstance(o, models.App)]:
+    for app in sorted((o for o in session.dirty if isinstance(o, models.App)), key=lambda a: a.id):  # one lock order for everyone
         change = inspect(app).attrs.status.history
         if not change.added or "suspended" in (change.deleted or ()) or app.status == "suspended":
             continue

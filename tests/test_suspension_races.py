@@ -45,6 +45,21 @@ def test_suspension_during_an_image_check_stays(owner, db_session):
     assert (row.status, row.suspended_via, row.image) == ("suspended", "admin", "ghcr.io/example/demo:2.0")
 
 
+@pytest.mark.parametrize("path,body", [("/apps", APP), ("/apps/spec", {"spec": "apiVersion: picopaas/v1\nname: web\nimage: x\nport: 8080\n"})])
+def test_a_project_suspended_just_before_the_lock_gets_no_app(owner, db_session, monkeypatch, path, body):
+    from app import projects
+    real = projects.lock_project
+
+    def lock(db, project_id):
+        db.execute(update(models.Project).where(models.Project.id == project_id).values(status="suspended"), execution_options={"synchronize_session": False})
+        real(db, project_id)
+
+    monkeypatch.setattr(projects, "lock_project", lock)
+    r = owner.post(path, json=body)
+    assert r.status_code == 403, r.text
+    assert db_session.query(models.App).count() == 0
+
+
 @pytest.mark.parametrize("loaded", ["pending", "running"])
 def test_any_status_written_from_an_older_read_loses(owner, db_session, loaded):
     app_id = owner.post("/apps", json=APP).json()["id"]

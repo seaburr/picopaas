@@ -193,6 +193,11 @@ def test_out_of_range_422_names_range(env, aid, body, field):
     assert _row(env, aid).owner_cpu_limit_m is None and _row(env, aid).owner_mem_limit_mi is None
 
 
+def test_errors_come_in_the_order_of_the_form(env, aid):
+    r = _patch(env, aid, {"ephemeral_limit_mi": 1, "mem_limit_mi": 1, "cpu_limit_m": 1})
+    assert [e["loc"][-1] for e in r.json()["detail"]] == ["cpu_limit_m", "mem_limit_mi", "ephemeral_limit_mi"]
+
+
 def test_error_does_not_apply_other_changes(env, aid):
     r = env.owner.patch(f"/apps/{aid}", json={"name": "renamed", "resources": {"cpu_limit_m": 9999}})
     assert r.status_code == 422
