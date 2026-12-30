@@ -106,7 +106,7 @@ jobs:
           pip install semgrep==1.190.0
           semgrep scan --metrics=off --error --severity ERROR \
             --config p/python --config p/javascript --config p/typescript --config p/github-actions \
-            --config p/dockerfile --config p/fastapi
+            --config p/dockerfile --config p/fastapi --config p/golang
       - name: install trivy (release tarball pinned by version and sha256)
         run: |
           curl -fsSL -o trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
@@ -183,6 +183,41 @@ jobs:
       # Coverage floor (fail_under in .coveragerc) is enforced here only.
       # 3 workers: the cap agreed with Chas, on a 4-core runner. Tests must not depend on run order or shared state.
       - run: python -m pytest tests/ -q -n 3 --cov=app --cov=images/kaisen-runtime --cov-report=term-missing:skip-covered
+
+  # The Go server (server/, docs/design/go-rewrite.md): its own tests, then the same requests and the same Python tests
+  # against both servers.
+  go-server:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+      - run: python -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt
+      - name: format, vet, known vulnerabilities
+        working-directory: server
+        run: |
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+          go vet ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: tests on SQLite, PostgreSQL and MySQL with the race detector, coverage floor 96%
+        run: server/test.sh -race
+      - name: golden files match the Python code
+        run: |
+          ENVIRONMENT=dev DATABASE_URL=sqlite:// .venv/bin/python server/tools/gen_golden.py
+          git diff --exit-code -- server
+      - run: server/parity/run.sh
+      - run: server/parity/run.sh mysql
+      - run: server/parity/run.sh postgres
+      - name: Python's tests for the ported routes, pentest and security ones included
+        run: JOBS=3 server/parity/pytest.sh
 
   mysql-integration:
     needs: changes
