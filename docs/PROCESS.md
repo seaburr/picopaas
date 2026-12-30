@@ -110,3 +110,19 @@ Run when Chas hands over a review/feedback doc. The manager drives it; each phas
 
 Metrics to glance at after each wave: hot-endpoint p50/p95 vs the performance budgets, fix-after-fix commits (<15%), ledger overhead (<10% of tokens), frontend checked
 before merge, spend within cap or an approved request.
+
+## Releases and versions
+
+The `VERSION` file at the root is the version of the whole platform. To release, change it (`MAJOR.MINOR.PATCH`) and push. Once CI
+passes, `.github/workflows/release.yml` does the rest from that same commit:
+
+- It gives the platform image `ghcr.io/seaburr/picopaas` the tag `v<version>`, next to the commit tag it already has.
+- It builds the CLI for macOS, Linux and Windows, and publishes it with `SHA256SUMS` and a build attestation as the GitHub
+  release `v<version>`.
+
+The web UI takes its version from the same file, so **Account → API keys** always links to the CLI of the running version. For a
+few minutes after a new version is deployed, those links can give a 404 until the release is published. If the release job
+fails, run it again: publishing is its last step.
+
+Commits that leave `VERSION` alone still deploy, but they don't make a release. A change to the CLI reaches users only with a
+new version. The files aren't signed with an Apple or Microsoft certificate; `docs/CLI.md` tells users what to do about that.

@@ -109,6 +109,13 @@ Run these in `server/`:
 | Compare with Python | `parity/run.sh`, `parity/run.sh mysql`, `parity/run.sh postgres` | |
 | Python's tests against Go | `parity/pytest.sh` | |
 
+## The command line
+
+`cli-go/` is a separate module, so the CLI doesn't pull in database drivers. `internal/cli` has one function per command,
+`internal/argparse` reads the arguments and writes the help text, and `internal/py` matches Python's text and JSON output. Its
+only third-party package is `golang.org/x/term`, from the Go team. Run `cli-go/test.sh` for the tests, `cli-go/parity/run.sh` to
+compare it with `cli/picopaas.py`, and `cli-go/parity/pytest.sh` to run Python's CLI tests against it.
+
 ## How one request flows
 
 `PATCH /projects/3`, for example:

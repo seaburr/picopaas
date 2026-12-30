@@ -115,7 +115,7 @@ backups slice.
 
 ## Also decided
 
-- **CLI:** works unchanged against the Go server. It's being rewritten in Go alongside the server, as one downloadable file.
+- **CLI:** works unchanged against the Go server. It's rewritten in Go (`cli-go/`), as one downloadable file.
 - **Kaisen's app foundation** stays Python, because it's copied into customers' apps. So does the preview runtime image.
 - **Image processing** already runs as its own container. It stays in Python, because Go has no equal to Pillow
   in its standard library and the container is isolated anyway.

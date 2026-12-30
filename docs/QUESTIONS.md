@@ -140,6 +140,7 @@ background on each item if you want it.
 
 ## Resolved
 
+- **CLI in Go (2026-12-30).** Yes to GitHub Releases, linked from the app UI, with everything under one version; it starts at 0.2.0. No code signing for now, only instructions. `run NAME --timeout 5 -- cmd` must work as documented, in both CLIs.
 - **Live pentest: second test user (2026-12-30).** Done: Chas made and approved user 42, an ordinary user, and added `E2E_SECOND_TOKEN`. The pending leftovers, ids 40 and 41, still need deleting in Admin if they are there.
 - **Go rewrite: database choices (2026-12-30).** Yes to all: (1) plain SQL plus a small layer for MySQL and PostgreSQL, (2) goose, with Atlas's free edition drafting; Alembic stays until the switch, (3) CLI rewritten in Go (after the switch at first; since 2026-12-30 alongside the server), (4) Kaisen image processing stays in Python. `docs/design/go-database.md`.
 - **Go rewrite (2026-12-29): also yes** to naming Go in `bootstrap.md`, to committing the Go work through scm-security, and to merging #72. Go test coverage must equal or beat Python's, and the full pentest suite runs.

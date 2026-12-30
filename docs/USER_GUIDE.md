@@ -179,14 +179,14 @@ back with `"value": "********"` and `"is_secret": true`. Unknown fields are reje
 
 ### 3d. CLI
 
-`cli/picopaas.py` needs `httpx`. See [CLI.md](CLI.md).
+`picopaas` is a single file to download. [CLI.md](CLI.md) says how to install it.
 
 ```bash
 export PICOPAAS_TOKEN=pp_sk_...     # PICOPAAS_URL defaults to https://platform.picopaas.xyz
-python cli/picopaas.py apply -f app.yaml --secret API_TOKEN=s3cret
-python cli/picopaas.py apps
-python cli/picopaas.py status my-app
-python cli/picopaas.py rotate my-app --db       # or --storage
+picopaas apply -f app.yaml --secret API_TOKEN=s3cret
+picopaas apps
+picopaas status my-app
+picopaas rotate my-app --db       # or --storage
 ```
 
 `apply` prints what happened and a next step:

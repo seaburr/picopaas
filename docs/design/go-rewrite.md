@@ -24,7 +24,7 @@ removed since. The Python server has gained these features that the spec doesn't
 Kaisen's outputs also changed, which the spec said must not happen during the rewrite: foundation files in bundles, new
 `kaisen.json` fields, edited builder and reviewer prompts, newer models.
 
-Not compared line by line: `config.py`, the Kaisen builder, packages and HTTP tool, and the CLI.
+Not compared line by line: `config.py`, the Kaisen builder, packages and HTTP tool.
 
 The Go server follows today's Python server, not the older spec, because the live frontend already depends on the
 additions. `server/testdata/` is generated from the Python code (`server/tools/gen_golden.py`), so a rerun shows new drift
@@ -60,7 +60,8 @@ In this order, because each step needs the one before it:
 5. Kaisen: API, worker, builder, packages, uploads, foundation.
 6. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
 
-The CLI is being ported at the same time, because it only needs the HTTP API and today's Python server is that.
+The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` stays in the repo for one more release, because
+`cli-go/parity/run.sh` compares the two (324 cases).
 
 ## How it's checked
 
