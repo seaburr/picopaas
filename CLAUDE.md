@@ -30,7 +30,7 @@ MySQL DB (50MB) and Spaces bucket (100MB). Caps: 384MB RAM, 512MB image, CPU per
   list open Dependabot PRs and security alerts (picopaas + kaisen) and ask Chas whether to address them. Code is
   scanned with Semgrep, images/IaC with Trivy, package CVEs stay with Dependabot; suppressions need a reason and a
   security-reviewer OK.
-- Versions: the root `VERSION` file is the one version for the platform image, the CLI and the UI's download links. Changing it on main makes a release (`docs/PROCESS.md` "Releases and versions").
+- Versions: every push to main gets a semver version from its commit types (`feat` minor, `fix` patch, `docs`/`test`/`ci`/`chore` none), shared by the platform image, the CLI and the UI, and a GitHub release. Use the right type (`docs/PROCESS.md` "Releases and versions").
 - Locking and caps (K174): a `FOR UPDATE` that guards a cap must be the first statement of its transaction (`app/db_locking.py` `lock_first`), or the checks after it must be locking reads marked `locked_read(stmt, reason)`. A test-suite guard enforces this. See `docs/DEVELOPMENT.md`.
 
 ## Layout (target, modeled on github.com/seaburr/tribal)
