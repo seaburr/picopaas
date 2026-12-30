@@ -35,7 +35,7 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 
 ## What's built
 
-74 of 209 routes:
+91 of 209 routes:
 
 - **Slice 1:** `/healthz`, `/auth/*` and `/api/keys`, plus what every later route needs: encryption, password hashes,
   sessions, API keys, throttles, audit log, account guards, CSRF guard, host routing, security headers, static files and
@@ -49,6 +49,9 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 - **Slice 4b:** creating and editing apps, by form and by spec file, with the client that checks images in a registry.
 - **Slice 5a:** the reconciler, with no routes yet: deploys, rollbacks, data limits, image updates, restarts and deletions, and
   the clients for Kubernetes, MySQL, PostgreSQL, Spaces and Garage. It runs in the server when `RECONCILER_ENABLED=1`.
+- **Slice 5b:** the routes that ask the cluster, the databases and the buckets: logs, pod events, metrics, alerts, restart,
+  image check, rollback, new credentials, file links, usage, deleting files, and the wiring diagram. New limits take effect
+  at once.
 
 `server/parity/reconcile.py` gives both reconcilers the same random apps, cluster and failures, and compares the rows, the
 cluster's objects and every call after each step. It's part of `server/parity/run.sh`.
@@ -59,12 +62,10 @@ cluster's objects and every call after each step. It's part of `server/parity/ru
 
 In this order, because each step needs the one before it:
 
-1. The routes that need those clients: credential rotation, usage and wiring, restart, image check and rollback, logs and
-   events. New limits also take effect at once then.
-2. Jobs, runs, notifications, deploy hooks, sleep and wake.
-3. Backups, abuse signals, security alerts.
-4. Kaisen: API, worker, builder, packages, uploads, foundation.
-5. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
+1. Jobs, runs, notifications, deploy hooks, sleep and wake.
+2. Backups, abuse signals, security alerts.
+3. Kaisen: API, worker, builder, packages, uploads, foundation.
+4. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
 
 The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` stays in the repo for one more release, because
 `cli-go/parity/run.sh` compares the two (324 cases).
@@ -72,9 +73,10 @@ The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` st
 ## How it's checked
 
 `server/parity/run.sh` sends the same requests to both servers and compares status, headers and bodies. It then compares
-every table of the two databases row by row, audit log included, and tries each server's session on the other. All 2,220
-checks pass on SQLite, and all 2,222 on MySQL 8.4 and PostgreSQL 17. Both servers read their images from
-`server/parity/registry.json`, so no check asks a real registry. The two extra ones send requests at the same moment: one
+every table of the two databases row by row, audit log included, and tries each server's session on the other. All 2,637
+checks pass on SQLite, and all 2,639 on MySQL 8.4 and PostgreSQL 17. No check asks a real service: both servers read their
+images from `server/parity/registry.json`, their pods from one stand-in cluster (`server/parity/cluster`), and what is in
+databases and buckets from `server/parity/services.json`. The two extra ones send requests at the same moment: one
 single-use invite accepted by two people, and two owners leaving one project (K174).
 
 Go tests also have each server read the other's encrypted values, password hashes and API key hashes, so a rollback stays
@@ -85,20 +87,17 @@ Known differences:
 - Four garbage inputs crash the Python server with a 500 and get a 4xx from Go: `NaN` in a refused body, half a surrogate
   pair in a string, an id beyond 64 bits on SQLite or 32 bits on PostgreSQL, and a NUL character in text on PostgreSQL.
 - `/root/admin-reset` words a JSON syntax error differently (same status and shape).
-- An app's `running_since` is always `null` in Go until the Kubernetes client is ported.
 - Spec files are read by another YAML library. Both servers read the same values, but Go words some syntax errors
   differently, refuses `!!set` and unknown `%` directives, and accepts a tab or an unquoted `?` inside a value. The cases are
   listed in `server/tools/gen_golden.py`.
 - Python holds the project's lock while a registry answers. Go takes it afterwards and checks everything again, so a slow
   registry never makes other requests wait. An app that gets suspended in between is a 403 in Go; Python saves the change and
   leaves the app suspended.
-- When an administrator changes an app's database or storage limits, or its owner the storage limit, Python applies them to
-  the live database and bucket at once. Go saves them, and the next quota check has to apply them. That check isn't ported yet either.
 
-Go's own tests cover 98% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
+Go's own tests cover 97% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
 platform, and 99% of the lines in the modules ported so far. Most of what's left is handling for database errors that can't be provoked in a test.
 `server/parity/pytest.sh` runs Python's own tests, the pentest and security ones included, against the Go server. Tests
-for routes that aren't ported yet are skipped. 855 of about 6,000 count today.
+for routes that aren't ported yet are skipped. 1,075 of about 6,000 count today.
 
 ### SQL injection and fuzzing
 

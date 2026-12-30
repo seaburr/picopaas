@@ -23,6 +23,8 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | `entrypoint.sh`, uvicorn | `cmd/api/main.go` | Starts the process, stops it cleanly |
 | `app/main.py` | `internal/httpapi/pipeline.go`, `server.go` | Host routing, security headers, CSRF, static files, route table |
 | `app/routers/*.py` | `internal/httpapi/auth.go`, `keys.go`, `projects.go`, `apps.go`, `appwrite.go`, `admin.go`, `adminapps.go` | One function per route |
+| `app/routers/app_ops.py`, `app/log_fetch.py` | `internal/httpapi/ops.go`, `logs.go` | How an app is doing (logs, events, metrics), and restart, image check and rollback |
+| `app/routers/usage.py`, `wiring.py` | `internal/httpapi/usage.go`, `wiring.go` | Files, sizes and credentials of an app's database and bucket; the diagram of what it's connected to |
 | `app/dependencies.py` (`Depends(...)`) | `internal/httpapi/guards.go` | Who may call a route; each line of the route table names its guard |
 | `app/schemas.py` (pydantic) | `internal/pyval` | Validates requests, with the same error bodies |
 | `app/models.py`, `app/db.py` | `internal/store` | SQL and row types; `dialect.go` has the MySQL and PostgreSQL differences |
@@ -42,6 +44,10 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | `app/providers/mysql.py`, `postgres.py` | `internal/dbadmin` | Creates, limits, freezes and drops apps' databases |
 | `app/providers/spaces.py`, `garage.py` | `internal/objectstore`, on `internal/s3` | The same for buckets |
 | `json.dumps` behavior | `internal/pyjson` | Byte-identical JSON, which ETags and hashes depend on |
+
+Three packages exist only for tests, and the server never imports them: `internal/kube/kubetest` (a small Kubernetes API that
+keeps objects in memory), `internal/registry/registrytest` (images listed in a file) and `internal/servicetest` (databases and
+buckets in memory, and a bridge to the fakes of Python's tests).
 
 ## Third-party packages in use
 
