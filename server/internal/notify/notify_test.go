@@ -106,7 +106,6 @@ func TestHeaders(t *testing.T) {
 	}
 }
 
-// TestPost sends to a server on this machine, which only the test's own dialer can reach.
 // notes is text that several goroutines write.
 type notes struct {
 	mu   sync.Mutex
@@ -128,6 +127,7 @@ func (n *notes) take() (text string) {
 	return text
 }
 
+// TestPost sends to a server on this machine, which only the test's own dialer can reach.
 func TestPost(t *testing.T) {
 	var logged, seen notes
 	old := slog.Default()
@@ -140,7 +140,7 @@ func TestPost(t *testing.T) {
 		case "moved":
 			http.Redirect(w, r, "https://hooks.example.com/ok", http.StatusFound)
 		case "slow":
-			time.Sleep(300 * time.Millisecond)
+			<-r.Context().Done() // until the client gives up
 		case "cut":
 			panic(http.ErrAbortHandler)
 		}
@@ -153,7 +153,6 @@ func TestPost(t *testing.T) {
 	c := New(netsafe.Dialer{Resolve: public, Connect: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
 	}})
-	c.http.Timeout = 200 * time.Millisecond
 	c.http.Transport.(*http.Transport).TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig
 	post := func(address string) (int, error) {
 		return c.Post(context.Background(), address, []byte("hello"), map[string]string{"X-A": "b"})
@@ -166,9 +165,12 @@ func TestPost(t *testing.T) {
 	if got := seen.take(); status != 302 || err != nil || strings.Count(got, "\n") != 1 {
 		t.Error("a redirect was followed:", status, err, got)
 	}
+	patience := c.http.Timeout
+	c.http.Timeout = 200 * time.Millisecond
 	if _, err := post("https://example.com/slow"); err != ErrTimeout {
 		t.Error(err)
 	}
+	c.http.Timeout = patience
 	for _, address := range []string{"https://example.com/cut/not-the-token", "https://other.example.net/not-the-token", "http://example.com/ok", "https://exa mple.com/", ":"} {
 		if _, err := post(address); err != ErrUnreachable {
 			t.Errorf("%s: %v", address, err)

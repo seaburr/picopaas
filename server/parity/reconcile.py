@@ -15,7 +15,7 @@ import random
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -436,6 +436,12 @@ def main():
         objects = n.cluster()
         for number, kind in enumerate(("pass", "pass", "notices", "databases", "buckets", "images", "pass", "pass", "buckets", "notices")):
             step = n.step(kind, images) | {"number": number}
+            if kind == "notices":  # one that was queued a moment ago is due for both: MySQL rounds times, to a second that may still have to come
+                now = datetime.now(timezone.utc).replace(tzinfo=None)
+                for e in engines:
+                    with e.begin() as c:
+                        t = models.NotificationOutbox.__table__
+                        c.execute(t.update().where(t.c.next_attempt_at.between(now - timedelta(seconds=5), now + timedelta(seconds=5))).values(next_attempt_at=now - timedelta(minutes=1)))
             go.stdin.write(json.dumps({**step, "objects": objects}) + "\n")
             go.stdin.flush()
             cluster, others = Cluster(plain(objects), step["fail"]), Others(step)
