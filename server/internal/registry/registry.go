@@ -351,6 +351,12 @@ func split(ref string) (repo, tag, digest string) {
 	return repo, tag, digest
 }
 
+// Repository is a reference without its tag or digest.
+func Repository(ref string) string {
+	repo, _, _ := split(ref)
+	return repo
+}
+
 // Tag is the tag a reference follows; "" when it names a digest.
 func Tag(ref string) string {
 	_, tag, _ := split(ref)

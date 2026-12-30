@@ -369,6 +369,33 @@ func (m *Model) List(field string, nullable bool, fn func(*Model)) bool {
 	return ok
 }
 
+// StrList reads a list of at least `least` strings; ok is false when it is absent, null (if nullable) or refused.
+func (m *Model) StrList(field string, required, nullable bool, least int) (out []string, ok bool) {
+	v, sent := m.get(field, required)
+	if !sent || v == nil && nullable {
+		return nil, false
+	}
+	list, ok := v.([]any)
+	if !ok {
+		m.fail(field, "list_type", "Input should be a valid list", v, nil)
+		return nil, false
+	}
+	out = make([]string, len(list))
+	for i, x := range list {
+		s, is := x.(string)
+		if out[i] = s; !is {
+			ok = false
+			m.errs = append(m.errs, Error{"string_type", m.at(field, i), "Input should be a valid string", x, nil})
+		}
+	}
+	if len(list) < least {
+		m.fail(field, "too_short", fmt.Sprintf("List should have at least %d item%s after validation, not %d", least, map[bool]string{true: "s"}[least > 1], len(list)), v,
+			pyjson.Obj{{K: "field_type", V: "List"}, {K: "min_length", V: least}, {K: "actual_length", V: len(list)}})
+		return nil, false
+	}
+	return out, ok
+}
+
 // StrMap reads an optional object whose values are all strings.
 func (m *Model) StrMap(field string) map[string]string {
 	v, sent := m.get(field, false)

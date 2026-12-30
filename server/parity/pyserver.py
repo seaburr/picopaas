@@ -2,10 +2,12 @@
 FAKE_REGISTRY, databases and buckets in FAKE_SERVICES. The cluster is a server of its own (parity/cluster) that both servers ask."""
 import json
 import os
+from types import SimpleNamespace
+from urllib.parse import urlsplit
 
-from app.dependencies import get_registry
+from app.dependencies import get_notifier, get_notify_resolver, get_registry
 from app.main import app
-from app.providers.base import MySQLAdminError, ObjectStoreError
+from app.providers.base import MySQLAdminError, NotifyError, ObjectStoreError
 from app.providers.fake import FakeMySQLAdmin, FakeObjectStore, FakeRegistry
 from app.routers.apps import get_mysql_admin_factory, get_object_store
 
@@ -46,6 +48,15 @@ def registry():
     return fake
 
 
+def post(url, body, headers):
+    status = KNOWN["answers"].get(urlsplit(url).path, 200)
+    if status < 100:
+        raise NotifyError("timed out" if status == 1 else "destination not allowed or unreachable")
+    return status
+
+
+app.dependency_overrides[get_notifier] = lambda: SimpleNamespace(post=post)
+app.dependency_overrides[get_notify_resolver] = lambda: lambda host: KNOWN["names"].get(host, [])
 app.dependency_overrides[get_registry] = registry
 app.dependency_overrides[get_mysql_admin_factory] = lambda: lambda server: Breaking(DATABASES, MySQLAdminError)
 app.dependency_overrides[get_object_store] = lambda: Breaking(BUCKETS, ObjectStoreError)

@@ -31,12 +31,17 @@ const (
 
 // managed finds a live app that the caller manages: as a member of its project or as an administrator.
 func (s *Server) managed(r *request, id int64) (*store.App, error) {
+	return s.managedApp(r, id, notThere)
+}
+
+// managedApp is managed with the text for an app that isn't there.
+func (s *Server) managedApp(r *request, id int64, missing string) (*store.App, error) {
 	if !r.user.Admin() {
-		return s.memberApp(r, id, notThere)
+		return s.memberApp(r, id, missing)
 	}
 	a, err := store.FindApp(r.Context(), s.db, "id = ?", id)
 	if err == nil && a == nil {
-		return nil, fail(404, notThere)
+		return nil, fail(404, missing)
 	}
 	return a, err
 }

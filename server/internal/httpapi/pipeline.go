@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,7 +25,7 @@ func (s *Server) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	w := &headerWriter{ResponseWriter: rw, s: s, path: r.URL.Path}
 	defer func() { // the path only: a query string can hold a token
 		fmt.Printf("%s INFO    access %s \"%s %s %s\" %d\n", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
-			r.RemoteAddr, r.Method, r.URL.EscapedPath(), r.Proto, w.status)
+			r.RemoteAddr, r.Method, forLog(r.URL), r.Proto, w.status)
 	}()
 	defer recovered(w)
 	read := r.Method == http.MethodGet || r.Method == http.MethodHead
@@ -44,6 +45,17 @@ func (s *Server) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.dispatch(w, r)
+}
+
+// Tokens in a path let whoever has them in, so they don't belong in a log.
+var tokenPath = regexp.MustCompile(`(/invites/|/kaisen/bundles/|/hooks/deploy/)[^/]+`)
+
+// forLog looks at the decoded path: that is what finds the route, however a client wrote it.
+func forLog(u *url.URL) string {
+	if !tokenPath.MatchString(u.Path) {
+		return u.EscapedPath()
+	}
+	return (&url.URL{Path: tokenPath.ReplaceAllString(u.Path, "${1}redacted")}).EscapedPath()
 }
 
 func text(w http.ResponseWriter, status int, body string) {

@@ -16,11 +16,16 @@ import (
 	"github.com/seaburr/picopaas/server/internal/kube"
 	"github.com/seaburr/picopaas/server/internal/kube/kubetest"
 	"github.com/seaburr/picopaas/server/internal/pyjson"
+	"github.com/seaburr/picopaas/server/internal/security"
 	"github.com/seaburr/picopaas/server/internal/store"
 	"github.com/seaburr/picopaas/server/internal/store/storetest"
 )
 
-// deployed gives app 50 a pod, a database, a bucket, versions, samples, backups and two events, the second one dismissed.
+// hookToken is the deploy hook of app 50, which user 2 made.
+var hookToken = security.HookPrefix + strings.Repeat("0", 64)
+
+// deployed gives app 50 a pod, a database, a bucket, versions, samples, backups and two events, the second one dismissed. It also
+// has job 1, run 1 which failed, notification channel 2 and a deploy hook.
 func (c *client) deployed() {
 	c.t.Helper()
 	seal := func(s string) string {
@@ -47,6 +52,13 @@ func (c *client) deployed() {
 	}
 	c.exec("INSERT INTO app_metric_samples (app_id, ts, cpu_m, mem_mi, pods, per_pod) VALUES (50, '2026-01-01 00:00:00', 5, 7, 1, '{\"web\": [5, 7]}')")
 	c.exec("INSERT INTO app_env_vars (app_id, `key`, value_encrypted, is_secret) VALUES (50, 'PEER', ?, FALSE)", seal("https://host-51.picopaas.xyz https://host-60.picopaas.xyz"))
+	c.exec("INSERT INTO app_jobs (app_id, name, schedule, command, enabled, pending_delete, source, created_at) VALUES (50, 'nightly', '0 3 * * *', '[\"sh\", \"-c\", \"x\"]', TRUE, FALSE, " +
+		"'user', '2026-01-01 00:00:00')")
+	c.exec("INSERT INTO app_runs (app_id, command, deadline_seconds, exit_code, result_reason, created_at) VALUES (50, '[\"true\"]', 600, 3, 'exit code 3', '2026-01-01 00:00:00')")
+	c.exec("INSERT INTO notification_channels (app_id, kind, name, url_encrypted, url_host, secret_encrypted, events, enabled, created_at) "+
+		"VALUES (50, 'webhook', 'ops', ?, 'hooks.example.com', ?, '[\"crash\", \"oom\"]', TRUE, '2026-01-01 00:00:00')", seal("https://hooks.example.com/in/not-the-token"), secret)
+	c.hooked()
+	c.services.Names = map[string][]string{"hooks.example.com": {"93.184.215.14"}, "inside.example.com": {"10.0.0.1"}}
 	if c.db.Dialect == store.Postgres {
 		c.text("SELECT setval(pg_get_serial_sequence('app_events', 'id'), 1000)")
 	}
@@ -54,6 +66,12 @@ func (c *client) deployed() {
 	c.services.Files["50"] = map[string]int64{"a/1": 10, "a/2": 20, "b": 30}
 	c.pod("web", "2026-01-01T00:00:00Z", "Running")
 	c.cluster.Log("app-50", "web", "app", false, "hello\n")
+}
+
+// hooked gives app 50 its deploy hook back.
+func (c *client) hooked() {
+	c.exec("UPDATE apps SET deploy_hook_hash = ?, deploy_hook_prefix = 'pp_dh_000000', deploy_hook_created_at = '2026-01-01 00:00:00', deploy_hook_created_by = 2 WHERE id = 50",
+		security.HashAPIKey(hookToken))
 }
 
 func (c *client) pod(name, created, phase string) {

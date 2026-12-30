@@ -16,6 +16,10 @@ const (
 	purgeEvery  = 24 * time.Hour
 	imagesAfter = time.Minute // so a deploy of the platform settles first
 	purgeAfter  = 5 * time.Minute
+
+	noticesAfter = 40 * time.Second
+	noticesEvery = 20 * time.Second
+	noticesKept  = 7 * 24 * time.Hour
 )
 
 type job struct {
@@ -57,7 +61,10 @@ func (l *leader) release() {
 func (r *Reconciler) Start(ctx context.Context) (wait func()) {
 	w := &r.cfg.Work
 	jobs := []job{{"reconcile", passEvery, passEvery, r.Pass}, {"database limits", 0, w.DBQuotaEvery, r.CheckDatabases},
-		{"bucket limits", 0, w.StorageQuotaEvery, r.CheckBuckets}, {"images", imagesAfter, w.ImageWatchEvery, r.WatchImages}}
+		{"bucket limits", 0, w.StorageQuotaEvery, r.CheckBuckets}, {"images", imagesAfter, w.ImageWatchEvery, r.WatchImages},
+		{"notifications", noticesAfter, noticesEvery, r.Deliver}, {"old notifications", time.Hour, time.Hour, func(ctx context.Context) error {
+			return store.PurgeNotices(ctx, r.db, noticesKept)
+		}}}
 	if w.AuditRetention > 0 {
 		jobs = append(jobs, job{"audit log", purgeAfter, purgeEvery, func(ctx context.Context) error {
 			n, err := r.db.PurgeAudit(ctx, store.At(time.Now().Add(-w.AuditRetention)))

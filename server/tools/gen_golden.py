@@ -34,7 +34,7 @@ from sqlalchemy.dialects import mysql, postgresql, sqlite  # noqa: E402
 from sqlalchemy.schema import CreateIndex, CreateTable  # noqa: E402
 
 from app import (  # noqa: E402
-    cloudflare_ips, config, env_refs, health_path, k8s_manifests, naming, notifications, platform_settings, reconciler, schemas, security, spec, volumes,
+    cloudflare_ips, config, cronspec, env_refs, health_path, k8s_manifests, log_redact, naming, notifications, platform_settings, reconciler, schemas, security, spec, volumes,
 )
 from app.db import Base  # noqa: E402
 from app.main import app as api  # noqa: E402
@@ -248,6 +248,75 @@ def addresses():
     return out
 
 
+def schedules():
+    """Cron schedules of jobs: which are refused, in which words, and what the others become for some apps."""
+    r = random.Random(6)
+    odd = ["", "* * * *", "* * * * * *", "0 3 * * *", " 0\t3  * *\u00a0* ", "0 3 * * *\n", "@daily", "0 3 * * MON", "*/5 * * * *", "*/4 * * * *", "0-59/7 * * * *", "0,30 * * * *", "0,3 * * * *", "59 23 * * *",
+           "0 0,23 * * *", "59,0 0,23 * * *", "5/15 * * * *", "0 0 31 2 *", "0 0 * * 7", "0 0 * * 8", "0 0 0 * *", "0 0 * 13 *", "60 * * * *", "0 24 * * *", "5-1 * * * *", "1- * * * *", "-1 * * * *", "1-2-3 * * * *", "*/0 * * * *",
+           "*/ * * * *", "*/x * * * *", "1/2/3 * * * *", ",1 * * * *", "1,,2 * * * *", "** * * * *", "*-5 * * * *", "\u0661 * * * *", "\uff11 * * * *", "99999999999999999999 * * * *", "*/99999999999999999999 1 * * *", "0/99999999999999999999 1 * * *",
+           "00 03 * * *", "0 0 1-31/2 */3 1-5", "*/7 1 * * *", "*/10 1 * * *", "*/60 1 * * *", "*/61 * * * *", "0 " * 60, "0" * 100 + " 1 * * *", "0" * 92 + " 1 * * *", "0" * 93 + " 1 * * *", "*/05 * * * *", "?/2 * * * *"]
+    part = lambda lo, hi: r.choice(("*", "*", str(r.randint(lo, hi)), f"*/{r.randint(1, 31)}", f"{r.randint(lo, hi)}-{r.randint(lo, hi)}", f"{r.randint(lo, hi)}/{r.randint(1, 20)}",  # noqa: E731
+                                    ",".join(str(r.randint(lo, hi + 1)) for _ in range(3))))
+    out = []
+    for text in odd + [" ".join(part(lo, hi) for _, lo, hi in cronspec._FIELDS) for _ in range(300)]:
+        try:
+            out.append({"in": text, "out": cronspec.validate(text), "apps": [cronspec.effective(text, a) for a in (1, 2, 3, 7, 42, 9001)]})
+        except ValueError as e:
+            out.append({"in": text, "error": str(e)})
+    return out
+
+
+def redacted():
+    """Log lines, put together from pieces that aren't secrets themselves, and a checksum of each line with its secrets masked."""
+    r = random.Random(6)
+    hexes, b64 = "0123456789abcdef", "AbCdEfGh_-1234567890a"  # 16 and 21 characters
+    pieces = ["Authorization", "authorization", "PROXY-AUTHORIZATION", "Bearer", "basic", "token", "Token", ":", "=", " = ", '"', "'", '": "', " ", "  ", "\t", "\u00a0", ",", ";", "&", "?", "/", "//", "://", "@", "x", "a.b", "\u00e9", "\u4e2d", "\n", "\r\n",
+              "\x85", "<redacted>", "not-the-", "password", "db_passwd", "PWD", "client-secret", "api_key", "apiKey", "access-key", "private_key.pem", "FERNET", "}", hexes, hexes[:15], "pp_", "sk_", "dh_", "eyJ", "hbGciOi", ".", "gAA", "AA", b64, "-", "X-Amz-Signature", "x-amz-credential",
+              "AWSAccessKeyId", "sig", "signature", "design", "https", "user:", "pw@", "Cookie", "set-cookie: ", "session=", "mysession=", "-----BEGIN ", "-----END ", "RSA ", "PRIVATE KEY", "-----", "MIIE", "2026-10-24T10:00:00Z INFO ok in 35ms"]
+    at = pieces.index
+    whole = [("pp_", "sk_", hexes), ("pp_", "sk_", hexes[:15]), ("pp_", "dh_", hexes, hexes), ("eyJ", "hbGciOi", ".", "eyJ", "hbGciOi", ".", "sig"), ("eyJ", "x", ".", "eyJ", "hbGciOi", ".", "sig"), ("gAA", "AA", b64), ("gAA", "AA", hexes), (b64, b64, "x", "="), (b64, b64, "="),
+             (b64, b64, "x", "x", "="), (b64, b64, "x", "=", "="), (b64, b64, "x"), ("https", "://", "user:", "pw@", "x"), ("session=", b64), ("mysession=", b64), ("-----BEGIN ", "PRIVATE KEY", "-----", "\n", "MIIE", "\n", "-----END ", "PRIVATE KEY", "-----"),
+             ("-----BEGIN ", "RSA ", "PRIVATE KEY", "-----", "MIIE"), ("X-Amz-Signature", "=", hexes, "&", "x"), ("Authorization", ": ".strip(), " ", "Bearer", " ", b64), ("not-the-", "password"), ("Cookie", ":", " ", "x", "=", "x", ";", " ", "x")]
+    cases = [[at(p) for p in w] for w in whole]
+    cases += [[i, *([] if m is None else [at(m)]), *map(at, w)] for i in range(len(pieces)) for m in (None, " ", ":", "=") for w in ((), ("not-the-", "password"))]
+    cases += [[at(p), *c] for p in ("x", "\u00e9", "-", "=", "/") for c in cases[:len(whole)]]
+    for _ in range(3000):
+        c = []
+        for _ in range(r.randint(1, 5)):
+            c += r.choice(cases[:len(whole)]) if r.random() < 0.4 else [r.randrange(len(pieces))]
+        cases.append(c)
+    masked = [log_redact.redact_line("".join(pieces[i] for i in c)) for c in cases]
+    return {"pieces": pieces, "cases": [" ".join(map(str, c)) for c in cases], "sums": [hashlib.sha256(m.encode()).hexdigest()[:8] for m in masked]}
+
+
+def channels():
+    """Addresses of notification channels, and what is sent to them."""
+    names = {"public.example.com": ["93.184.215.14"], "both.example.com": ["93.184.215.14", "10.0.0.1"], "private.example.com": ["10.0.0.1"], "six.example.com": ["2606:4700::1111"], "nat.example.com": ["64:ff9b::a00:1"], "empty.example.com": [], "xn--bcher-kva.example": ["93.184.215.14"]}
+
+    def resolve(host):
+        return names[host.encode("idna").decode()]
+    hosts = ["public.example.com", "PUBLIC.example.com", "public.example.com.", "public.example.com:443", "public.example.com:", "public.example.com:8443", "public.example.com:99999", "public.example.com:x", "both.example.com", "private.example.com", "six.example.com", "nat.example.com",
+             "empty.example.com", "unknown.example.com", "b\u00fccher.example", "localhost", "a.localhost", "db.internal", "mysql.picopaas-data.svc", "x.local", "printer.lan", "a.home.arpa", "intranet", "127.0.0.1", "10.0.0.1", "169.254.169.254", "93.184.215.14", "[::1]", "[2606:4700::1111]", "[::ffff:10.0.0.1]", "[fd00::1]",
+             "[::1", "", ":443", "user@public.example.com", "user:pw@public.example.com", "@public.example.com", "hooks.slack.com", "hooks.slack.com.", "hooks.slack.com:444", "discord.com", "discordapp.com", "evil.discord.com", "hooks.slack.com.evil.example.com", "a b.example.com"]
+    paths = ["/services/T0/B0/x", "/api/webhooks/1/x", "/workflows/x", "/triggers/x", "/", "", "/x?y=1", "/services/x#frag", "/%73ervices/x", "/services/\u00fc"]
+    urls = [f"https://{h}{p}" for h in hosts for p in paths] + ["http://public.example.com/", "HTTPS://public.example.com/", "https:public.example.com", "//public.example.com/", "public.example.com", "ftp://public.example.com", "", "https://", "https://public.example.com/\n", "https://public.example.com/a\u2003b",
+                                                                    "https://public.example.com/" + "a" * 485, "https://public.example.com/" + "a" * 486, "https:///x", "javascript:alert(1)"]
+    seen = []
+    for kind in ("slack", "discord", "webhook"):
+        for u in urls:
+            try:
+                seen.append({"kind": kind, "url": u, "host": notifications.validate_url(kind, u, resolve)})
+            except ValueError as e:
+                seen.append({"kind": kind, "url": u, "error": str(e)})
+    bodies = []
+    for kind in ("slack", "discord", "webhook"):
+        for ev in (*notifications.EVENTS, "test", "other"):
+            for name, text, at in (("shop", "The app crashed.", datetime(2026, 1, 2, 3, 4, 5)), ("<b>&\u00e9\U0001f600", 'a "quoted" <!channel> line\nnext', datetime(2026, 1, 2, 3, 4, 5, 678)), ("n" * 255, "@everyone " * 200, datetime(2026, 1, 2))):
+                body = notifications.build_body(kind, 7, name, ev, text, at)
+                bodies.append({"kind": kind, "event": ev, "name": name, "text": text, "at": at.isoformat() + "Z", "body": body.decode(), "signature": notifications.sign("whsec_x", "1767323045", body)})
+    return {"names": names, "urls": seen, "bodies": bodies, "titles": list(notifications.EVENT_TITLES.items())}
+
+
 def registries():
     """Conversations with image registries and what Python's client makes of them. Go's test plays the same answers."""
     def enc(o):
@@ -421,7 +490,12 @@ def some(r):
                 "status": slim({"observedGeneration": maybe(1, 0.9), "replicas": maybe(r.choice((1, 1, 2)), 0.9), "updatedReplicas": maybe(r.choice((1, 1, 2)), 0.9), "readyReplicas": maybe(r.choice((0, 1)), 0.9),
                                 "conditions": maybe([{"type": "ReplicaFailure", "status": r.choice(("True", "False")), "message": r.choice(("exceeded quota: app-quota", "no"))}], 0.2)})}
 
-    return SimpleNamespace(maybe=maybe, slim=slim, when=when, old=old, pod=pod, deployment=deployment)
+    def job(name):
+        return {"metadata": {"name": name, "creationTimestamp": when(), "labels": {"picopaas.io/job": r.choice(("cron", "run")), "picopaas.io/job-id": r.choice(("4", "5", "x"))}},
+                "status": slim({"startTime": maybe(when()), "completionTime": maybe(when()), "active": maybe(1), "succeeded": maybe(1, 0.2),
+                                "conditions": maybe([slim({"type": r.choice(("Failed", "Failed", "Complete", "Suspended")), "status": r.choice(("True", "True", "False")), "reason": maybe("DeadlineExceeded"), "lastTransitionTime": when()})], 0.8)})}
+
+    return SimpleNamespace(maybe=maybe, slim=slim, when=when, old=old, pod=pod, deployment=deployment, job=job)
 
 
 def clusters():
@@ -445,9 +519,7 @@ def clusters():
             if r.random() < 0.5:
                 put(f"/api/v1/namespaces/{other}/pods/q", pod(other, "q", 9))
         for n in range(r.randrange(4)):
-            put(f"/apis/batch/v1/namespaces/{ns}/jobs/j{n}", {"metadata": {"name": f"j{n}", "creationTimestamp": when(), "labels": {"picopaas.io/job": r.choice(("cron", "run")), "picopaas.io/job-id": r.choice(("4", "5", "x"))}},
-                "status": slim({"startTime": maybe(when()), "completionTime": maybe(when()), "active": maybe(1), "succeeded": maybe(1, 0.2),
-                                "conditions": maybe([slim({"type": r.choice(("Failed", "Failed", "Complete", "Suspended")), "status": r.choice(("True", "True", "False")), "reason": maybe("DeadlineExceeded"), "lastTransitionTime": when()})], 0.8)})})
+            put(f"/apis/batch/v1/namespaces/{ns}/jobs/j{n}", s.job(f"j{n}"))
             put(f"/apis/batch/v1/namespaces/{ns}/cronjobs/c{n}", {"metadata": {"name": f"c{n}", "labels": {"picopaas.io/job": "cron", "picopaas.io/job-id": str(n)}}, "spec": slim({"suspend": maybe(r.random() < 0.5)})})
         if r.random() < 0.8:
             put(f"/apis/apps/v1/namespaces/{ns}/deployments/{ns}", s.deployment(ns))
@@ -572,6 +644,9 @@ def main():
     dump("specs.json", specs())
     dump("rules.json", rules())
     dump("addresses.json", addresses())
+    dump("schedules.json", schedules())
+    dump("redacted.json", redacted())
+    dump("channels.json", channels())
     registry_client._check_public_host = lambda host: None  # its names are made up, and nothing here may ask the network
     dump("registries.json", registries())
     clean = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME")} | {"ENVIRONMENT": "dev", "DATABASE_URL": "sqlite://"}

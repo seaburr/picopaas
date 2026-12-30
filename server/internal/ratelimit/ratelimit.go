@@ -195,13 +195,58 @@ func (l *Limiter) ClearLogin(ctx context.Context, email string) {
 
 // CheckRegister counts a signup attempt against the client IP and refuses past the cap.
 func (l *Limiter) CheckRegister(ctx context.Context, ip string) error {
-	return l.safe("check_register", func() error {
-		limits := []limit{{key("register-ip", ip), l.cfg.RegisterIPMax, config.RegisterWindow, func(w int) error { return &Denied{tooMany, w} }}}
+	return l.one(ctx, "check_register", key("register-ip", ip), l.cfg.RegisterIPMax, config.RegisterWindow)
+}
+
+// one counts a call against one key and refuses past the cap.
+func (l *Limiter) one(ctx context.Context, what, k string, most, window int) error {
+	return l.safe(what, func() error {
+		limits := []limit{{k, most, window, func(w int) error { return &Denied{tooMany, w} }}}
 		if err := l.first(ctx, limits); err != nil {
 			return err
 		}
 		return l.bumpAll(ctx, limits)
 	})
+}
+
+// CheckSleep counts putting an app to sleep or waking it. Each has it deployed again.
+func (l *Limiter) CheckSleep(ctx context.Context, app int64) error {
+	return l.one(ctx, "check_sleep_wake", key("sleep-wake-app", strconv.FormatInt(app, 10)), config.SleepMax, config.HourWindow)
+}
+
+// CheckNotifyTest counts a user's test messages.
+func (l *Limiter) CheckNotifyTest(ctx context.Context, user int64) error {
+	return l.one(ctx, "check_notify_test", key("notify-test-user", strconv.FormatInt(user, 10)), config.NotifyTestMax, config.HourWindow)
+}
+
+// CheckHook counts a call of an app's deploy hook, from wherever.
+func (l *Limiter) CheckHook(ctx context.Context, app int64) error {
+	return l.one(ctx, "check_deploy_hook_token", key("deploy-hook-app", strconv.FormatInt(app, 10)), l.cfg.HookTokenMax, config.HookWindow)
+}
+
+// CheckHookIP counts a call of any deploy hook against the client IP. One that sent too many unknown tokens is refused too,
+// before its token is looked up.
+func (l *Limiter) CheckHookIP(ctx context.Context, ip string) error {
+	return l.safe("check_deploy_hook_ip", func() error {
+		k := key("deploy-hook-ip", ip)
+		calls, err := l.remaining(ctx, k, l.cfg.HookIPMax, config.HookWindow)
+		if err != nil {
+			return err
+		}
+		guesses, err := l.remaining(ctx, key("deploy-hook-invalid-ip", ip), l.cfg.HookInvalidMax, config.HookInvalidWindow)
+		if err != nil {
+			return err
+		}
+		if w := max(calls, guesses); w > 0 {
+			return &Denied{tooMany, w}
+		}
+		return l.bumpAll(ctx, []limit{{key: k, window: config.HookWindow}})
+	})
+}
+
+// HookUnknown counts a token that no deploy hook has.
+func (l *Limiter) HookUnknown(ctx context.Context, ip string) {
+	_ = l.safe("record_deploy_hook_invalid", func() error { return l.bump(ctx, key("deploy-hook-invalid-ip", ip), config.HookInvalidWindow) })
 }
 
 // CheckInviteAccept counts an attempt to accept an invite, with a valid token or not, against the user and the client IP.

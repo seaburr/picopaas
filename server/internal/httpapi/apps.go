@@ -273,7 +273,7 @@ func (s *Server) checkRoom(ctx context.Context, q store.Q, p *store.Project) err
 // caller. volume says that fn may add a volume.
 func (s *Server) roomForApp(r *request, p *store.Project, volume bool, fn func(*store.Tx) error) error {
 	ctx := s.set.Hold(r.Context())
-	return s.db.Locked(ctx, store.Locks{Volumes: volume, Projects: []int64{p.ID}}, func(tx *store.Tx) error {
+	return s.db.Locked(ctx, store.Locks{Platform: volume, Projects: []int64{p.ID}}, func(tx *store.Tx) error {
 		m, err := store.MembershipOf(ctx, tx, p.ID, r.user.ID)
 		if err != nil {
 			return err

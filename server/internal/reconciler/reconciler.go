@@ -20,6 +20,8 @@ import (
 	"github.com/seaburr/picopaas/server/internal/fernet"
 	"github.com/seaburr/picopaas/server/internal/kube"
 	"github.com/seaburr/picopaas/server/internal/manifests"
+	"github.com/seaburr/picopaas/server/internal/netsafe"
+	"github.com/seaburr/picopaas/server/internal/notify"
 	"github.com/seaburr/picopaas/server/internal/objectstore"
 	"github.com/seaburr/picopaas/server/internal/registry"
 	"github.com/seaburr/picopaas/server/internal/resources"
@@ -35,9 +37,21 @@ type Images interface {
 	Inspect(ctx context.Context, ref string) (registry.Info, error)
 }
 
+// JobCluster is what scheduled jobs and runs need of the cluster; *kube.Client has it.
+type JobCluster interface {
+	Apply(ctx context.Context, objects []any) error
+	Delete(ctx context.Context, kind, namespace, name string) error
+	UsedLimits(ctx context.Context, namespace string) (kube.Used, error)
+	CronJobs(ctx context.Context, namespace string) ([]kube.CronJob, error)
+	Jobs(ctx context.Context, namespace string) ([]kube.Job, error)
+	JobLogs(ctx context.Context, namespace, job string, tail int) ([]string, error)
+}
+
 // Deps are the services the reconciler works with.
 type Deps struct {
 	Kube      *kube.Client
+	Jobs      JobCluster // nil = Kube
+	Notify    notify.Client
 	Databases func(dbadmin.Server) dbadmin.Admin
 	Objects   objectstore.Store // nil when the platform has none
 	Images    Images
@@ -61,6 +75,12 @@ type Reconciler struct {
 // New makes a Reconciler. Nothing runs until Start or Pass.
 func New(cfg *config.Config, db *store.DB, box *fernet.Box, d Deps) *Reconciler {
 	set := settings.New(db, cfg)
+	if d.Jobs == nil {
+		d.Jobs = d.Kube
+	}
+	if d.Notify == nil {
+		d.Notify = notify.New(netsafe.Dialer{})
+	}
 	r := &Reconciler{Deps: d, cfg: cfg, db: db, set: set, limits: &resources.Rules{Settings: set, Config: cfg}, box: box}
 	r.inside = inside{resolve: d.Resolve, known: map[string]answer{}}
 	if d.Resolve == nil {
@@ -114,7 +134,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 	for _, a := range waiting {
 		r.note(ctx, a.ID, "deploying", r.deploy(ctx, a.ID, jobs[a.ID]))
 	}
-	return errors.Join(r.sweep(ctx, jobs), r.remove(ctx), ctx.Err())
+	return errors.Join(r.sweep(ctx, jobs), r.syncAll(ctx), r.remove(ctx), ctx.Err())
 }
 
 func (r *Reconciler) note(ctx context.Context, app int64, doing string, err error) {

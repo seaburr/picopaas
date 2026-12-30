@@ -128,7 +128,7 @@ func CountBy(ctx context.Context, q Q, query literal, ids []int64) (map[int64]in
 // Locks are the rows that a transaction locks before it does anything else. They are always taken in this order, so two
 // transactions never wait for each other.
 type Locks struct {
-	Volumes  bool // how many apps on the platform have a volume
+	Platform bool // what counts for the whole platform: how many apps have a volume, how many runs are active
 	Projects []int64
 	App      int64
 }
@@ -141,7 +141,7 @@ func (db *DB) Locked(ctx context.Context, l Locks, fn func(*Tx) error) error {
 			_, err := List(ctx, tx, func(id *int64) []any { return []any{id} }, query+db.ForUpdate(), args...)
 			return err
 		}
-		if l.Volumes { // no row stands for the count, so everyone who changes it locks the one row of this table
+		if l.Platform { // no row stands for these counts, so everyone who changes one locks the one row of this table
 			if err := lock("SELECT id FROM platform_init WHERE id = 1"); err != nil {
 				return err
 			}

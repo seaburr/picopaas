@@ -19,6 +19,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/fernet"
 	"github.com/seaburr/picopaas/server/internal/kube"
 	"github.com/seaburr/picopaas/server/internal/kube/kubetest"
+	"github.com/seaburr/picopaas/server/internal/notify"
 	"github.com/seaburr/picopaas/server/internal/objectstore"
 	"github.com/seaburr/picopaas/server/internal/registry"
 	"github.com/seaburr/picopaas/server/internal/store"
@@ -43,6 +44,8 @@ type step struct {
 		Digest, User string
 		Size         int64
 	}
+	Answers map[string]any      // of notification channels, by address: a status, "timeout" or "unreachable"
+	Names   map[string][]string // addresses by host
 }
 
 // services are database servers, an object store and a registry that note every call.
@@ -68,7 +71,7 @@ func (s *services) ask(call string, app int64, args ...any) error {
 }
 
 func (s *services) deps(k *kubetest.Server) Deps {
-	return Deps{Kube: kube.New(k.URL), Images: images{s}, Objects: buckets{s: s},
+	return Deps{Notify: channels{s}, Kube: kube.New(k.URL), Images: images{s}, Objects: buckets{s: s},
 		Databases: func(on dbadmin.Server) dbadmin.Admin { return databases{s: s, on: on} },
 		Resolve: func(context.Context, string) (out []netip.Addr, err error) {
 			for _, a := range s.Addresses {
@@ -164,6 +167,27 @@ func (i images) Inspect(_ context.Context, ref string) (registry.Info, error) {
 	return i.look("image", ref)
 }
 
+type channels struct{ s *services }
+
+func (c channels) Resolve(_ context.Context, host string) (out []netip.Addr, err error) {
+	for _, a := range c.s.Names[host] {
+		out = append(out, netip.MustParseAddr(a))
+	}
+	return out, nil
+}
+func (c channels) Post(_ context.Context, address string, body []byte, headers map[string]string) (int, error) {
+	if err := c.s.ask("post", 0, address, string(body), headers["X-PicoPaaS-Signature"] != ""); err != nil {
+		return 0, err
+	}
+	switch a := c.s.Answers[address].(type) {
+	case float64:
+		return int(a), nil
+	case string:
+		return 0, map[string]error{"timeout": notify.ErrTimeout, "unreachable": notify.ErrUnreachable}[a]
+	}
+	return 200, nil
+}
+
 // TestParity answers server/parity/reconcile.py, one step for each line of input.
 func TestParity(t *testing.T) {
 	if os.Getenv("PARITY") == "" {
@@ -201,7 +225,9 @@ func TestParity(t *testing.T) {
 			return 0
 		})
 		r := New(cfg, db, box, s.deps(k))
-		do := map[string]func(context.Context) error{"pass": r.Pass, "databases": r.CheckDatabases, "buckets": r.CheckBuckets, "images": r.WatchImages}[s.Do]
+		do := map[string]func(context.Context) error{"pass": r.Pass, "databases": r.CheckDatabases, "buckets": r.CheckBuckets, "images": r.WatchImages, "notices": func(ctx context.Context) error {
+			return errors.Join(r.Deliver(ctx), store.PurgeNotices(ctx, r.db, 7*24*time.Hour))
+		}}[s.Do]
 		if err := do(t.Context()); err != nil {
 			t.Fatal(err)
 		}

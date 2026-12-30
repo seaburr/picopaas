@@ -158,7 +158,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			refuse(http.StatusNotFound, "NotFound")
 			return
 		}
-		_, _ = io.WriteString(w, "{}")
+		_, _ = io.WriteString(w, `{"kind":"Status","apiVersion":"v1","status":"Success"}`)
 	case http.MethodGet:
 		if p, ok := strings.CutSuffix(path, "/log"); ok {
 			at := strings.Split(p, "/") // /api/v1/namespaces/NS/pods/NAME

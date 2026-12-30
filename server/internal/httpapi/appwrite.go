@@ -453,7 +453,7 @@ func (s *Server) createApp(r *request) (*response, error) {
 // changeApp runs fn on an app that nobody else can change meanwhile, and saves what fn made of it. restart reports that the
 // app has to be rendered again. volume says that fn may give the app its first volume.
 func (s *Server) changeApp(ctx context.Context, id int64, volume bool, fn func(*store.Tx, *store.App) (restart bool, err error)) error {
-	return s.db.Locked(ctx, store.Locks{Volumes: volume, App: id}, func(tx *store.Tx) error {
+	return s.db.Locked(ctx, store.Locks{Platform: volume, App: id}, func(tx *store.Tx) error {
 		a, err := store.FindApp(ctx, tx, "id = ?", id)
 		if err != nil {
 			return err

@@ -19,6 +19,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
+from urllib.request import urlopen
 
 import sqlalchemy as sa
 from cryptography.fernet import Fernet
@@ -33,6 +34,9 @@ MASKS = [
     (re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+"), "<jwt>"),
     (re.compile(r"expires=[^;]+"), "expires=<time>"),
     (re.compile(r'"(token|temporary_password|challenge_token)":"[\w-]{16,}"'), r'"\1":"<random>"'),
+    (re.compile(r"pp_dh_[0-9a-f]{64}"), "<hook>"),
+    (re.compile(r"pp_dh_[0-9a-f]+"), "<hook prefix>"),
+    (re.compile(r"whsec_[\w-]+"), "<signing secret>"),
     (re.compile(r"/invite/[\w-]{43}"), "/invite/<random>"),
     (re.compile(r'("slug":"[a-z0-9-]*-)[0-9a-f]{4}"'), r'\1<random>"'),
     (re.compile(r"\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b"), "<hostname>"),
@@ -971,6 +975,168 @@ def ops_steps():
     yield sql("and is back", "UPDATE projects SET status = 'active', suspended_reason = NULL WHERE id = {{ops}}")
 
 
+def job_steps():
+    """Scheduled jobs, one-off runs, sleeping, notification channels and deploy hooks. services.json has the Jobs of app 9101."""
+    B, O = {"Cookie": "{{two}}"}, {"Cookie": "{{three}}"}
+    READ = {"Authorization": "Bearer {{opsread}}"}
+
+    def sql(name, text):
+        return name, "SQL", text, None, None, None
+
+    def app(n, name, **cols):
+        cols = {"id": n, "owner_id": 2, "project_id": "{{jobs}}", "name": f"'{name}'", "hostname": f"'jobs-{n}'", "image": "'reg.example.com/app:1'", "port": 8080, "want_db": "false",
+                "want_storage": "false", "status": "'running'", "created_at": "'2026-02-01 00:00:00'", **cols}
+        return sql(f"app {name}", f"INSERT INTO apps ({', '.join(cols)}) VALUES ({', '.join(str(v) for v in cols.values())})")
+
+    yield sql("a project for jobs", "INSERT INTO projects (name, slug, is_personal, created_by, created_at, status, app_limit) VALUES ('Jobs', 'parity-jobs', false, 1, '2026-01-01 00:00:00', 'active', 4)")
+    yield "its id", "ID", "SELECT id FROM projects WHERE slug = 'parity-jobs'", None, None, "sql:jobs"
+    yield sql("two owns it", "INSERT INTO project_members (project_id, user_id, role, added_at) VALUES ({{jobs}}, 2, 'owner', '2026-01-01 00:00:00')")
+    yield app(9101, "jobs one", image_digest="'sha256:" + "a" * 64 + "'", volume_size_gi=1, volume_mount_path="'/srv'", replicas=2, run_as_uid=7)
+    yield app(9102, "jobs-broken")
+    yield app(9103, "jobs-stopped", status="'suspended'", suspended_via="'admin'")
+    yield app(9104, "jobs-asleep", sleeping="true", status="'sleeping'", slept_at="'2026-02-01 00:00:00'", error_count=3)
+    yield app(9105, "jobs-deploying", status="'deploying'")
+    yield app(9106, "jobs-hidden", project_id="{{pc}}", owner_id=1)
+    yield sql("a secret in its logs", "INSERT INTO app_env_vars (app_id, `key`, value_encrypted, is_secret) VALUES (9101, 'TOKEN', '{{enc_secret}}', true), (9101, 'ODD', 'nonsense', false)")
+    for n, (name, when, on, gone) in enumerate([("nightly", "0 3 * * *", "true", "false"), ("off", "*/30 * * * *", "false", "false"), ("leaving", "0 1 * * *", "true", "true")]):
+        yield sql(f"job {name}", f"INSERT INTO app_jobs (id, app_id, name, schedule, command, enabled, pending_delete, source, created_at) VALUES ({9301 + n}, 9101, '{name}', '{when}', '[\"sh\", \"-c\", \"x\"]', {on}, {gone}, 'user', '2026-02-01 00:00:00')")
+    for n, (created, active, code, why, stop) in enumerate([("2026-02-02 00:00:00", "NULL", "NULL", "NULL", "NULL"), ("2026-02-02 00:01:00", "NULL", "NULL", "NULL", "NULL"), ("2026-02-02 00:02:00", "NULL", "NULL", "NULL", "NULL"),
+                                                          ("2026-02-02 00:03:00", "NULL", "NULL", "NULL", "NULL"), ("2026-02-02 00:04:00", "1", "NULL", "NULL", "NULL"), ("2026-02-02 00:05:00", "NULL", "2", "'exit code 2'", "NULL"),
+                                                          ("2026-02-02 00:06:00", "NULL", "NULL", "NULL", "'stopped: app sleeping'"), ("2026-02-02 00:07:00", "NULL", "NULL", "NULL", "NULL"), ("{{now}}", "NULL", "NULL", "NULL", "NULL")]):
+        yield sql(f"run {n}", f"INSERT INTO app_runs (id, app_id, command, deadline_seconds, active_slot, exit_code, result_reason, stop_reason, created_at) VALUES ({9201 + n}, 9101, '[\"x\"]', 600, {active}, {code}, {why}, {stop}, '{created}')")
+    yield sql("a run of another app", "INSERT INTO app_runs (id, app_id, command, deadline_seconds, active_slot, created_at) VALUES (9250, 9106, '[\"x\"]', 600, NULL, '2026-02-01 00:00:00')")
+
+    look = ["/jobs", "/jobs/9301", "/jobs/9302", "/jobs/9303", "/jobs/999999", "/jobs/x", "/jobs/9301/logs", "/jobs/9302/logs", "/jobs/9303/logs", "/runs", "/runs/9250", "/runs/x", "/runs/9999/logs", "/notifications", "/deploy-hook",
+            *(f"/runs/{9201 + i}" for i in range(9)), *(f"/runs/{9201 + i}/logs" for i in range(9))]
+    for tail in look:
+        yield f"jobs {tail}", "GET", "/apps/9101" + tail, None, B, None
+    for who, h in [("nobody", None), ("admin", A), ("outsider", O), ("read key", READ)]:
+        for tail in ("/jobs", "/jobs/9301", "/jobs/9301/logs", "/runs", "/runs/9201", "/runs/9201/logs", "/notifications", "/deploy-hook"):
+            yield f"jobs {tail}, {who}", "GET", "/apps/9101" + tail, None, h, None
+        for m, tail, body in [("POST", "/jobs", {"name": "a", "schedule": "@daily", "command": ["x"]}), ("PATCH", "/jobs/9301", {}), ("DELETE", "/jobs/9999", None), ("POST", "/runs", {"command": []}), ("POST", "/notifications", {}),
+                              ("PATCH", "/notifications/9999", {}), ("DELETE", "/notifications/9999", None), ("POST", "/notifications/9999/test", None)] + ([] if who == "admin" else [("POST", "/sleep", None), ("POST", "/wake", None), ("POST", "/deploy-hook", None), ("DELETE", "/deploy-hook", None)]):
+            yield f"{who}: {m} {tail} {body}", m, "/apps/9101" + tail, body, h, None
+    for a in ("x", "999999", "9106"):
+        for tail in ("/jobs", "/jobs/1", "/jobs/1/logs", "/runs", "/runs/9250", "/runs/9250/logs", "/notifications", "/deploy-hook"):
+            yield f"jobs of no app {a}{tail}", "GET", f"/apps/{a}{tail}", None, B, None
+    for q in ["tail=2", "tail=0", "tail=x", "tail=1001", "tail=1", "lines=3"]:
+        yield f"run logs?{q}", "GET", "/apps/9101/runs/9201/logs?" + q, None, B, None
+        yield f"job logs?{q}", "GET", "/apps/9101/jobs/9301/logs?" + q, None, B, None
+    yield "both ids and the tail are wrong", "GET", "/apps/x/runs/y/logs?tail=z", None, B, None
+    for tail in ("/jobs", "/runs"):
+        yield f"without a cluster {tail}", "GET", "/apps/9102" + tail, None, B, None
+
+    ok = {"name": "new", "schedule": "5 4 * * *", "command": ["sh", "-c", "echo $A"]}
+    for i, body in enumerate([None, "", "null", "[]", {}, {**ok, "x": 1}, {**ok, "name": ""}, {**ok, "name": "New"}, {**ok, "name": "a" * 41}, {**ok, "name": 5}, {**ok, "name": "a\n"}, {**ok, "schedule": "* * * * *"}, {**ok, "schedule": "nope"},
+                              {**ok, "schedule": "61 * * * *"}, {**ok, "schedule": ""}, {**ok, "schedule": None}, {**ok, "schedule": "5 4 * * " + "1," * 60 + "1"}, {**ok, "command": []}, {**ok, "command": "x"}, {**ok, "command": None}, {**ok, "command": ["x", 5]}, {**ok, "command": [""]},
+                              {**ok, "command": ["x"] * 65}, {**ok, "command": ["x" * 5000]}, {**ok, "command": ["a\u0000"]}, {**ok, "enabled": "maybe"}, {**ok, "enabled": None}, {"name": 1, "schedule": 2, "command": 3, "enabled": 4}, {**ok, "enabled": "false"}, ok,
+                              {**ok, "name": "nightly"}, {**ok, "name": "leaving"}, {**ok, "name": "caf\u00e9"}, {**ok, "name": "last", "schedule": "@weekly"}, {**ok, "name": "too-many"}]):
+        yield f"new job {i}", "POST", "/apps/9101/jobs", body, B, None
+    yield "jobs after that", "GET", "/apps/9101/jobs", None, B, "first:job"
+    for i, body in enumerate([None, "[]", {}, {"name": "x"}, {"schedule": None, "command": None, "enabled": None}, {"schedule": "* * * * *"}, {"command": []}, {"enabled": "x"}, {"schedule": 1, "command": 2, "enabled": 3}, {"schedule": "7 7 * * 7"}, {"command": ["true"], "enabled": False}, {"enabled": True}]):
+        yield f"change job {i}", "PATCH", "/apps/9101/jobs/9301", body, B, None
+    for j in ("9303", "999999", "x"):
+        yield f"change job {j}", "PATCH", f"/apps/9101/jobs/{j}", {"enabled": True}, B, None
+        yield f"delete job {j}", "DELETE", f"/apps/9101/jobs/{j}", None, B, None
+    for j in ("9302", "9302"):
+        yield f"delete job {j}", "DELETE", f"/apps/9101/jobs/{j}", None, B, None
+    yield "job without a cluster", "POST", "/apps/9102/jobs", ok, B, "json:lost:id"
+    yield "and gone again", "DELETE", "/apps/9102/jobs/{{lost}}", None, B, None
+    yield "jobs without a cluster", "GET", "/apps/9102/jobs", None, B, None
+
+    for i, body in enumerate([None, {}, {"command": ["x"], "timeout_seconds": 9}, {"command": ["x"], "timeout_seconds": 3601}, {"command": ["x"], "timeout_seconds": "x", "y": 1}, {"command": ["x"], "timeout_seconds": 60.5}, {"command": 5}]):
+        yield f"run, bad body {i}", "POST", "/apps/9101/runs", body, B, None
+    for n in (9102, 9103, 9104, 9105):
+        for m, tail, body in [("POST", "/runs", {"command": ["x"]}), ("POST", "/jobs", {**ok, "name": "n"})]:
+            yield f"{tail} of {n}", m, f"/apps/{n}{tail}", body, B, None
+    yield "a run is active", "POST", "/apps/9101/runs", {"command": ["x"]}, B, None
+    yield sql("it is over", "UPDATE app_runs SET active_slot = NULL WHERE id = 9205")
+    yield "run", "POST", "/apps/9101/runs", {"command": ["sh", "-c", "echo --password=abcdefgh"], "timeout_seconds": "60"}, B, "json:run:id"
+    yield "the next one waits", "POST", "/apps/9101/runs", {"command": ["x"]}, B, None
+    yield "the new run", "GET", "/apps/9101/runs/{{run}}", None, B, None
+    yield "its log", "GET", "/apps/9101/runs/{{run}}/logs", None, B, None
+    yield "all runs", "GET", "/apps/9101/runs", None, B, None
+
+    for tail in ("/sleep", "/sleep", "/wake", "/wake"):
+        yield f"{tail} of 9101", "POST", "/apps/9101" + tail, None, B, None
+        yield f"runs after {tail}", "GET", "/apps/9101/runs", None, B, None
+        yield f"jobs after {tail}", "GET", "/apps/9101/jobs", None, B, None
+    for n in ("x", "999999", "9106", "9103", "9102"):
+        for tail in ("/sleep", "/wake"):
+            yield f"{tail} of {n}", "POST", f"/apps/{n}{tail}", None, B, None
+    yield "there is no room to wake up", "POST", "/apps/9104/wake", None, B, None
+    yield sql("there is", "UPDATE projects SET app_limit = 9 WHERE id = {{jobs}}")
+    yield "wake up", "POST", "/apps/9104/wake", None, B, None
+    yield sql("the project is suspended", "UPDATE projects SET status = 'suspended', suspended_reason = 'x' WHERE id = {{jobs}}")
+    for m, tail, body in [("GET", "/jobs", None), ("POST", "/jobs", ok), ("POST", "/runs", {"command": ["x"]}), ("POST", "/sleep", None), ("POST", "/wake", None), ("GET", "/notifications", None), ("POST", "/notifications", {}), ("GET", "/deploy-hook", None), ("POST", "/deploy-hook", None)]:
+        yield f"in a suspended project: {m} {tail}", m, "/apps/9104" + tail, body, B, None
+    yield sql("and is back", "UPDATE projects SET status = 'active', suspended_reason = NULL WHERE id = {{jobs}}")
+
+    ch = {"kind": "webhook", "name": "ops", "url": "https://hooks.example.com/in", "events": ["crash", "oom"]}
+    urls = ["", "x", "http://hooks.example.com/", "https://", "https:///x", "ftp://hooks.example.com", "https://hooks.example.com:8443/", "https://hooks.example.com:443/", "https://u:p@hooks.example.com/", "https://hooks.example.com/#x", "https://10.0.0.1/", "https://[::1]/",
+            "https://localhost/", "https://inside.example.com/", "https://both.example.com/", "https://nowhere.example.com/", "https://x.svc.cluster.local/", "https://" + "a" * 1100 + ".example.com/", "https://93.184.215.14/", "https://HOOKS.example.com/x y"]
+    for i, body in enumerate([None, "[]", {}, {**ch, "x": 1}, {**ch, "kind": "email"}, {**ch, "kind": None}, {**ch, "name": ""}, {**ch, "name": "  "}, {**ch, "name": "x" * 61}, {**ch, "events": []}, {**ch, "events": ["nope"]}, {**ch, "events": [5]}, {**ch, "events": "crash"},
+                              {**ch, "enabled": "x"}, {**ch, "kind": "slack"}, {**ch, "kind": "slack", "url": "https://hooks.slack.com/x"}, {**ch, "kind": "discord", "url": "https://discord.com/x"}, {"kind": 1, "name": 2, "url": 3, "events": 4}, *({**ch, "url": u} for u in urls)]):
+        yield f"new channel {i}", "POST", "/apps/9101/notifications", body, B, None
+    yield sql("no channels", "DELETE FROM notification_channels WHERE app_id = 9101")
+    for i, body in enumerate([{**ch, "events": ["oom", "crash", "oom"], "enabled": False}, {**ch, "kind": "slack", "url": "https://hooks.slack.com/services/a/b/c"}, {**ch, "kind": "discord", "url": "https://discord.com/api/webhooks/1/x"}, ch, ch, ch]):
+        yield f"channel {i}", "POST", "/apps/9101/notifications", body, B, f"json:ch{i}:id" if i < 3 else None
+    for i, body in enumerate([None, "[]", {}, {"name": " other "}, {"name": None, "url": None, "events": None, "enabled": None}, {"kind": "slack"}, {"url": "https://inside.example.com/"}, {"events": ["x" * 90]}, {"events": []}, {"name": ""}, {"enabled": True, "events": ["rollback", "crash"]}, {"url": "https://hooks.example.com/gone"}]):
+        yield f"change channel {i}", "PATCH", "/apps/9101/notifications/{{ch0}}", body, B, None
+    for path in ("", "gone", "broken", "busy", "moved"):
+        if path:
+            yield f"channel to {path}", "PATCH", "/apps/9101/notifications/{{ch0}}", {"url": f"https://hooks.example.com/{path}"}, B, None
+        yield f"test {path}", "POST", "/apps/9101/notifications/{{ch%d}}/test" % (0 if path else 1), None, B, None
+    yield sql("another hour", "DELETE FROM auth_throttle")
+    for path in ("slow", "refused"):
+        yield f"channel to {path}", "PATCH", "/apps/9101/notifications/{{ch0}}", {"url": f"https://hooks.example.com/{path}"}, B, None
+        yield f"test {path}", "POST", "/apps/9101/notifications/{{ch0}}/test", None, B, None
+    yield "channels", "GET", "/apps/9101/notifications", None, B, None
+    for c in ("{{ch2}}", "{{ch2}}", "x", "999999"):
+        yield f"delete channel {c}", "DELETE", f"/apps/9101/notifications/{c}", None, B, None
+    for n in (9102, 9103):
+        yield f"channel of {n}", "POST", f"/apps/{n}/notifications", ch, B, None
+        yield f"channels of {n}", "GET", f"/apps/{n}/notifications", None, B, None
+
+    yield "new hook", "POST", "/apps/9101/deploy-hook", None, B, "json:hook:token"
+    yield "the hook", "GET", "/apps/9101/deploy-hook", None, B, None
+    yield "hook of a stopped app", "POST", "/apps/9103/deploy-hook", None, B, None
+    yield "a key can't", "POST", "/apps/9101/deploy-hook", None, READ, None
+    long, bearer = "sha256:" + "b" * 64, {"Authorization": "Bearer {{hook}}"}
+    for i, body in enumerate([None, "null", "[]", "5", "{", {}, {"tag": "2"}, {"tag": 2}, {"tag": "a b"}, {"tag": "x" * 129}, {"tag": ""}, {"tag": None}, {"digest": long}, {"digest": "sha256:1"}, {"digest": None, "tag": "3"}, {"tag": "1", "digest": long}, {"image": "x"}]):
+        yield f"hook {i}", "POST", "/hooks/deploy", body, bearer, None
+        if i % 6 == 5:
+            yield sql("a minute later", "DELETE FROM auth_throttle")
+    yield sql("later still", "DELETE FROM auth_throttle")
+    yield "hook by path", "POST", "/hooks/deploy/{{hook}}", None, None, None
+    yield sql("an image that isn't there", "UPDATE apps SET image = 'reg.example.com/missing:0' WHERE id = 9101")
+    yield "hook for that", "POST", "/hooks/deploy/{{hook}}", {"tag": "1"}, None, None
+    yield sql("its registry is down", "UPDATE apps SET image = 'reg.example.com/down:0' WHERE id = 9101")
+    yield "hook for this", "POST", "/hooks/deploy/{{hook}}", {"tag": "1"}, None, None
+    yield sql("it sleeps", "UPDATE apps SET image = 'reg.example.com/app:1', sleeping = true WHERE id = 9101")
+    yield "hook of a sleeping app", "POST", "/hooks/deploy/{{hook}}", None, None, None
+    yield sql("it is suspended", "UPDATE apps SET sleeping = false, status = 'suspended', suspended_via = 'admin' WHERE id = 9101")
+    yield "hook of a suspended app", "POST", "/hooks/deploy/{{hook}}", None, None, None
+    yield sql("it is back", "UPDATE apps SET status = 'running', suspended_via = NULL WHERE id = 9101")
+    for i, h in enumerate([None, {"Authorization": "x"}, {"Authorization": "Basic {{hook}}"}, {"Authorization": "Bearer pp_dh_nope"}, {"Authorization": "Bearer "}]):
+        yield f"hook without a token {i}", "POST", "/hooks/deploy", None, h, None
+    for t in ("nope", "pp_dh_" + "0" * 64, "{{opsread}}"):
+        yield f"hook {t[:9]}", "POST", f"/hooks/deploy/{t}", None, {"X-Forwarded-For": "10.6.6.6"}, None
+    yield "hook by GET", "GET", "/hooks/deploy/{{hook}}", None, None, None
+    yield sql("two isn't an owner now", "UPDATE project_members SET role = 'member' WHERE project_id = {{jobs}} AND user_id = 2")
+    yield "a member's hook", "POST", "/apps/9102/deploy-hook", None, B, None
+    yield "a member revokes", "DELETE", "/apps/9101/deploy-hook", None, B, None
+    yield "hook of someone who isn't an owner", "POST", "/hooks/deploy/{{hook}}", None, None, None
+    yield "it is gone", "GET", "/apps/9101/deploy-hook", None, B, None
+    yield sql("two is again", "UPDATE project_members SET role = 'owner' WHERE project_id = {{jobs}} AND user_id = 2")
+    yield "another hook", "POST", "/apps/9102/deploy-hook", None, B, "json:hook:token"
+    for i in range(2):
+        yield f"revoke {i}", "DELETE", "/apps/9102/deploy-hook", None, B, None
+    yield "a revoked hook", "POST", "/hooks/deploy/{{hook}}", None, None, None
+    for i in range(12):
+        yield f"hook guess {i}", "POST", "/hooks/deploy/guess", None, {"X-Forwarded-For": "10.6.6.7"}, None
+
+
 def hostile_steps():
     """Text that would hurt inside a query: both servers keep it as text and answer the same."""
     E = {"Cookie": "{{eve}}"}  # a new account, which has no projects yet: there's a cap
@@ -1091,7 +1257,8 @@ def compare(a, b):
 
 
 SECRET = {"password_hash", "hashed", "prefix", "token_hash", "slug", "custom_domain_token", "value_encrypted", "dedupe_key",
-          "access_key", "secret_key_encrypted", "password_encrypted", "admin_password_encrypted", "restart_nonce"}  # random on each side
+          "access_key", "secret_key_encrypted", "password_encrypted", "admin_password_encrypted", "restart_nonce",
+          "url_encrypted", "secret_encrypted", "deploy_hook_hash", "deploy_hook_prefix"}  # random on each side
 
 
 def rows(side, table):
@@ -1152,7 +1319,7 @@ def record(name, method, path, body, headers, save, want):
 def main():
     py, go = Side("python", sys.argv[1], sys.argv[3]), Side("go", sys.argv[2], sys.argv[4])
     total = bad = 0
-    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), ops_steps(), hostile_steps(), admin_steps(), flood_steps()):
+    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), ops_steps(), job_steps(), hostile_steps(), admin_steps(), flood_steps()):
         want = py.send(method, path, body, headers, save)
         diff = compare(want, go.send(method, path, body, headers, save))
         record(name, method, path, body, headers, save, want)
@@ -1174,6 +1341,12 @@ def main():
             print(f"DIFF table {t}: {len(a)} rows in python's, {len(b)} in go's")
             for x in [f"     python {r}" for r in a if r not in b][:5] + [f"     go     {r}" for r in b if r not in a][:5]:
                 print(x)
+    a, b = (json.loads(urlopen(os.environ[k] + "/all").read()) for k in ("PY_CLUSTER", "GO_CLUSTER"))  # noqa: S310 - our own
+    for path in sorted(a | b):
+        total += 1
+        if a.get(path) != b.get(path):
+            bad += 1
+            print(f"DIFF in the cluster: {path}\n     python {str(a.get(path))[:900]}\n     go     {str(b.get(path))[:900]}")
     # both databases hold user 1, so a session made by one server must work on the other
     for a, b in ((py, go), (go, py)):
         total += 1

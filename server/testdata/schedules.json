@@ -1,0 +1,2318 @@
+[
+ {
+  "in": "",
+  "error": "A schedule needs five fields: minute hour day-of-month month day-of-week."
+ },
+ {
+  "in": "* * * *",
+  "error": "A schedule needs five fields: minute hour day-of-month month day-of-week."
+ },
+ {
+  "in": "* * * * * *",
+  "error": "A schedule needs five fields: minute hour day-of-month month day-of-week."
+ },
+ {
+  "in": "0 3 * * *",
+  "out": "0 3 * * *",
+  "apps": [
+   "5 3 * * *",
+   "1 3 * * *",
+   "8 3 * * *",
+   "9 3 * * *",
+   "3 3 * * *",
+   "8 3 * * *"
+  ]
+ },
+ {
+  "in": " 0\t3  * *\u00a0* ",
+  "out": "0 3 * * *",
+  "apps": [
+   "5 3 * * *",
+   "1 3 * * *",
+   "8 3 * * *",
+   "9 3 * * *",
+   "3 3 * * *",
+   "8 3 * * *"
+  ]
+ },
+ {
+  "in": "0 3 * * *\n",
+  "out": "0 3 * * *",
+  "apps": [
+   "5 3 * * *",
+   "1 3 * * *",
+   "8 3 * * *",
+   "9 3 * * *",
+   "3 3 * * *",
+   "8 3 * * *"
+  ]
+ },
+ {
+  "in": "@daily",
+  "error": "A schedule needs five fields: minute hour day-of-month month day-of-week."
+ },
+ {
+  "in": "0 3 * * MON",
+  "error": "The day of week field must use numbers, *, lists, ranges or steps."
+ },
+ {
+  "in": "*/5 * * * *",
+  "out": "*/5 * * * *",
+  "apps": [
+   "*/5 * * * *",
+   "1-59/5 * * * *",
+   "3-59/5 * * * *",
+   "4-59/5 * * * *",
+   "3-59/5 * * * *",
+   "3-59/5 * * * *"
+  ]
+ },
+ {
+  "in": "*/4 * * * *",
+  "error": "That schedule can fire every 4 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "0-59/7 * * * *",
+  "error": "That schedule can fire every 4 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "0,30 * * * *",
+  "out": "0,30 * * * *",
+  "apps": [
+   "0,30 * * * *",
+   "0,30 * * * *",
+   "0,30 * * * *",
+   "0,30 * * * *",
+   "0,30 * * * *",
+   "0,30 * * * *"
+  ]
+ },
+ {
+  "in": "0,3 * * * *",
+  "error": "That schedule can fire every 3 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "59 23 * * *",
+  "out": "59 23 * * *",
+  "apps": [
+   "59 23 * * *",
+   "59 23 * * *",
+   "59 23 * * *",
+   "59 23 * * *",
+   "59 23 * * *",
+   "59 23 * * *"
+  ]
+ },
+ {
+  "in": "0 0,23 * * *",
+  "out": "0 0,23 * * *",
+  "apps": [
+   "5 0,23 * * *",
+   "1 0,23 * * *",
+   "8 0,23 * * *",
+   "9 0,23 * * *",
+   "3 0,23 * * *",
+   "8 0,23 * * *"
+  ]
+ },
+ {
+  "in": "59,0 0,23 * * *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "5/15 * * * *",
+  "out": "5/15 * * * *",
+  "apps": [
+   "5/15 * * * *",
+   "5/15 * * * *",
+   "5/15 * * * *",
+   "5/15 * * * *",
+   "5/15 * * * *",
+   "5/15 * * * *"
+  ]
+ },
+ {
+  "in": "0 0 31 2 *",
+  "out": "0 0 31 2 *",
+  "apps": [
+   "5 0 31 2 *",
+   "1 0 31 2 *",
+   "8 0 31 2 *",
+   "9 0 31 2 *",
+   "3 0 31 2 *",
+   "8 0 31 2 *"
+  ]
+ },
+ {
+  "in": "0 0 * * 7",
+  "out": "0 0 * * 7",
+  "apps": [
+   "5 0 * * 7",
+   "1 0 * * 7",
+   "8 0 * * 7",
+   "9 0 * * 7",
+   "3 0 * * 7",
+   "8 0 * * 7"
+  ]
+ },
+ {
+  "in": "0 0 * * 8",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "0 0 0 * *",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "0 0 * 13 *",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "60 * * * *",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "0 24 * * *",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "5-1 * * * *",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "1- * * * *",
+  "error": "The minute field has a bad range."
+ },
+ {
+  "in": "-1 * * * *",
+  "error": "The minute field has a bad range."
+ },
+ {
+  "in": "1-2-3 * * * *",
+  "error": "The minute field has a bad range."
+ },
+ {
+  "in": "*/0 * * * *",
+  "error": "The minute field has a step below 1."
+ },
+ {
+  "in": "*/ * * * *",
+  "error": "The minute field has a bad step."
+ },
+ {
+  "in": "*/x * * * *",
+  "error": "The minute field has a bad step."
+ },
+ {
+  "in": "1/2/3 * * * *",
+  "error": "The minute field has a bad step."
+ },
+ {
+  "in": ",1 * * * *",
+  "error": "The minute field has an empty list entry."
+ },
+ {
+  "in": "1,,2 * * * *",
+  "error": "The minute field has an empty list entry."
+ },
+ {
+  "in": "** * * * *",
+  "error": "The minute field must use numbers, *, lists, ranges or steps."
+ },
+ {
+  "in": "*-5 * * * *",
+  "error": "The minute field has a bad range."
+ },
+ {
+  "in": "\u0661 * * * *",
+  "error": "The minute field must use numbers, *, lists, ranges or steps."
+ },
+ {
+  "in": "\uff11 * * * *",
+  "error": "The minute field must use numbers, *, lists, ranges or steps."
+ },
+ {
+  "in": "99999999999999999999 * * * *",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "*/99999999999999999999 1 * * *",
+  "out": "*/99999999999999999999 1 * * *",
+  "apps": [
+   "*/99999999999999999999 1 * * *",
+   "*/99999999999999999999 1 * * *",
+   "*/99999999999999999999 1 * * *",
+   "*/99999999999999999999 1 * * *",
+   "*/99999999999999999999 1 * * *",
+   "*/99999999999999999999 1 * * *"
+  ]
+ },
+ {
+  "in": "0/99999999999999999999 1 * * *",
+  "out": "0/99999999999999999999 1 * * *",
+  "apps": [
+   "0/99999999999999999999 1 * * *",
+   "0/99999999999999999999 1 * * *",
+   "0/99999999999999999999 1 * * *",
+   "0/99999999999999999999 1 * * *",
+   "0/99999999999999999999 1 * * *",
+   "0/99999999999999999999 1 * * *"
+  ]
+ },
+ {
+  "in": "00 03 * * *",
+  "out": "00 03 * * *",
+  "apps": [
+   "00 03 * * *",
+   "00 03 * * *",
+   "00 03 * * *",
+   "00 03 * * *",
+   "00 03 * * *",
+   "00 03 * * *"
+  ]
+ },
+ {
+  "in": "0 0 1-31/2 */3 1-5",
+  "out": "0 0 1-31/2 */3 1-5",
+  "apps": [
+   "5 0 1-31/2 */3 1-5",
+   "1 0 1-31/2 */3 1-5",
+   "8 0 1-31/2 */3 1-5",
+   "9 0 1-31/2 */3 1-5",
+   "3 0 1-31/2 */3 1-5",
+   "8 0 1-31/2 */3 1-5"
+  ]
+ },
+ {
+  "in": "*/7 1 * * *",
+  "out": "*/7 1 * * *",
+  "apps": [
+   "*/7 1 * * *",
+   "*/7 1 * * *",
+   "*/7 1 * * *",
+   "*/7 1 * * *",
+   "*/7 1 * * *",
+   "*/7 1 * * *"
+  ]
+ },
+ {
+  "in": "*/10 1 * * *",
+  "out": "*/10 1 * * *",
+  "apps": [
+   "5-59/10 1 * * *",
+   "1-59/10 1 * * *",
+   "8-59/10 1 * * *",
+   "9-59/10 1 * * *",
+   "3-59/10 1 * * *",
+   "8-59/10 1 * * *"
+  ]
+ },
+ {
+  "in": "*/60 1 * * *",
+  "out": "*/60 1 * * *",
+  "apps": [
+   "5-59/60 1 * * *",
+   "1-59/60 1 * * *",
+   "8-59/60 1 * * *",
+   "9-59/60 1 * * *",
+   "3-59/60 1 * * *",
+   "8-59/60 1 * * *"
+  ]
+ },
+ {
+  "in": "*/61 * * * *",
+  "out": "*/61 * * * *",
+  "apps": [
+   "*/61 * * * *",
+   "*/61 * * * *",
+   "*/61 * * * *",
+   "*/61 * * * *",
+   "*/61 * * * *",
+   "*/61 * * * *"
+  ]
+ },
+ {
+  "in": "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ",
+  "error": "The schedule is too long."
+ },
+ {
+  "in": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *",
+  "error": "The schedule is too long."
+ },
+ {
+  "in": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *",
+  "out": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *",
+  "apps": [
+   "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *",
+   "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *",
+   "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *",
+   "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *",
+   "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *",
+   "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *"
+  ]
+ },
+ {
+  "in": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 1 * * *",
+  "error": "The schedule is too long."
+ },
+ {
+  "in": "*/05 * * * *",
+  "out": "*/05 * * * *",
+  "apps": [
+   "*/05 * * * *",
+   "1-59/5 * * * *",
+   "3-59/5 * * * *",
+   "4-59/5 * * * *",
+   "3-59/5 * * * *",
+   "3-59/5 * * * *"
+  ]
+ },
+ {
+  "in": "?/2 * * * *",
+  "error": "The minute field must use numbers, *, lists, ranges or steps."
+ },
+ {
+  "in": "31/9 10/1 13,17,6 8,12,2 3,5,7",
+  "out": "31/9 10/1 13,17,6 8,12,2 3,5,7",
+  "apps": [
+   "31/9 10/1 13,17,6 8,12,2 3,5,7",
+   "31/9 10/1 13,17,6 8,12,2 3,5,7",
+   "31/9 10/1 13,17,6 8,12,2 3,5,7",
+   "31/9 10/1 13,17,6 8,12,2 3,5,7",
+   "31/9 10/1 13,17,6 8,12,2 3,5,7",
+   "31/9 10/1 13,17,6 8,12,2 3,5,7"
+  ]
+ },
+ {
+  "in": "58 11/19 */7 * *",
+  "out": "58 11/19 */7 * *",
+  "apps": [
+   "58 11/19 */7 * *",
+   "58 11/19 */7 * *",
+   "58 11/19 */7 * *",
+   "58 11/19 */7 * *",
+   "58 11/19 */7 * *",
+   "58 11/19 */7 * *"
+  ]
+ },
+ {
+  "in": "*/16 2-19 */16 2,5,10 4-7",
+  "out": "*/16 2-19 */16 2,5,10 4-7",
+  "apps": [
+   "*/16 2-19 */16 2,5,10 4-7",
+   "*/16 2-19 */16 2,5,10 4-7",
+   "*/16 2-19 */16 2,5,10 4-7",
+   "*/16 2-19 */16 2,5,10 4-7",
+   "*/16 2-19 */16 2,5,10 4-7",
+   "*/16 2-19 */16 2,5,10 4-7"
+  ]
+ },
+ {
+  "in": "*/9 */10 9-11 * 4,0,6",
+  "out": "*/9 */10 9-11 * 4,0,6",
+  "apps": [
+   "*/9 */10 9-11 * 4,0,6",
+   "*/9 */10 9-11 * 4,0,6",
+   "*/9 */10 9-11 * 4,0,6",
+   "*/9 */10 9-11 * 4,0,6",
+   "*/9 */10 9-11 * 4,0,6",
+   "*/9 */10 9-11 * 4,0,6"
+  ]
+ },
+ {
+  "in": "50 * 4/2 1 0-2",
+  "out": "50 * 4/2 1 0-2",
+  "apps": [
+   "50 * 4/2 1 0-2",
+   "50 * 4/2 1 0-2",
+   "50 * 4/2 1 0-2",
+   "50 * 4/2 1 0-2",
+   "50 * 4/2 1 0-2",
+   "50 * 4/2 1 0-2"
+  ]
+ },
+ {
+  "in": "* * 23 12/14 2-7",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "33-45 7/19 1,25,13 7,9,9 */23",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "0-2 * 31/10 * 7,3,3",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "54 23-23 12/4 * *",
+  "out": "54 23-23 12/4 * *",
+  "apps": [
+   "54 23-23 12/4 * *",
+   "54 23-23 12/4 * *",
+   "54 23-23 12/4 * *",
+   "54 23-23 12/4 * *",
+   "54 23-23 12/4 * *",
+   "54 23-23 12/4 * *"
+  ]
+ },
+ {
+  "in": "11-15 9,1,6 * * 6",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* * 25 * *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "14,40,8 14-19 * 8/11 5/5",
+  "out": "14,40,8 14-19 * 8/11 5/5",
+  "apps": [
+   "14,40,8 14-19 * 8/11 5/5",
+   "14,40,8 14-19 * 8/11 5/5",
+   "14,40,8 14-19 * 8/11 5/5",
+   "14,40,8 14-19 * 8/11 5/5",
+   "14,40,8 14-19 * 8/11 5/5",
+   "14,40,8 14-19 * 8/11 5/5"
+  ]
+ },
+ {
+  "in": "* 8/3 7 9/2 7-4",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "19 * * */24 4,5,4",
+  "out": "19 * * */24 4,5,4",
+  "apps": [
+   "19 * * */24 4,5,4",
+   "19 * * */24 4,5,4",
+   "19 * * */24 4,5,4",
+   "19 * * */24 4,5,4",
+   "19 * * */24 4,5,4",
+   "19 * * */24 4,5,4"
+  ]
+ },
+ {
+  "in": "* * * * 3,0,0",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "9/8 */29 * 4-10 3/6",
+  "out": "9/8 */29 * 4-10 3/6",
+  "apps": [
+   "9/8 */29 * 4-10 3/6",
+   "9/8 */29 * 4-10 3/6",
+   "9/8 */29 * 4-10 3/6",
+   "9/8 */29 * 4-10 3/6",
+   "9/8 */29 * 4-10 3/6",
+   "9/8 */29 * 4-10 3/6"
+  ]
+ },
+ {
+  "in": "37/12 * 30/2 5 */14",
+  "out": "37/12 * 30/2 5 */14",
+  "apps": [
+   "37/12 * 30/2 5 */14",
+   "37/12 * 30/2 5 */14",
+   "37/12 * 30/2 5 */14",
+   "37/12 * 30/2 5 */14",
+   "37/12 * 30/2 5 */14",
+   "37/12 * 30/2 5 */14"
+  ]
+ },
+ {
+  "in": "56 */15 * 2,1,6 3",
+  "out": "56 */15 * 2,1,6 3",
+  "apps": [
+   "56 */15 * 2,1,6 3",
+   "56 */15 * 2,1,6 3",
+   "56 */15 * 2,1,6 3",
+   "56 */15 * 2,1,6 3",
+   "56 */15 * 2,1,6 3",
+   "56 */15 * 2,1,6 3"
+  ]
+ },
+ {
+  "in": "* 0 * 4 3/7",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "58/3 19 6-15 3-10 *",
+  "out": "58/3 19 6-15 3-10 *",
+  "apps": [
+   "58/3 19 6-15 3-10 *",
+   "58/3 19 6-15 3-10 *",
+   "58/3 19 6-15 3-10 *",
+   "58/3 19 6-15 3-10 *",
+   "58/3 19 6-15 3-10 *",
+   "58/3 19 6-15 3-10 *"
+  ]
+ },
+ {
+  "in": "*/20 21 25 5-3 */17",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "* 3-11 * */20 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "11 * * * *",
+  "out": "11 * * * *",
+  "apps": [
+   "11 * * * *",
+   "11 * * * *",
+   "11 * * * *",
+   "11 * * * *",
+   "11 * * * *",
+   "11 * * * *"
+  ]
+ },
+ {
+  "in": "* 18/20 7/16 5,8,12 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 20-12 17,15,22 10 *",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "* * * */12 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "0 11,20,13 * * 0",
+  "out": "0 11,20,13 * * 0",
+  "apps": [
+   "5 11,20,13 * * 0",
+   "1 11,20,13 * * 0",
+   "8 11,20,13 * * 0",
+   "9 11,20,13 * * 0",
+   "3 11,20,13 * * 0",
+   "8 11,20,13 * * 0"
+  ]
+ },
+ {
+  "in": "17 */2 * * *",
+  "out": "17 */2 * * *",
+  "apps": [
+   "17 */2 * * *",
+   "17 */2 * * *",
+   "17 */2 * * *",
+   "17 */2 * * *",
+   "17 */2 * * *",
+   "17 */2 * * *"
+  ]
+ },
+ {
+  "in": "*/31 23 * * 1,1,8",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "39-41 * 17,15,21 * 1/13",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* * 9/18 * */22",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "18 */8 16-12 8,11,6 */8",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "54,53,19 * 28 */24 0/20",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "12 18 24 */28 */29",
+  "out": "12 18 24 */28 */29",
+  "apps": [
+   "12 18 24 */28 */29",
+   "12 18 24 */28 */29",
+   "12 18 24 */28 */29",
+   "12 18 24 */28 */29",
+   "12 18 24 */28 */29",
+   "12 18 24 */28 */29"
+  ]
+ },
+ {
+  "in": "*/24 * 2,1,30 8-3 *",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "25,9,36 15-3 20 2/20 7-2",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "* * 23 9,7,4 */5",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "17,40,52 9,11,11 7/16 * *",
+  "out": "17,40,52 9,11,11 7/16 * *",
+  "apps": [
+   "17,40,52 9,11,11 7/16 * *",
+   "17,40,52 9,11,11 7/16 * *",
+   "17,40,52 9,11,11 7/16 * *",
+   "17,40,52 9,11,11 7/16 * *",
+   "17,40,52 9,11,11 7/16 * *",
+   "17,40,52 9,11,11 7/16 * *"
+  ]
+ },
+ {
+  "in": "* * 11-22 * *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "8/12 13,3,15 * 10/7 2,0,8",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "* 6-10 11/2 * 1",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "36 7-16 7 12/18 *",
+  "out": "36 7-16 7 12/18 *",
+  "apps": [
+   "36 7-16 7 12/18 *",
+   "36 7-16 7 12/18 *",
+   "36 7-16 7 12/18 *",
+   "36 7-16 7 12/18 *",
+   "36 7-16 7 12/18 *",
+   "36 7-16 7 12/18 *"
+  ]
+ },
+ {
+  "in": "32,21,45 * 14/3 * 5",
+  "out": "32,21,45 * 14/3 * 5",
+  "apps": [
+   "32,21,45 * 14/3 * 5",
+   "32,21,45 * 14/3 * 5",
+   "32,21,45 * 14/3 * 5",
+   "32,21,45 * 14/3 * 5",
+   "32,21,45 * 14/3 * 5",
+   "32,21,45 * 14/3 * 5"
+  ]
+ },
+ {
+  "in": "* */21 */29 */14 */26",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* * */18 8,12,5 1-4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* */30 31 * 4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "12,53,38 */6 */23 */9 *",
+  "out": "12,53,38 */6 */23 */9 *",
+  "apps": [
+   "12,53,38 */6 */23 */9 *",
+   "12,53,38 */6 */23 */9 *",
+   "12,53,38 */6 */23 */9 *",
+   "12,53,38 */6 */23 */9 *",
+   "12,53,38 */6 */23 */9 *",
+   "12,53,38 */6 */23 */9 *"
+  ]
+ },
+ {
+  "in": "22-19 * 9/14 11-11 7",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "*/6 * 14 8 *",
+  "out": "*/6 * 14 8 *",
+  "apps": [
+   "5-59/6 * 14 8 *",
+   "1-59/6 * 14 8 *",
+   "2-59/6 * 14 8 *",
+   "3-59/6 * 14 8 *",
+   "3-59/6 * 14 8 *",
+   "2-59/6 * 14 8 *"
+  ]
+ },
+ {
+  "in": "31-6 * */16 4,5,7 *",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "37-38 */2 * 4/10 0-4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* * 7/20 6/9 5",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "8 * 13 * 0,6,3",
+  "out": "8 * 13 * 0,6,3",
+  "apps": [
+   "8 * 13 * 0,6,3",
+   "8 * 13 * 0,6,3",
+   "8 * 13 * 0,6,3",
+   "8 * 13 * 0,6,3",
+   "8 * 13 * 0,6,3",
+   "8 * 13 * 0,6,3"
+  ]
+ },
+ {
+  "in": "42-8 * 8 12 3-3",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "22/6 15,4,13 * * *",
+  "out": "22/6 15,4,13 * * *",
+  "apps": [
+   "22/6 15,4,13 * * *",
+   "22/6 15,4,13 * * *",
+   "22/6 15,4,13 * * *",
+   "22/6 15,4,13 * * *",
+   "22/6 15,4,13 * * *",
+   "22/6 15,4,13 * * *"
+  ]
+ },
+ {
+  "in": "* 19/16 * * */17",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/10 1/1 * 2 *",
+  "out": "*/10 1/1 * 2 *",
+  "apps": [
+   "5-59/10 1/1 * 2 *",
+   "1-59/10 1/1 * 2 *",
+   "8-59/10 1/1 * 2 *",
+   "9-59/10 1/1 * 2 *",
+   "3-59/10 1/1 * 2 *",
+   "8-59/10 1/1 * 2 *"
+  ]
+ },
+ {
+  "in": "* */31 7/2 4-5 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 17,4,10 * 3 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 14,21,21 15,28,16 2/16 6",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "52,0,13 22-12 23-20 7-7 5",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "* */29 5-17 8 6-6",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/31 20 */26 * */21",
+  "out": "*/31 20 */26 * */21",
+  "apps": [
+   "*/31 20 */26 * */21",
+   "*/31 20 */26 * */21",
+   "*/31 20 */26 * */21",
+   "*/31 20 */26 * */21",
+   "*/31 20 */26 * */21",
+   "*/31 20 */26 * */21"
+  ]
+ },
+ {
+  "in": "* 3-23 26/16 7 2",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "18,52,16 * */13 2-10 1,5,1",
+  "error": "That schedule can fire every 2 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "26/5 */28 * 3/12 7-7",
+  "out": "26/5 */28 * 3/12 7-7",
+  "apps": [
+   "26/5 */28 * 3/12 7-7",
+   "26/5 */28 * 3/12 7-7",
+   "26/5 */28 * 3/12 7-7",
+   "26/5 */28 * 3/12 7-7",
+   "26/5 */28 * 3/12 7-7",
+   "26/5 */28 * 3/12 7-7"
+  ]
+ },
+ {
+  "in": "* * 9,13,1 12/4 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* */8 17,3,31 5,13,8 *",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "3/10 * 1-2 */30 4",
+  "out": "3/10 * 1-2 */30 4",
+  "apps": [
+   "3/10 * 1-2 */30 4",
+   "3/10 * 1-2 */30 4",
+   "3/10 * 1-2 */30 4",
+   "3/10 * 1-2 */30 4",
+   "3/10 * 1-2 */30 4",
+   "3/10 * 1-2 */30 4"
+  ]
+ },
+ {
+  "in": "3 6,1,16 12/12 * 7",
+  "out": "3 6,1,16 12/12 * 7",
+  "apps": [
+   "3 6,1,16 12/12 * 7",
+   "3 6,1,16 12/12 * 7",
+   "3 6,1,16 12/12 * 7",
+   "3 6,1,16 12/12 * 7",
+   "3 6,1,16 12/12 * 7",
+   "3 6,1,16 12/12 * 7"
+  ]
+ },
+ {
+  "in": "*/28 */23 16/8 12-8 6,5,7",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "* * * * *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 22/10 8-23 */1 4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 6-0 10-30 3/13 3,7,0",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "32-6 23,15,13 * * 1-4",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "14/8 * 1 * 4-0",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "12 * 29 */12 *",
+  "out": "12 * 29 */12 *",
+  "apps": [
+   "12 * 29 */12 *",
+   "12 * 29 */12 *",
+   "12 * 29 */12 *",
+   "12 * 29 */12 *",
+   "12 * 29 */12 *",
+   "12 * 29 */12 *"
+  ]
+ },
+ {
+  "in": "0,20,32 * 20/17 8 6,5,0",
+  "out": "0,20,32 * 20/17 8 6,5,0",
+  "apps": [
+   "0,20,32 * 20/17 8 6,5,0",
+   "0,20,32 * 20/17 8 6,5,0",
+   "0,20,32 * 20/17 8 6,5,0",
+   "0,20,32 * 20/17 8 6,5,0",
+   "0,20,32 * 20/17 8 6,5,0",
+   "0,20,32 * 20/17 8 6,5,0"
+  ]
+ },
+ {
+  "in": "* 1 25/13 * *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "46/11 7-15 15,20,6 11 *",
+  "out": "46/11 7-15 15,20,6 11 *",
+  "apps": [
+   "46/11 7-15 15,20,6 11 *",
+   "46/11 7-15 15,20,6 11 *",
+   "46/11 7-15 15,20,6 11 *",
+   "46/11 7-15 15,20,6 11 *",
+   "46/11 7-15 15,20,6 11 *",
+   "46/11 7-15 15,20,6 11 *"
+  ]
+ },
+ {
+  "in": "32/4 * 28-13 2/7 *",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "19/1 13-20 1-31 * 1/4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* */3 * 8 2",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "43,12,1 8,11,14 29/1 1 *",
+  "out": "43,12,1 8,11,14 29/1 1 *",
+  "apps": [
+   "43,12,1 8,11,14 29/1 1 *",
+   "43,12,1 8,11,14 29/1 1 *",
+   "43,12,1 8,11,14 29/1 1 *",
+   "43,12,1 8,11,14 29/1 1 *",
+   "43,12,1 8,11,14 29/1 1 *",
+   "43,12,1 8,11,14 29/1 1 *"
+  ]
+ },
+ {
+  "in": "* 18 * 2/18 8,4,1",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "* 5,18,1 * */16 4/11",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "29/16 * 30 2/7 0/18",
+  "out": "29/16 * 30 2/7 0/18",
+  "apps": [
+   "29/16 * 30 2/7 0/18",
+   "29/16 * 30 2/7 0/18",
+   "29/16 * 30 2/7 0/18",
+   "29/16 * 30 2/7 0/18",
+   "29/16 * 30 2/7 0/18",
+   "29/16 * 30 2/7 0/18"
+  ]
+ },
+ {
+  "in": "50-7 8,0,7 * * *",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "* 21 * 1,3,6 3/15",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* * 7/18 * 2,4,3",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "2/4 7 * */1 */1",
+  "error": "That schedule can fire every 4 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "1/18 0,11,16 */25 */26 *",
+  "out": "1/18 0,11,16 */25 */26 *",
+  "apps": [
+   "1/18 0,11,16 */25 */26 *",
+   "1/18 0,11,16 */25 */26 *",
+   "1/18 0,11,16 */25 */26 *",
+   "1/18 0,11,16 */25 */26 *",
+   "1/18 0,11,16 */25 */26 *",
+   "1/18 0,11,16 */25 */26 *"
+  ]
+ },
+ {
+  "in": "3/18 * * * 7/8",
+  "out": "3/18 * * * 7/8",
+  "apps": [
+   "3/18 * * * 7/8",
+   "3/18 * * * 7/8",
+   "3/18 * * * 7/8",
+   "3/18 * * * 7/8",
+   "3/18 * * * 7/8",
+   "3/18 * * * 7/8"
+  ]
+ },
+ {
+  "in": "36/2 0,22,24 18,12,16 * */29",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "36 17-8 16 4,8,2 */27",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "17 18/14 12 */18 4,5,5",
+  "out": "17 18/14 12 */18 4,5,5",
+  "apps": [
+   "17 18/14 12 */18 4,5,5",
+   "17 18/14 12 */18 4,5,5",
+   "17 18/14 12 */18 4,5,5",
+   "17 18/14 12 */18 4,5,5",
+   "17 18/14 12 */18 4,5,5",
+   "17 18/14 12 */18 4,5,5"
+  ]
+ },
+ {
+  "in": "* */24 * * 6/14",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 11-22 * 1,1,2 3",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 21-13 25 10 7,2,1",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "9 */11 12-18 * *",
+  "out": "9 */11 12-18 * *",
+  "apps": [
+   "9 */11 12-18 * *",
+   "9 */11 12-18 * *",
+   "9 */11 12-18 * *",
+   "9 */11 12-18 * *",
+   "9 */11 12-18 * *",
+   "9 */11 12-18 * *"
+  ]
+ },
+ {
+  "in": "* 19-9 */8 12-2 */3",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "39 */30 16,14,14 5,5,1 3,2,0",
+  "out": "39 */30 16,14,14 5,5,1 3,2,0",
+  "apps": [
+   "39 */30 16,14,14 5,5,1 3,2,0",
+   "39 */30 16,14,14 5,5,1 3,2,0",
+   "39 */30 16,14,14 5,5,1 3,2,0",
+   "39 */30 16,14,14 5,5,1 3,2,0",
+   "39 */30 16,14,14 5,5,1 3,2,0",
+   "39 */30 16,14,14 5,5,1 3,2,0"
+  ]
+ },
+ {
+  "in": "56/7 */29 1-17 6/20 3,1,0",
+  "out": "56/7 */29 1-17 6/20 3,1,0",
+  "apps": [
+   "56/7 */29 1-17 6/20 3,1,0",
+   "56/7 */29 1-17 6/20 3,1,0",
+   "56/7 */29 1-17 6/20 3,1,0",
+   "56/7 */29 1-17 6/20 3,1,0",
+   "56/7 */29 1-17 6/20 3,1,0",
+   "56/7 */29 1-17 6/20 3,1,0"
+  ]
+ },
+ {
+  "in": "4-48 * 5 * */21",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "22 24,24,3 23 8-11 3-1",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "49,39,20 16/20 16-10 * *",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "13-11 6 10,4,25 4 0",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "58/5 17/4 * * 1,0,1",
+  "out": "58/5 17/4 * * 1,0,1",
+  "apps": [
+   "58/5 17/4 * * 1,0,1",
+   "58/5 17/4 * * 1,0,1",
+   "58/5 17/4 * * 1,0,1",
+   "58/5 17/4 * * 1,0,1",
+   "58/5 17/4 * * 1,0,1",
+   "58/5 17/4 * * 1,0,1"
+  ]
+ },
+ {
+  "in": "4/11 7/14 28 8-5 7-4",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "51,2,35 */18 29-2 */19 *",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "* * * 11-4 *",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "*/14 * * * 1/3",
+  "error": "That schedule can fire every 4 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* * * */3 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "31,54,6 16-3 8 * */5",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "* * 10/10 8 5",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 12-0 2 12-7 *",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "24 * 17/13 8,10,7 2-3",
+  "out": "24 * 17/13 8,10,7 2-3",
+  "apps": [
+   "24 * 17/13 8,10,7 2-3",
+   "24 * 17/13 8,10,7 2-3",
+   "24 * 17/13 8,10,7 2-3",
+   "24 * 17/13 8,10,7 2-3",
+   "24 * 17/13 8,10,7 2-3",
+   "24 * 17/13 8,10,7 2-3"
+  ]
+ },
+ {
+  "in": "3,43,51 16,10,9 18 5/1 *",
+  "out": "3,43,51 16,10,9 18 5/1 *",
+  "apps": [
+   "3,43,51 16,10,9 18 5/1 *",
+   "3,43,51 16,10,9 18 5/1 *",
+   "3,43,51 16,10,9 18 5/1 *",
+   "3,43,51 16,10,9 18 5/1 *",
+   "3,43,51 16,10,9 18 5/1 *",
+   "3,43,51 16,10,9 18 5/1 *"
+  ]
+ },
+ {
+  "in": "30 0 20,13,9 3-9 2/6",
+  "out": "30 0 20,13,9 3-9 2/6",
+  "apps": [
+   "30 0 20,13,9 3-9 2/6",
+   "30 0 20,13,9 3-9 2/6",
+   "30 0 20,13,9 3-9 2/6",
+   "30 0 20,13,9 3-9 2/6",
+   "30 0 20,13,9 3-9 2/6",
+   "30 0 20,13,9 3-9 2/6"
+  ]
+ },
+ {
+  "in": "*/4 */6 */20 12/15 1-7",
+  "error": "That schedule can fire every 4 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/13 11/8 26 * 0/14",
+  "out": "*/13 11/8 26 * 0/14",
+  "apps": [
+   "*/13 11/8 26 * 0/14",
+   "*/13 11/8 26 * 0/14",
+   "*/13 11/8 26 * 0/14",
+   "*/13 11/8 26 * 0/14",
+   "*/13 11/8 26 * 0/14",
+   "*/13 11/8 26 * 0/14"
+  ]
+ },
+ {
+  "in": "*/23 */13 28 7-12 6-6",
+  "out": "*/23 */13 28 7-12 6-6",
+  "apps": [
+   "*/23 */13 28 7-12 6-6",
+   "*/23 */13 28 7-12 6-6",
+   "*/23 */13 28 7-12 6-6",
+   "*/23 */13 28 7-12 6-6",
+   "*/23 */13 28 7-12 6-6",
+   "*/23 */13 28 7-12 6-6"
+  ]
+ },
+ {
+  "in": "*/7 * */31 11/1 7/20",
+  "error": "That schedule can fire every 4 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* */17 * 13,2,10 0-5",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "*/16 * * */5 3/17",
+  "out": "*/16 * * */5 3/17",
+  "apps": [
+   "*/16 * * */5 3/17",
+   "*/16 * * */5 3/17",
+   "*/16 * * */5 3/17",
+   "*/16 * * */5 3/17",
+   "*/16 * * */5 3/17",
+   "*/16 * * */5 3/17"
+  ]
+ },
+ {
+  "in": "*/1 17,13,19 * * 0/16",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "2/7 * */10 2-3 4-6",
+  "error": "That schedule can fire every 4 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "17,40,34 15/2 13,28,11 4,6,1 */11",
+  "out": "17,40,34 15/2 13,28,11 4,6,1 */11",
+  "apps": [
+   "17,40,34 15/2 13,28,11 4,6,1 */11",
+   "17,40,34 15/2 13,28,11 4,6,1 */11",
+   "17,40,34 15/2 13,28,11 4,6,1 */11",
+   "17,40,34 15/2 13,28,11 4,6,1 */11",
+   "17,40,34 15/2 13,28,11 4,6,1 */11",
+   "17,40,34 15/2 13,28,11 4,6,1 */11"
+  ]
+ },
+ {
+  "in": "26-57 */13 9,16,31 * 5/19",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "18 22,3,15 * 4,5,7 */28",
+  "out": "18 22,3,15 * 4,5,7 */28",
+  "apps": [
+   "18 22,3,15 * 4,5,7 */28",
+   "18 22,3,15 * 4,5,7 */28",
+   "18 22,3,15 * 4,5,7 */28",
+   "18 22,3,15 * 4,5,7 */28",
+   "18 22,3,15 * 4,5,7 */28",
+   "18 22,3,15 * 4,5,7 */28"
+  ]
+ },
+ {
+  "in": "42 17/9 29,23,27 3/20 5-2",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "* 2 19 7,12,9 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "33/4 8,17,11 * 3/5 0,0,0",
+  "error": "That schedule can fire every 4 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/19 */17 * * 4-0",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "41-49 * */28 * *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 11,12,23 */9 5/20 6/1",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "15,3,37 7 21-27 * */18",
+  "out": "15,3,37 7 21-27 * */18",
+  "apps": [
+   "15,3,37 7 21-27 * */18",
+   "15,3,37 7 21-27 * */18",
+   "15,3,37 7 21-27 * */18",
+   "15,3,37 7 21-27 * */18",
+   "15,3,37 7 21-27 * */18",
+   "15,3,37 7 21-27 * */18"
+  ]
+ },
+ {
+  "in": "28 * * 11-5 *",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "25/10 */5 27/16 12/10 */6",
+  "out": "25/10 */5 27/16 12/10 */6",
+  "apps": [
+   "25/10 */5 27/16 12/10 */6",
+   "25/10 */5 27/16 12/10 */6",
+   "25/10 */5 27/16 12/10 */6",
+   "25/10 */5 27/16 12/10 */6",
+   "25/10 */5 27/16 12/10 */6",
+   "25/10 */5 27/16 12/10 */6"
+  ]
+ },
+ {
+  "in": "*/15 19 27-12 * 7-7",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "36-40 * 20 * 3-0",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "* * * */16 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 6,16,2 */1 */4 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/21 * 31-29 */21 1/15",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "49,44,20 15-7 19,10,2 9/13 7-6",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "28/15 * 5-11 7,13,4 3-4",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "50-37 19/16 17,16,9 */7 0-7",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "4 9 27-25 2-6 *",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "* 15/8 26-6 * 4-1",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "* 13,24,10 */31 11/13 *",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "* 9,12,14 * * 3,8,1",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "*/23 */15 23 */10 7,4,0",
+  "out": "*/23 */15 23 */10 7,4,0",
+  "apps": [
+   "*/23 */15 23 */10 7,4,0",
+   "*/23 */15 23 */10 7,4,0",
+   "*/23 */15 23 */10 7,4,0",
+   "*/23 */15 23 */10 7,4,0",
+   "*/23 */15 23 */10 7,4,0",
+   "*/23 */15 23 */10 7,4,0"
+  ]
+ },
+ {
+  "in": "* */19 31,32,31 8-9 */31",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "19/9 * * * 3/3",
+  "out": "19/9 * * * 3/3",
+  "apps": [
+   "19/9 * * * 3/3",
+   "19/9 * * * 3/3",
+   "19/9 * * * 3/3",
+   "19/9 * * * 3/3",
+   "19/9 * * * 3/3",
+   "19/9 * * * 3/3"
+  ]
+ },
+ {
+  "in": "43-26 8-19 19-9 * 2",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "*/27 * * * 3/12",
+  "out": "*/27 * * * 3/12",
+  "apps": [
+   "*/27 * * * 3/12",
+   "*/27 * * * 3/12",
+   "*/27 * * * 3/12",
+   "*/27 * * * 3/12",
+   "*/27 * * * 3/12",
+   "*/27 * * * 3/12"
+  ]
+ },
+ {
+  "in": "* 23-5 2-20 * 5",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "* 3-12 20/6 1 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "57/9 */9 30,24,24 10,6,5 2",
+  "out": "57/9 */9 30,24,24 10,6,5 2",
+  "apps": [
+   "57/9 */9 30,24,24 10,6,5 2",
+   "57/9 */9 30,24,24 10,6,5 2",
+   "57/9 */9 30,24,24 10,6,5 2",
+   "57/9 */9 30,24,24 10,6,5 2",
+   "57/9 */9 30,24,24 10,6,5 2",
+   "57/9 */9 30,24,24 10,6,5 2"
+  ]
+ },
+ {
+  "in": "58/20 */23 23-14 5,9,8 7-0",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "48/8 3-18 23-13 10-5 *",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "37,23,34 * * * 5-3",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "* 16,9,8 14,4,23 * *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/4 */30 15 1/16 7-5",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "* 19/11 4-7 * *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "2-40 14-18 29-1 * 6",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "51 */8 26-21 10,13,4 0-1",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "*/24 9-20 9,6,19 * *",
+  "out": "*/24 9-20 9,6,19 * *",
+  "apps": [
+   "*/24 9-20 9,6,19 * *",
+   "*/24 9-20 9,6,19 * *",
+   "*/24 9-20 9,6,19 * *",
+   "*/24 9-20 9,6,19 * *",
+   "*/24 9-20 9,6,19 * *",
+   "*/24 9-20 9,6,19 * *"
+  ]
+ },
+ {
+  "in": "* */30 7-10 10-5 */23",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "* 17-17 1-24 6,6,12 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/3 */15 */23 8,7,8 */16",
+  "error": "That schedule can fire every 3 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* * 11 3-9 3/10",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "16 * 14-23 * *",
+  "out": "16 * 14-23 * *",
+  "apps": [
+   "16 * 14-23 * *",
+   "16 * 14-23 * *",
+   "16 * 14-23 * *",
+   "16 * 14-23 * *",
+   "16 * 14-23 * *",
+   "16 * 14-23 * *"
+  ]
+ },
+ {
+  "in": "40-18 * 24 * 7",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "* 3,18,24 18 * */7",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "25,42,56 17/13 * */18 *",
+  "out": "25,42,56 17/13 * */18 *",
+  "apps": [
+   "25,42,56 17/13 * */18 *",
+   "25,42,56 17/13 * */18 *",
+   "25,42,56 17/13 * */18 *",
+   "25,42,56 17/13 * */18 *",
+   "25,42,56 17/13 * */18 *",
+   "25,42,56 17/13 * */18 *"
+  ]
+ },
+ {
+  "in": "12,31,48 * 8,13,21 12 */19",
+  "out": "12,31,48 * 8,13,21 12 */19",
+  "apps": [
+   "12,31,48 * 8,13,21 12 */19",
+   "12,31,48 * 8,13,21 12 */19",
+   "12,31,48 * 8,13,21 12 */19",
+   "12,31,48 * 8,13,21 12 */19",
+   "12,31,48 * 8,13,21 12 */19",
+   "12,31,48 * 8,13,21 12 */19"
+  ]
+ },
+ {
+  "in": "5-19 * 8,32,4 * 0",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "*/12 0 28-8 5,7,7 *",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "51-48 19-4 * 11/1 3,1,6",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "* */21 */13 11 2",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* */24 */18 * 4,2,5",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 23-3 */9 8-1 */10",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "* */31 24-12 */13 0-7",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "* 8/5 13,1,23 12,9,13 *",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "* * * * */6",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 14,7,4 23/16 7 3,4,4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "52/13 14 1-27 * 5,0,5",
+  "out": "52/13 14 1-27 * 5,0,5",
+  "apps": [
+   "52/13 14 1-27 * 5,0,5",
+   "52/13 14 1-27 * 5,0,5",
+   "52/13 14 1-27 * 5,0,5",
+   "52/13 14 1-27 * 5,0,5",
+   "52/13 14 1-27 * 5,0,5",
+   "52/13 14 1-27 * 5,0,5"
+  ]
+ },
+ {
+  "in": "6-44 * 7-23 * *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "51-13 */24 */7 * 4",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "30 * */20 4,4,4 3,8,5",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "7,36,42 * 18,31,17 */20 *",
+  "out": "7,36,42 * 18,31,17 */20 *",
+  "apps": [
+   "7,36,42 * 18,31,17 */20 *",
+   "7,36,42 * 18,31,17 */20 *",
+   "7,36,42 * 18,31,17 */20 *",
+   "7,36,42 * 18,31,17 */20 *",
+   "7,36,42 * 18,31,17 */20 *",
+   "7,36,42 * 18,31,17 */20 *"
+  ]
+ },
+ {
+  "in": "* 12 * */10 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/10 */12 */12 4-7 3,2,6",
+  "out": "*/10 */12 */12 4-7 3,2,6",
+  "apps": [
+   "5-59/10 */12 */12 4-7 3,2,6",
+   "1-59/10 */12 */12 4-7 3,2,6",
+   "8-59/10 */12 */12 4-7 3,2,6",
+   "9-59/10 */12 */12 4-7 3,2,6",
+   "3-59/10 */12 */12 4-7 3,2,6",
+   "8-59/10 */12 */12 4-7 3,2,6"
+  ]
+ },
+ {
+  "in": "* * */17 9 5-1",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "*/11 */16 * * *",
+  "out": "*/11 */16 * * *",
+  "apps": [
+   "*/11 */16 * * *",
+   "*/11 */16 * * *",
+   "*/11 */16 * * *",
+   "*/11 */16 * * *",
+   "*/11 */16 * * *",
+   "*/11 */16 * * *"
+  ]
+ },
+ {
+  "in": "32/19 18 * 12/15 4-2",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "*/25 4 19-10 8,11,2 5/7",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "16 7 11,2,18 10/20 *",
+  "out": "16 7 11,2,18 10/20 *",
+  "apps": [
+   "16 7 11,2,18 10/20 *",
+   "16 7 11,2,18 10/20 *",
+   "16 7 11,2,18 10/20 *",
+   "16 7 11,2,18 10/20 *",
+   "16 7 11,2,18 10/20 *",
+   "16 7 11,2,18 10/20 *"
+  ]
+ },
+ {
+  "in": "* 4,4,9 4-11 * 7",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "15-34 * * 3,1,9 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* * 8/20 10/13 3",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 14 */17 5/10 2-2",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* */19 * 1,3,3 7",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 21/3 */14 * 7,2,0",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 14-18 7/15 11 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "10,8,34 12/6 * 11-12 *",
+  "error": "That schedule can fire every 2 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "49 * 18,3,10 7,11,10 7-5",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "* */24 * 8 */25",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "24-48 * */19 10/16 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 6-16 28 7 5-1",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "*/26 */14 */10 3-1 6,4,6",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "43-35 * 28,19,16 * 1/11",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "46-37 16,19,18 * 5 1,2,6",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "40 */20 26-21 * *",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "17 * */9 */31 3",
+  "out": "17 * */9 */31 3",
+  "apps": [
+   "17 * */9 */31 3",
+   "17 * */9 */31 3",
+   "17 * */9 */31 3",
+   "17 * */9 */31 3",
+   "17 * */9 */31 3",
+   "17 * */9 */31 3"
+  ]
+ },
+ {
+  "in": "* 18-19 * 2 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 23 * 1 5",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/31 7 27/16 8 1",
+  "out": "*/31 7 27/16 8 1",
+  "apps": [
+   "*/31 7 27/16 8 1",
+   "*/31 7 27/16 8 1",
+   "*/31 7 27/16 8 1",
+   "*/31 7 27/16 8 1",
+   "*/31 7 27/16 8 1",
+   "*/31 7 27/16 8 1"
+  ]
+ },
+ {
+  "in": "46-44 1/6 14-12 */5 */21",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "* 22/10 */9 * 2",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/12 9 * * 3/16",
+  "out": "*/12 9 * * 3/16",
+  "apps": [
+   "5-59/12 9 * * 3/16",
+   "1-59/12 9 * * 3/16",
+   "8-59/12 9 * * 3/16",
+   "9-59/12 9 * * 3/16",
+   "3-59/12 9 * * 3/16",
+   "8-59/12 9 * * 3/16"
+  ]
+ },
+ {
+  "in": "* 3 */21 11 4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "58,29,16 */19 * 5-2 5",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "23 */18 13/4 */12 4",
+  "out": "23 */18 13/4 */12 4",
+  "apps": [
+   "23 */18 13/4 */12 4",
+   "23 */18 13/4 */12 4",
+   "23 */18 13/4 */12 4",
+   "23 */18 13/4 */12 4",
+   "23 */18 13/4 */12 4",
+   "23 */18 13/4 */12 4"
+  ]
+ },
+ {
+  "in": "2,37,29 * 16/16 * 1,0,1",
+  "out": "2,37,29 * 16/16 * 1,0,1",
+  "apps": [
+   "2,37,29 * 16/16 * 1,0,1",
+   "2,37,29 * 16/16 * 1,0,1",
+   "2,37,29 * 16/16 * 1,0,1",
+   "2,37,29 * 16/16 * 1,0,1",
+   "2,37,29 * 16/16 * 1,0,1",
+   "2,37,29 * 16/16 * 1,0,1"
+  ]
+ },
+ {
+  "in": "31-59 * * 2,1,11 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "19-33 * 28 * 4-4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "19 15/5 * * 6-2",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "30 8/5 */26 2 1/19",
+  "out": "30 8/5 */26 2 1/19",
+  "apps": [
+   "30 8/5 */26 2 1/19",
+   "30 8/5 */26 2 1/19",
+   "30 8/5 */26 2 1/19",
+   "30 8/5 */26 2 1/19",
+   "30 8/5 */26 2 1/19",
+   "30 8/5 */26 2 1/19"
+  ]
+ },
+ {
+  "in": "*/26 * 30,28,8 7,12,7 5",
+  "out": "*/26 * 30,28,8 7,12,7 5",
+  "apps": [
+   "*/26 * 30,28,8 7,12,7 5",
+   "*/26 * 30,28,8 7,12,7 5",
+   "*/26 * 30,28,8 7,12,7 5",
+   "*/26 * 30,28,8 7,12,7 5",
+   "*/26 * 30,28,8 7,12,7 5",
+   "*/26 * 30,28,8 7,12,7 5"
+  ]
+ },
+ {
+  "in": "* 15 * 5,12,4 0",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* * * 8,11,3 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 21,5,11 */9 9/12 2-0",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "38/5 18,24,24 11/8 12/2 5-4",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "* 14,24,21 20-3 */7 3/13",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "50,14,9 21-10 * * *",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "51/18 6 16,32,27 12 3/15",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "* */7 18 8/14 3/20",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/7 7-6 23/17 4 6/10",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "7/18 4 */17 8-12 2",
+  "out": "7/18 4 */17 8-12 2",
+  "apps": [
+   "7/18 4 */17 8-12 2",
+   "7/18 4 */17 8-12 2",
+   "7/18 4 */17 8-12 2",
+   "7/18 4 */17 8-12 2",
+   "7/18 4 */17 8-12 2",
+   "7/18 4 */17 8-12 2"
+  ]
+ },
+ {
+  "in": "* * 24/8 11-8 *",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "44/6 * */13 * 6-2",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "* 8-2 */26 * */18",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "* */10 7,10,1 3,12,10 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "25,57,14 22-7 * 6,8,2 1,6,5",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "52/8 */17 * * 4,0,0",
+  "out": "52/8 */17 * * 4,0,0",
+  "apps": [
+   "52/8 */17 * * 4,0,0",
+   "52/8 */17 * * 4,0,0",
+   "52/8 */17 * * 4,0,0",
+   "52/8 */17 * * 4,0,0",
+   "52/8 */17 * * 4,0,0",
+   "52/8 */17 * * 4,0,0"
+  ]
+ },
+ {
+  "in": "* * */15 */27 4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "28,50,2 1/5 24/20 */31 */28",
+  "out": "28,50,2 1/5 24/20 */31 */28",
+  "apps": [
+   "28,50,2 1/5 24/20 */31 */28",
+   "28,50,2 1/5 24/20 */31 */28",
+   "28,50,2 1/5 24/20 */31 */28",
+   "28,50,2 1/5 24/20 */31 */28",
+   "28,50,2 1/5 24/20 */31 */28",
+   "28,50,2 1/5 24/20 */31 */28"
+  ]
+ },
+ {
+  "in": "* 8-5 * 1 */16",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "11/20 * 20,8,14 * 6/5",
+  "out": "11/20 * 20,8,14 * 6/5",
+  "apps": [
+   "11/20 * 20,8,14 * 6/5",
+   "11/20 * 20,8,14 * 6/5",
+   "11/20 * 20,8,14 * 6/5",
+   "11/20 * 20,8,14 * 6/5",
+   "11/20 * 20,8,14 * 6/5",
+   "11/20 * 20,8,14 * 6/5"
+  ]
+ },
+ {
+  "in": "18,6,5 5-13 31,12,26 11/12 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 17 * * 5",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "59,37,48 16,13,22 9-26 11 0",
+  "out": "59,37,48 16,13,22 9-26 11 0",
+  "apps": [
+   "59,37,48 16,13,22 9-26 11 0",
+   "59,37,48 16,13,22 9-26 11 0",
+   "59,37,48 16,13,22 9-26 11 0",
+   "59,37,48 16,13,22 9-26 11 0",
+   "59,37,48 16,13,22 9-26 11 0",
+   "59,37,48 16,13,22 9-26 11 0"
+  ]
+ },
+ {
+  "in": "*/14 11-2 * 2,4,10 */18",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "8 8-20 * */10 7,1,0",
+  "out": "8 8-20 * */10 7,1,0",
+  "apps": [
+   "8 8-20 * */10 7,1,0",
+   "8 8-20 * */10 7,1,0",
+   "8 8-20 * */10 7,1,0",
+   "8 8-20 * */10 7,1,0",
+   "8 8-20 * */10 7,1,0",
+   "8 8-20 * */10 7,1,0"
+  ]
+ },
+ {
+  "in": "44/11 2-22 10-20 * 7/8",
+  "out": "44/11 2-22 10-20 * 7/8",
+  "apps": [
+   "44/11 2-22 10-20 * 7/8",
+   "44/11 2-22 10-20 * 7/8",
+   "44/11 2-22 10-20 * 7/8",
+   "44/11 2-22 10-20 * 7/8",
+   "44/11 2-22 10-20 * 7/8",
+   "44/11 2-22 10-20 * 7/8"
+  ]
+ },
+ {
+  "in": "44/19 */4 * 9-10 2-2",
+  "out": "44/19 */4 * 9-10 2-2",
+  "apps": [
+   "44/19 */4 * 9-10 2-2",
+   "44/19 */4 * 9-10 2-2",
+   "44/19 */4 * 9-10 2-2",
+   "44/19 */4 * 9-10 2-2",
+   "44/19 */4 * 9-10 2-2",
+   "44/19 */4 * 9-10 2-2"
+  ]
+ },
+ {
+  "in": "54 17/4 14-10 6,9,8 *",
+  "error": "The day of month field is out of range (1-31)."
+ },
+ {
+  "in": "* 17 */6 * 1,0,6",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 18,0,9 * 4,1,3 */17",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "16/16 * 3,29,11 11 0/14",
+  "out": "16/16 * 3,29,11 11 0/14",
+  "apps": [
+   "16/16 * 3,29,11 11 0/14",
+   "16/16 * 3,29,11 11 0/14",
+   "16/16 * 3,29,11 11 0/14",
+   "16/16 * 3,29,11 11 0/14",
+   "16/16 * 3,29,11 11 0/14",
+   "16/16 * 3,29,11 11 0/14"
+  ]
+ },
+ {
+  "in": "15,52,31 21,16,9 * * 3",
+  "out": "15,52,31 21,16,9 * * 3",
+  "apps": [
+   "15,52,31 21,16,9 * * 3",
+   "15,52,31 21,16,9 * * 3",
+   "15,52,31 21,16,9 * * 3",
+   "15,52,31 21,16,9 * * 3",
+   "15,52,31 21,16,9 * * 3",
+   "15,52,31 21,16,9 * * 3"
+  ]
+ },
+ {
+  "in": "* 21 * 10-11 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "39 3,6,22 * 7 *",
+  "out": "39 3,6,22 * 7 *",
+  "apps": [
+   "39 3,6,22 * 7 *",
+   "39 3,6,22 * 7 *",
+   "39 3,6,22 * 7 *",
+   "39 3,6,22 * 7 *",
+   "39 3,6,22 * 7 *",
+   "39 3,6,22 * 7 *"
+  ]
+ },
+ {
+  "in": "*/21 */15 */14 3 *",
+  "out": "*/21 */15 */14 3 *",
+  "apps": [
+   "*/21 */15 */14 3 *",
+   "*/21 */15 */14 3 *",
+   "*/21 */15 */14 3 *",
+   "*/21 */15 */14 3 *",
+   "*/21 */15 */14 3 *",
+   "*/21 */15 */14 3 *"
+  ]
+ },
+ {
+  "in": "* * 2/4 2 *",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "4,19,38 10,9,8 */20 3-2 4-7",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "57/11 6 12-22 12-9 *",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "58,38,49 * 26 */29 2,8,1",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "60,17,22 20 5,23,27 */30 7,2,5",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "11/17 5/6 26,30,15 9 *",
+  "out": "11/17 5/6 26,30,15 9 *",
+  "apps": [
+   "11/17 5/6 26,30,15 9 *",
+   "11/17 5/6 26,30,15 9 *",
+   "11/17 5/6 26,30,15 9 *",
+   "11/17 5/6 26,30,15 9 *",
+   "11/17 5/6 26,30,15 9 *",
+   "11/17 5/6 26,30,15 9 *"
+  ]
+ },
+ {
+  "in": "45/7 */25 * 12/2 *",
+  "out": "45/7 */25 * 12/2 *",
+  "apps": [
+   "45/7 */25 * 12/2 *",
+   "45/7 */25 * 12/2 *",
+   "45/7 */25 * 12/2 *",
+   "45/7 */25 * 12/2 *",
+   "45/7 */25 * 12/2 *",
+   "45/7 */25 * 12/2 *"
+  ]
+ },
+ {
+  "in": "24/6 */27 * 1 3",
+  "out": "24/6 */27 * 1 3",
+  "apps": [
+   "24/6 */27 * 1 3",
+   "24/6 */27 * 1 3",
+   "24/6 */27 * 1 3",
+   "24/6 */27 * 1 3",
+   "24/6 */27 * 1 3",
+   "24/6 */27 * 1 3"
+  ]
+ },
+ {
+  "in": "* 11/9 */15 * 8,0,1",
+  "error": "The day of week field is out of range (0-7)."
+ },
+ {
+  "in": "*/4 1,19,16 24/8 11-2 */29",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "57-13 14 * * */12",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "36,50,32 */21 * 5 *",
+  "error": "That schedule can fire every 4 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 1/7 15/19 13,8,6 7/4",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "33 */14 31,24,10 11,7,11 */4",
+  "out": "33 */14 31,24,10 11,7,11 */4",
+  "apps": [
+   "33 */14 31,24,10 11,7,11 */4",
+   "33 */14 31,24,10 11,7,11 */4",
+   "33 */14 31,24,10 11,7,11 */4",
+   "33 */14 31,24,10 11,7,11 */4",
+   "33 */14 31,24,10 11,7,11 */4",
+   "33 */14 31,24,10 11,7,11 */4"
+  ]
+ },
+ {
+  "in": "* 14-12 10,15,4 3-5 */28",
+  "error": "The hour field is out of range (0-23)."
+ },
+ {
+  "in": "*/10 21,13,22 5/17 4,2,10 *",
+  "out": "*/10 21,13,22 5/17 4,2,10 *",
+  "apps": [
+   "5-59/10 21,13,22 5/17 4,2,10 *",
+   "1-59/10 21,13,22 5/17 4,2,10 *",
+   "8-59/10 21,13,22 5/17 4,2,10 *",
+   "9-59/10 21,13,22 5/17 4,2,10 *",
+   "3-59/10 21,13,22 5/17 4,2,10 *",
+   "8-59/10 21,13,22 5/17 4,2,10 *"
+  ]
+ },
+ {
+  "in": "*/27 * 21,9,19 */1 3",
+  "out": "*/27 * 21,9,19 */1 3",
+  "apps": [
+   "*/27 * 21,9,19 */1 3",
+   "*/27 * 21,9,19 */1 3",
+   "*/27 * 21,9,19 */1 3",
+   "*/27 * 21,9,19 */1 3",
+   "*/27 * 21,9,19 */1 3",
+   "*/27 * 21,9,19 */1 3"
+  ]
+ },
+ {
+  "in": "28-30 * * * */28",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 0 */31 * 4",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "* 7-11 23,16,5 * 0-3",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "56-24 * */2 8/15 7",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "15,6,13 * 5,28,11 * 6",
+  "error": "That schedule can fire every 2 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "32 */30 22/15 8 *",
+  "out": "32 */30 22/15 8 *",
+  "apps": [
+   "32 */30 22/15 8 *",
+   "32 */30 22/15 8 *",
+   "32 */30 22/15 8 *",
+   "32 */30 22/15 8 *",
+   "32 */30 22/15 8 *",
+   "32 */30 22/15 8 *"
+  ]
+ },
+ {
+  "in": "13,48,22 15 * 9-10 6/12",
+  "out": "13,48,22 15 * 9-10 6/12",
+  "apps": [
+   "13,48,22 15 * 9-10 6/12",
+   "13,48,22 15 * 9-10 6/12",
+   "13,48,22 15 * 9-10 6/12",
+   "13,48,22 15 * 9-10 6/12",
+   "13,48,22 15 * 9-10 6/12",
+   "13,48,22 15 * 9-10 6/12"
+  ]
+ },
+ {
+  "in": "14-1 * 1/11 * 6,5,7",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "* 8,12,19 * 4/19 */30",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "*/13 */11 * * 1/4",
+  "out": "*/13 */11 * * 1/4",
+  "apps": [
+   "*/13 */11 * * 1/4",
+   "*/13 */11 * * 1/4",
+   "*/13 */11 * * 1/4",
+   "*/13 */11 * * 1/4",
+   "*/13 */11 * * 1/4",
+   "*/13 */11 * * 1/4"
+  ]
+ },
+ {
+  "in": "57-55 * */24 * 3,4,4",
+  "error": "The minute field is out of range (0-59)."
+ },
+ {
+  "in": "29,45,44 * * 3/20 2",
+  "error": "That schedule can fire every 1 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "3 15 */27 * 5,7,4",
+  "out": "3 15 */27 * 5,7,4",
+  "apps": [
+   "3 15 */27 * 5,7,4",
+   "3 15 */27 * 5,7,4",
+   "3 15 */27 * 5,7,4",
+   "3 15 */27 * 5,7,4",
+   "3 15 */27 * 5,7,4",
+   "3 15 */27 * 5,7,4"
+  ]
+ },
+ {
+  "in": "52/12 21 9/6 */13 3,7,5",
+  "out": "52/12 21 9/6 */13 3,7,5",
+  "apps": [
+   "52/12 21 9/6 */13 3,7,5",
+   "52/12 21 9/6 */13 3,7,5",
+   "52/12 21 9/6 */13 3,7,5",
+   "52/12 21 9/6 */13 3,7,5",
+   "52/12 21 9/6 */13 3,7,5",
+   "52/12 21 9/6 */13 3,7,5"
+  ]
+ },
+ {
+  "in": "14-33 * 5,7,4 9-8 *",
+  "error": "The month field is out of range (1-12)."
+ },
+ {
+  "in": "34/2 12/9 7,6,12 8/9 3,1,3",
+  "error": "That schedule can fire every 2 minute(s). The shortest allowed interval is 5 minutes."
+ },
+ {
+  "in": "59-41 1/8 * 8-9 *",
+  "error": "The minute field is out of range (0-59)."
+ }
+]

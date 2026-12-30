@@ -121,7 +121,7 @@ func Render(c *config.Config, a *App) []any {
 	binding := with(object("rbac.authorization.k8s.io/v1", "RoleBinding", "picopaas-platform", a.ID), M{
 		"subjects": []any{M{"kind": "ServiceAccount", "name": "picopaas", "namespace": "picopaas-system"}},
 		"roleRef":  M{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "picopaas-app-ns"}})
-	out := []any{ns, binding, quota(a), limitRange(a)}
+	out := []any{ns, binding, Quota(a), limitRange(a)}
 	out = append(out, policies(&c.Cluster, a)...)
 	out = append(out, with(object("v1", "Secret", envSecret(a.ID), a.ID), M{"type": "Opaque", "stringData": labels(a.Env)}))
 	own := M{"app": Name(a.ID)}
@@ -182,7 +182,8 @@ func (a *App) Widen(u Used) bool {
 		u.EphemeralMi+l.EphemeralMi > slots*l.EphemeralMi+bk.EphemeralMi || u.Pods+1 > pods
 }
 
-func quota(a *App) M {
+// Quota is what an app's namespace may use.
+func Quota(a *App) M {
 	slots, l, u := a.Slots(), a.Limits, a.Used
 	cpu, mem, eph := max(slots*l.CPULimitM, u.CPUM+l.CPULimitM), max(slots*l.MemLimitMi, u.MemMi+l.MemLimitMi), max(slots*l.EphemeralMi, u.EphemeralMi+l.EphemeralMi)
 	pods, services := max(slots, u.Pods+1), int64(1)

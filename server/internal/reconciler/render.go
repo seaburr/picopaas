@@ -67,34 +67,36 @@ func withScheme(endpoint string) string {
 	return endpoint
 }
 
-// references are the values that an app's env vars can refer to.
-func (r *Reconciler) references(d *store.Deploy) (map[string]string, error) {
+// references are the values that an app's env vars can refer to. With an error, those that can't be read are missing.
+func (r *Reconciler) references(d *store.Deploy) (out map[string]string, err error) {
 	u := URL(r.cfg, d.App)
-	out := map[string]string{"app.url": u, "app.host": strings.TrimPrefix(u, "https://")}
+	out = map[string]string{"app.url": u, "app.host": strings.TrimPrefix(u, "https://")}
+	add := func(of, token string, values func(secret string) map[string]string) {
+		secret, bad := r.box.Decrypt(token)
+		if bad != nil {
+			err = errUnreadable
+			return
+		}
+		for k, v := range values(secret) {
+			out[of+k] = v
+		}
+	}
 	if b := d.Database; b != nil && d.WantDB {
-		password, err := r.box.Decrypt(b.Token)
-		if err != nil {
-			return nil, errUnreadable
-		}
-		ca, file, tls := b.Server.CA.String, "", "off"
-		if ca != "" {
-			file, tls = config.DBCAMountDir+"/"+config.DBCAFileName, "required"
-		}
-		for k, v := range map[string]string{"host": b.Server.Host, "port": strconv.FormatInt(b.Server.Port, 10), "name": b.Name, "user": b.User, "password": password,
-			"url": databaseURL(b, password), "ca_cert": ca, "ca_cert_body": certificateBody(ca), "ca_file": file, "tls": tls} {
-			out["db."+k] = v
-		}
+		add("db.", b.Token, func(password string) map[string]string {
+			ca, file, tls := b.Server.CA.String, "", "off"
+			if ca != "" {
+				file, tls = config.DBCAMountDir+"/"+config.DBCAFileName, "required"
+			}
+			return map[string]string{"host": b.Server.Host, "port": strconv.FormatInt(b.Server.Port, 10), "name": b.Name, "user": b.User, "password": password,
+				"url": databaseURL(b, password), "ca_cert": ca, "ca_cert_body": certificateBody(ca), "ca_file": file, "tls": tls}
+		})
 	}
 	if b := d.Bucket; b != nil && d.WantStorage {
-		secret, err := r.box.Decrypt(b.Token)
-		if err != nil {
-			return nil, errUnreadable
-		}
-		for k, v := range map[string]string{"endpoint": withScheme(b.Endpoint), "region": b.Region, "bucket": b.Name, "access_key": b.KeyID, "secret_key": secret} {
-			out["storage."+k] = v
-		}
+		add("storage.", b.Token, func(secret string) map[string]string {
+			return map[string]string{"endpoint": withScheme(b.Endpoint), "region": b.Region, "bucket": b.Name, "access_key": b.KeyID, "secret_key": secret}
+		})
 	}
-	return out, nil
+	return out, err
 }
 
 // environment is what the app's containers get.

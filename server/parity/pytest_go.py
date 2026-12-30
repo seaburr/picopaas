@@ -149,7 +149,7 @@ def _ask(service, method, args):
     from app import dependencies
     from app.main import app
     from app.routers import apps
-    known = {"kube": dependencies.get_kube, "registry": dependencies.get_registry, "store": apps.get_object_store}
+    known = {"notifier": dependencies.get_notifier, "resolver": dependencies.get_notify_resolver, "kube": dependencies.get_kube, "registry": dependencies.get_registry, "store": apps.get_object_store}
     of = known.get(service, apps.get_mysql_admin_factory)
     fake = app.dependency_overrides.get(of, _registry if service == "registry" else of)()
     if service in ("mysql", "pg"):
@@ -158,9 +158,20 @@ def _ask(service, method, args):
             app_id, password, locked = args
             r = fake.set_read_only(app_id, True, password or None, **({"hard": locked} if service == "pg" else {}))
             return {"Listed": r["listed"], "Killed": r["killed"], "Failed": r["failed"], "ListFailed": r["list_error"], "Path": r.get("path", "")}
+    if method == "resolve":
+        return fake(args[0])
+    if method == "post":
+        return fake.post(args[0], args[1].encode(), args[2])
     if method == "delete_key":
         return fake.delete_key(next((a for a, keys in fake.valid_keys.items() if args[0] in keys), 0), args[0])
     r = getattr(fake, method)(*args)
+    if method == "list_jobs":
+        return [{"Name": j["name"], "Kind": j["kind"], "Ref": j["ref_id"], "Created": _utc(j["created_at"]), "Started": _utc(j["started_at"]), "Finished": _utc(j["finished_at"]),
+                 "Phase": j["phase"], "Reason": j["reason"], "ExitCode": j["exit_code"]} for j in r]
+    if method == "list_cronjobs":
+        return [{"Name": j["name"], "Ref": j["ref_id"], "Suspend": j["suspend"]} for j in r]
+    if method == "get_used_limits":
+        return r and {"CPUM": r.get("cpu_m", 0), "MemMi": r.get("mem_mi", 0), "EphemeralMi": r.get("ephemeral_mi", 0), "Pods": r.get("pods", 0)}
     if method == "pod_infos":
         return [_pod(i) for i in r]
     if method == "pod_logs":
@@ -174,7 +185,7 @@ def _ask(service, method, args):
         return {"Size": r["size_bytes"], "Objects": r["objects"], "Top": [{"Name": p["prefix"], "Size": p["size_bytes"], "Objects": p["objects"]} for p in r["top_prefixes"]]}
     if service == "store" and method in ("rotate_key", "set_read_only"):
         return _creds(r)
-    return r if method in ("resolve_digest", "db_size_bytes", "bucket_size_bytes", "delete_objects", "presign") else None
+    return r if method in ("job_logs", "resolve_digest", "db_size_bytes", "bucket_size_bytes", "delete_objects", "presign") else None
 
 
 class Fakes(BaseHTTPRequestHandler):

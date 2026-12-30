@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 
 const (
 	APIKeyPrefix = "pp_sk_"
+	HookPrefix   = "pp_dh_"
 	SessionDays  = 7
 	DefaultCost  = 12 // Python's bcrypt.gensalt() default
 )
@@ -59,11 +61,21 @@ func ParseSessionToken(secret, token string) (int64, bool) {
 }
 
 // NewAPIKey returns a new key in plain text. Store only HashAPIKey of it.
-func NewAPIKey() string {
+func NewAPIKey() string { return newToken(APIKeyPrefix) }
+
+// NewHookToken returns the token of a deploy hook. It is stored like an API key.
+func NewHookToken() string { return newToken(HookPrefix) }
+
+func newToken(prefix string) string {
 	b := make([]byte, 32)
 	rand.Read(b) // never fails (crypto/rand aborts the process instead)
-	return APIKeyPrefix + hex.EncodeToString(b)
+	return prefix + hex.EncodeToString(b)
 }
+
+var hookToken = regexp.MustCompile("^" + HookPrefix + "[0-9a-f]{64}$")
+
+// IsHookToken reports whether a text looks like a deploy hook's token.
+func IsHookToken(s string) bool { return hookToken.MatchString(s) }
 
 // HashAPIKey is the stored form of a key: hex SHA-256.
 func HashAPIKey(raw string) string {

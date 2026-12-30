@@ -6,11 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
 	"github.com/seaburr/picopaas/server/internal/kube"
+	"github.com/seaburr/picopaas/server/internal/notify"
 	"github.com/seaburr/picopaas/server/internal/objectstore"
+	"github.com/seaburr/picopaas/server/internal/pyjson"
 	"github.com/seaburr/picopaas/server/internal/registry"
 )
 
@@ -72,6 +76,59 @@ func (r Remote) Digest(ctx context.Context, ref string) (out string, err error) 
 
 func (r Remote) Inspect(ctx context.Context, ref string) (out registry.Info, err error) {
 	return out, r.ask(ctx, "registry", "inspect", &out, ref)
+}
+
+// --- the cluster's jobs, for the reconciler ---
+
+func (r Remote) Apply(ctx context.Context, objects []any) error {
+	out := make([]json.RawMessage, len(objects))
+	for i, o := range objects {
+		doc, err := pyjson.Marshal(o, pyjson.Default)
+		if err != nil {
+			return err
+		}
+		out[i] = doc
+	}
+	return r.ask(ctx, "kube", "apply", nil, out)
+}
+
+func (r Remote) Delete(ctx context.Context, kind, namespace, name string) error {
+	return r.ask(ctx, "kube", "delete_"+strings.ToLower(kind), nil, namespace, name)
+}
+
+func (r Remote) UsedLimits(ctx context.Context, namespace string) (out kube.Used, err error) {
+	return out, r.ask(ctx, "kube", "get_used_limits", &out, namespace)
+}
+
+func (r Remote) CronJobs(ctx context.Context, namespace string) (out []kube.CronJob, err error) {
+	return out, r.ask(ctx, "kube", "list_cronjobs", &out, namespace)
+}
+
+func (r Remote) Jobs(ctx context.Context, namespace string) (out []kube.Job, err error) {
+	return out, r.ask(ctx, "kube", "list_jobs", &out, namespace)
+}
+
+func (r Remote) JobLogs(ctx context.Context, namespace, job string, tail int) (out []string, err error) {
+	return out, r.ask(ctx, "kube", "job_logs", &out, namespace, job, tail)
+}
+
+// Notify sends through the test's notifier.
+func (r Remote) Notify() notify.Client { return remoteChannels{r} }
+
+type remoteChannels struct{ r Remote }
+
+func (c remoteChannels) Resolve(ctx context.Context, host string) (out []netip.Addr, err error) {
+	return out, c.r.ask(ctx, "resolver", "resolve", &out, host)
+}
+
+func (c remoteChannels) Post(ctx context.Context, address string, body []byte, headers map[string]string) (status int, err error) {
+	err = c.r.ask(ctx, "notifier", "post", &status, address, string(body), headers)
+	for _, known := range []error{notify.ErrTimeout, notify.ErrUnreachable} {
+		if err != nil && strings.HasSuffix(err.Error(), known.Error()) {
+			return 0, known
+		}
+	}
+	return status, err
 }
 
 // Databases asks the test's fake for the server's engine.

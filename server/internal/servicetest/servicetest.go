@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
 	"github.com/seaburr/picopaas/server/internal/kube/kubetest"
+	"github.com/seaburr/picopaas/server/internal/notify"
 	"github.com/seaburr/picopaas/server/internal/objectstore"
 )
 
@@ -28,6 +31,11 @@ type Services struct {
 	Sizes   map[string]int64            // of databases, by app
 	Files   map[string]map[string]int64 // of buckets, by app and name
 	Broken  []string                    // calls that fail, as "name app"
+	Names   map[string][]string         // addresses, by host
+	Answers map[string]int              // statuses of notification channels by path, instead of 200; below 100 nothing answers
+
+	Posted  []byte            `json:"-"` // the last message to a notification channel
+	Headers map[string]string `json:"-"`
 
 	mu    sync.Mutex
 	calls []string
@@ -83,6 +91,41 @@ func (s *Services) change(call string, app int64, args ...any) error {
 }
 
 func (s *Services) files(app int64) map[string]int64 { return s.Files[strconv.FormatInt(app, 10)] }
+
+// Notify delivers notifications. A call is "post", 0 and the address, with the signature's header if there is one.
+func (s *Services) Notify() notify.Client { return channels{s} }
+
+type channels struct{ s *Services }
+
+func (c channels) Resolve(_ context.Context, host string) (out []netip.Addr, err error) {
+	c.s.mu.Lock()
+	defer c.s.mu.Unlock()
+	for _, ip := range c.s.Names[host] {
+		out = append(out, netip.MustParseAddr(ip))
+	}
+	return out, nil
+}
+
+func (c channels) Post(_ context.Context, address string, body []byte, headers map[string]string) (int, error) {
+	c.s.mu.Lock()
+	defer c.s.mu.Unlock()
+	_ = c.s.change("post", 0, address)
+	c.s.Posted, c.s.Headers = body, headers
+	u, err := url.Parse(address)
+	if err != nil {
+		return 0, err
+	}
+	switch status := c.s.Answers[u.Path]; {
+	case status == 0:
+		return 200, nil
+	case status == 1:
+		return 0, notify.ErrTimeout
+	case status < 100:
+		return 0, notify.ErrUnreachable
+	default:
+		return status, nil
+	}
+}
 
 // Databases is a server for them, whichever is asked for.
 func (s *Services) Databases(dbadmin.Server) dbadmin.Admin { return databases{s: s} }

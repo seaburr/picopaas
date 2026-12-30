@@ -71,7 +71,7 @@ var sideTables = []string{"auth_throttle", "audit_log", "security_alerts"}
 func snapshot(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "kaisen_builds", "security_alerts", "notification_outbox"} {
+	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "kaisen_builds", "security_alerts", "notification_outbox", "notification_channels", "app_jobs", "app_runs"} {
 		rows, err := db.Query("SELECT * FROM " + table)
 		if err != nil {
 			t.Fatal(err)
@@ -198,6 +198,28 @@ func TestDatabaseFailures(t *testing.T) {
 		{"GET", "/apps/50/database/usage", "", "two", 200},
 		{"GET", "/apps/50/wiring", "", "two", 200},
 		{"GET", "/apps/50/wiring", "", "admin", 200},
+		{"GET", "/apps/50/jobs", "", "two", 200},
+		{"POST", "/apps/50/jobs", bodies["POST /apps/{app_id}/jobs"], "two", 201},
+		{"GET", "/apps/50/jobs/1", "", "two", 200},
+		{"PATCH", "/apps/50/jobs/1", bodies["PATCH /apps/{app_id}/jobs/{job_id}"], "two", 200},
+		{"DELETE", "/apps/50/jobs/1", "", "two", 204},
+		{"GET", "/apps/50/jobs/1/logs", "", "two", 200},
+		{"POST", "/apps/50/runs", bodies["POST /apps/{app_id}/runs"], "two", 201},
+		{"GET", "/apps/50/runs", "", "two", 200},
+		{"GET", "/apps/50/runs/1", "", "two", 200},
+		{"GET", "/apps/50/runs/1/logs", "", "two", 200},
+		{"POST", "/apps/50/sleep", "", "two", 200},
+		{"POST", "/apps/50/wake", "", "two", 200},
+		{"GET", "/apps/50/notifications", "", "two", 200},
+		{"POST", "/apps/50/notifications", bodies["POST /apps/{app_id}/notifications"], "two", 201},
+		{"PATCH", "/apps/50/notifications/2", bodies["PATCH /apps/{app_id}/notifications/{channel_id}"], "two", 200},
+		{"DELETE", "/apps/50/notifications/2", "", "two", 204},
+		{"POST", "/apps/50/notifications/2/test", "", "two", 200},
+		{"GET", "/apps/50/deploy-hook", "", "two", 200},
+		{"POST", "/apps/50/deploy-hook", "", "two", 201},
+		{"DELETE", "/apps/50/deploy-hook", "", "two", 204},
+		{"POST", "/hooks/deploy/" + hookToken, `{"tag":"2"}`, "", 200},
+		{"POST", "/hooks/deploy/" + hookToken, "", "", 200},
 		{"GET", "/templates", "", "two", 200},
 		{"GET", "/admin/apps", "", "admin", 200},
 		{"DELETE", "/admin/apps/50", "", "admin", 204},
@@ -233,7 +255,7 @@ func TestDatabaseFailures(t *testing.T) {
 					map[bool]string{true: "member", false: "owner"}[call.body == `{"role":"owner"}`], store.Now())
 				c.exec("INSERT INTO project_invites (project_id, token_hash, role, invited_by, created_at, expires_at) VALUES (3, ?, 'member', 1, ?, '2099-01-01 00:00:00')",
 					tokenHash("open-invite"), store.Now())
-				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") {
+				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") || strings.HasPrefix(call.path, "/hooks") {
 					c.oversight()
 					if call.path != "/apps/spec" { // a spec can't take a database away
 						c.deployed()
@@ -242,6 +264,9 @@ func TestDatabaseFailures(t *testing.T) {
 				}
 				if strings.HasSuffix(call.path, "apps/50/unsuspend") {
 					c.exec("UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 50")
+				}
+				if strings.HasSuffix(call.path, "/wake") {
+					c.exec("UPDATE apps SET sleeping = TRUE, status = 'sleeping' WHERE id = 50")
 				}
 				before := snapshot(t, c.db.RawForTests())
 
@@ -264,10 +289,11 @@ func TestDatabaseFailures(t *testing.T) {
 				if strings.Contains(w.Body.String(), "injected failure") || strings.Contains(w.Body.String(), "SELECT ") {
 					t.Fatalf("statement %d: the error leaked: %s", n, w.Body)
 				}
-				rotating := strings.HasSuffix(call.path, "/rotate-credentials") // says that the old password still works
+				// the first says that the old password still works, the second that nothing was started
+				told := strings.HasSuffix(call.path, "/rotate-credentials") || strings.HasSuffix(call.path, "/runs")
 				switch {
 				case w.Code == call.status: // no failure, or one that is meant to be survivable
-				case (w.Code == 500 || w.Code == 502 && rotating) && n > 0:
+				case (w.Code == 500 || w.Code == 502 && told) && n > 0:
 					if w.Header().Get("X-Content-Type-Options") == "" {
 						t.Error("a 500 without the security headers")
 					}
@@ -334,6 +360,12 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"POST /apps/50/check-image":                 {"apps"},
 		"POST /apps/50/rollback":                    {"apps"},
 		"POST /apps/50/storage/delete":              {"app_storage"},
+		"POST /apps/50/runs":                        {"app_runs", "apps"},
+		"POST /apps/50/sleep":                       {"app_runs", "apps"},
+		"POST /apps/50/wake":                        {"apps"},
+		"POST /apps/50/notifications":               {"notification_channels"},
+		"POST /apps/50/deploy-hook":                 {"apps"},
+		"POST /hooks/deploy/" + hookToken:           {"apps"},
 		"POST /admin/apps/20/suspend":               {"apps", "notification_outbox"},
 		"POST /admin/apps/50/suspend":               {"apps"},
 		"POST /admin/apps/66/suspend":               {"apps"},
@@ -354,6 +386,12 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 	fresh := strings.HasSuffix(path, "/approve") && slices.Equal(changed, []string{"project_members", "projects"})
 	if strings.HasSuffix(path, "/rotate-credentials") {
 		return slices.Equal(changed, []string{"app_databases", "apps"}) || slices.Equal(changed, []string{"app_storage", "apps"})
+	}
+	if strings.HasSuffix(path, "/runs") && slices.Equal(changed, []string{"app_runs"}) || strings.HasSuffix(path, "/sleep") && slices.Equal(changed, []string{"apps"}) {
+		return true // before there was room for the run, and without an active one
+	}
+	if strings.Contains(path, "/jobs") { // syncing with the cluster notes that the app is to be rendered again
+		return slices.Equal(changed, []string{"app_jobs"}) || slices.Equal(changed, []string{"app_jobs", "apps"})
 	}
 	return fresh || whole != nil && slices.Equal(changed, whole)
 }

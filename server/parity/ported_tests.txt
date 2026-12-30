@@ -37,6 +37,7 @@ tests/test_custom_domains.py
 tests/test_custom_domains_more.py
 tests/test_db_ca_cert.py
 tests/test_db_scaling.py
+tests/test_deploy_hook.py
 tests/test_egress_bandwidth.py
 tests/test_env_refs.py
 tests/test_ephemeral_storage.py
@@ -60,10 +61,14 @@ tests/test_metrics_history.py
 tests/test_moderation.py
 tests/test_multipod_observability.py
 tests/test_non_root.py
+tests/test_notifications.py
+tests/test_one_off_run.py
 tests/test_owner_resources.py
 tests/test_owner_resources_rate.py
+tests/test_pentest_coverage_hooks.py
 tests/test_pentest_coverage_identity.py
 tests/test_pentest_coverage_manifests.py
+tests/test_pentest_coverage_wave_1221.py
 tests/test_pentest_wave_1118.py
 tests/test_pentest_wave_1129.py
 tests/test_perf_budgets.py
@@ -93,6 +98,7 @@ tests/test_sec_2026_11_10.py
 tests/test_sec_artex.py
 tests/test_sec_cookie_prefix.py
 tests/test_sensitive_paths.py
+tests/test_sleep_wake.py
 tests/test_spa_navigation.py
 tests/test_sql_injection.py
 tests/test_static_cache.py

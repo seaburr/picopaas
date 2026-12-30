@@ -3,6 +3,7 @@
 package config
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -24,6 +25,15 @@ const (
 	InviteAcceptWindow = 60 * 60
 	RootKeyWindow      = 15 * 60
 	RootKeyMin         = 32
+
+	HookWindow        = 60 // deploy hooks, in seconds
+	HookInvalidWindow = 10 * 60
+	SleepMax          = 10 // sleep and wake calls per app and hour (K235)
+	NotifyTestMax     = 5  // test messages per user and hour
+	HourWindow        = 60 * 60
+
+	JobDeadlineMax = 3600 // seconds that a run may ask for
+	RunsKept       = 30   // per app
 
 	InviteTTLDays = 7
 
@@ -89,7 +99,11 @@ type Config struct {
 	MaxProjectMembers, MaxPendingInvites         int
 	InviteAcceptMax, RootKeyMaxFails             int
 	OwnerChangesPerHour                          int
-	NotifyThrottleMinutes                        int
+	NotifyThrottleMinutes, NotifyMaxChannels     int
+	PublicURL                                    string // of the platform
+	HookIPMax, HookInvalidMax, HookTokenMax      int    // calls of deploy hooks: per minute, unknown tokens per 10 minutes, per minute
+	JobsMax, JobMinMinutes, JobSpread            int    // scheduled jobs per app, the shortest gap, how many minutes their starts spread over
+	RunsMaxActive, RunsPerDay                    int    // on the platform, per app
 	RootKey                                      string
 	Cluster                                      Cluster
 	Work                                         Work
@@ -170,7 +184,11 @@ func Load(getenv func(string) string) (*Config, error) {
 	c.MaxProjectMembers, c.MaxPendingInvites = num("MAX_PROJECT_MEMBERS", 10), num("MAX_PENDING_INVITES_PER_PROJECT", 20)
 	c.InviteAcceptMax, c.RootKeyMaxFails = num("INVITE_ACCEPT_MAX", 20), num("ROOT_KEY_MAX_FAILS", 5)
 	c.OwnerChangesPerHour = num("OWNER_RESOURCE_CHANGES_PER_HOUR", 12)
-	c.NotifyThrottleMinutes = num("NOTIFY_THROTTLE_MINUTES", 10)
+	c.NotifyThrottleMinutes, c.NotifyMaxChannels = num("NOTIFY_THROTTLE_MINUTES", 10), num("NOTIFY_MAX_CHANNELS_PER_APP", 3)
+	c.PublicURL = cmp.Or(strings.TrimRight(strings.TrimSpace(getenv("PLATFORM_PUBLIC_URL")), "/"), "https://"+c.PlatformHost)
+	c.HookIPMax, c.HookInvalidMax, c.HookTokenMax = num("DEPLOY_HOOK_IP_MAX", 30), num("DEPLOY_HOOK_INVALID_MAX", 10), num("DEPLOY_HOOK_TOKEN_MAX", 12)
+	c.JobsMax, c.JobMinMinutes, c.JobSpread = num("JOBS_MAX_PER_APP", 3), num("JOB_MIN_INTERVAL_MINUTES", 5), num("JOBS_JITTER_MINUTES", 10)
+	c.RunsMaxActive, c.RunsPerDay = num("JOBS_MAX_ACTIVE_CLUSTER", 3), num("RUN_MAX_PER_DAY", 30)
 	c.RootKey = strings.TrimSpace(getenv("ROOT_MANAGEMENT_KEY"))
 	if c.RootKey != "" && len(c.RootKey) < RootKeyMin {
 		return nil, fmt.Errorf("ROOT_MANAGEMENT_KEY must be at least %d characters; unset it to turn the root route off", RootKeyMin)

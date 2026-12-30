@@ -54,16 +54,23 @@ var bodies = map[string]string{
 	"PATCH /apps/{app_id}": `{"name":"b","image":"reg.example.com/app:1","env":[{"key":"A","value":"x"}],"health_check_path":"/up","volume":{"size_gi":1,"mount_path":"/srv"},"resources":{"cpu_limit_m":null}}`,
 	"POST /apps/spec": `{"spec":"apiVersion: picopaas/v1\nname: new\nimage: reg.example.com/app:1\nport: 8080\nresources: {volume: {}, cpuM: 100}\nsecrets: [TOKEN]\n",` +
 		`"secrets":{"TOKEN":"not-the-token"},"project":"team-50"}`,
-	"POST /apps/{app_id}/rotate-credentials": `{"target":"db"}`,
-	"POST /apps/{app_id}/rollback":           `{"digest":"sha256:old"}`,
-	"POST /apps/{app_id}/storage/presign":    `{"method":"PUT","key":"a","content_length":5,"expires_seconds":60}`,
-	"POST /apps/{app_id}/storage/delete":     `{"prefix":"a/"}`,
-	"POST /apps/{app_id}/move":               `{"project_id":2}`,
-	"PUT /apps/{app_id}/domain":              `{"host":"blog.example.net"}`,
-	"POST /admin/apps/{app_id}/suspend":      `{"reason":"x"}`,
-	"PUT /admin/apps/{app_id}/platform-host": `{"subdomain":"blog"}`,
-	"PUT /admin/apps/{app_id}/replicas":      `{"replicas":2}`,
-	"PATCH /admin/apps/{app_id}/resources":   `{"cpu_limit_m":300,"mem_limit_mi":400,"egress_mbit":null}`,
+	"POST /apps/{app_id}/rotate-credentials":          `{"target":"db"}`,
+	"POST /apps/{app_id}/rollback":                    `{"digest":"sha256:old"}`,
+	"POST /apps/{app_id}/storage/presign":             `{"method":"PUT","key":"a","content_length":5,"expires_seconds":60}`,
+	"POST /apps/{app_id}/storage/delete":              `{"prefix":"a/"}`,
+	"POST /apps/{app_id}/move":                        `{"project_id":2}`,
+	"PUT /apps/{app_id}/domain":                       `{"host":"blog.example.net"}`,
+	"POST /admin/apps/{app_id}/suspend":               `{"reason":"x"}`,
+	"PUT /admin/apps/{app_id}/platform-host":          `{"subdomain":"blog"}`,
+	"PUT /admin/apps/{app_id}/replicas":               `{"replicas":2}`,
+	"POST /apps/{app_id}/jobs":                        `{"name":"new","schedule":"5 4 * * *","command":["sh","-c","x"],"enabled":true}`,
+	"PATCH /apps/{app_id}/jobs/{job_id}":              `{"schedule":"5 4 * * *","command":["true"],"enabled":false}`,
+	"POST /apps/{app_id}/runs":                        `{"command":["sh","-c","x"],"timeout_seconds":60}`,
+	"POST /apps/{app_id}/notifications":               `{"kind":"webhook","name":"new","url":"https://hooks.example.com/x","events":["crash"],"enabled":true}`,
+	"PATCH /apps/{app_id}/notifications/{channel_id}": `{"name":"other","url":"https://hooks.example.com/y","events":["oom"],"enabled":true}`,
+	"POST /hooks/deploy/{token}":                      `{"tag":"2"}`,
+	"POST /hooks/deploy":                              `{"digest":"sha256:x"}`,
+	"PATCH /admin/apps/{app_id}/resources":            `{"cpu_limit_m":300,"mem_limit_mi":400,"egress_mbit":null}`,
 }
 
 // queries are the query parameters each route reads.
@@ -75,9 +82,11 @@ var queries = map[string][]string{
 	"POST /admin/users/{user_id}/suspend-all": {"dry_run"},
 	"GET /apps/{app_id}/logs":                 {"tail", "pod"},
 	"GET /apps/{app_id}/pods/{pod}/events":    {"format"},
+	"GET /apps/{app_id}/jobs/{job_id}/logs":   {"tail"},
+	"GET /apps/{app_id}/runs/{run_id}/logs":   {"tail"},
 }
 
-var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": "nope", "{event_id}": "1", "{kind}": "event", "{pod}": "web"}
+var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": hookToken, "{job_id}": "1", "{run_id}": "1", "{channel_id}": "2", "{event_id}": "1", "{kind}": "event", "{pod}": "web"}
 
 func fillPath(path string) string {
 	for k, v := range ids {
@@ -155,7 +164,8 @@ func (a *attack) state() string {
 }
 
 func newAttack(t testing.TB) *attack {
-	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": strings.Repeat("root-key-for-tests-", 2), "VOLUMES_ENABLED": "1", "OWNER_RESOURCE_CHANGES_PER_HOUR": "100000"})
+	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": strings.Repeat("root-key-for-tests-", 2), "VOLUMES_ENABLED": "1", "OWNER_RESOURCE_CHANGES_PER_HOUR": "100000",
+		"DEPLOY_HOOK_TOKEN_MAX": "100000", "RUN_MAX_PER_DAY": "100000"})
 	a := &attack{client: c, admin: c.signup("admin@example.com")}
 	c.signup("two@example.com")
 	c.signup("three@example.com")
@@ -177,6 +187,12 @@ func (a *attack) ready() {
 	a.exec("UPDATE api_keys SET disabled_at = NULL, revoked_at = NULL WHERE id = 2")
 	a.exec("UPDATE apps SET status = 'running', project_id = 50, custom_domain = 'fifty.example.net', custom_domain_token = 'fifty-token' WHERE id = 50")
 	a.exec("UPDATE app_events SET dismissed_at = NULL WHERE id = 1")
+	a.exec("UPDATE apps SET sleeping = FALSE, image = 'reg.example.com/app:1' WHERE id = 50")
+	a.hooked()
+	a.exec("DELETE FROM app_jobs WHERE id > 1")
+	a.exec("DELETE FROM app_runs WHERE id > 1")
+	a.exec("DELETE FROM notification_channels WHERE id > 2")
+	a.exec("DELETE FROM auth_throttle")
 	a.api.links.hit = nil
 	a.exec("DELETE FROM projects WHERE id > 66 AND id NOT IN (SELECT project_id FROM project_members)")
 }
@@ -233,6 +249,9 @@ func attackRoutes(t *testing.T, routes []route) {
 		as := []string{"Cookie", a.admin}
 		if r.guard == rootKey {
 			as = []string{"Authorization", "Bearer " + root}
+		}
+		if r.path == "/hooks/deploy" {
+			as = []string{"Authorization", "Bearer " + hookToken}
 		}
 		body, ok := bodies[route]
 		if r.json && !ok {
