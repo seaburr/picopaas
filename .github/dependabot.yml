@@ -25,6 +25,12 @@ updates:
     groups:
       go: { patterns: ["*"], update-types: [minor, patch] }
 
+  - package-ecosystem: gomod
+    directory: "/cli-go"
+    schedule: { interval: weekly, day: monday }
+    groups:
+      go: { patterns: ["*"], update-types: [minor, patch] }
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: weekly, day: monday }

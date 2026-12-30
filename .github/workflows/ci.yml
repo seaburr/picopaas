@@ -221,6 +221,42 @@ jobs:
       - name: Python's tests for the ported routes, pentest and security ones included
         run: JOBS=3 server/parity/pytest.sh
 
+  # release.yml publishes the CLI only from a commit where this job passed, so keep its name.
+  go-cli:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: cli-go/go.mod
+          cache-dependency-path: cli-go/go.sum
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+      - run: python -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt
+      - name: format, vet, known vulnerabilities
+        working-directory: cli-go
+        run: |
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+          go vet ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: tests with the race detector, coverage floor 96%
+        run: cli-go/test.sh -race
+      - name: golden file matches the Python code
+        run: |
+          .venv/bin/python cli-go/parity/gen_golden.py
+          git diff --exit-code -- cli-go
+      - run: cli-go/parity/run.sh
+      - name: Python's CLI tests against the Go binary
+        run: cli-go/parity/pytest.sh
+      - name: the release files build for every system
+        run: |
+          cli-go/release.sh "$(cat VERSION)" "$RUNNER_TEMP/dist"
+          [ "$("$RUNNER_TEMP/dist/picopaas-linux-amd64" --version)" = "picopaas $(cat VERSION)" ]
+
   mysql-integration:
     needs: changes
     if: needs.changes.outputs.full == 'true'
