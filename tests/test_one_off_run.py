@@ -184,6 +184,17 @@ def test_logs_are_tailed_capped_and_redacted(owned, kube, db_session):
     assert c.get(f"/apps/{app_id}/runs/{rid}/logs?tail={config.RUN_LOG_TAIL_MAX + 1}").status_code == 422
 
 
+def test_one_unreadable_value_does_not_unmask_the_others(owned, kube, db_session):
+    """K256."""
+    c, app_id = owned
+    for key, value in (("A_BROKEN", "nonsense"), ("MY_VAR", crypto.encrypt(SECRET_VALUE)), ("Z_BROKEN", "nonsense")):
+        db_session.add(models.AppEnvVar(app_id=app_id, key=key, value_encrypted=value))
+    db_session.commit()
+    rid = c.post(f"/apps/{app_id}/runs", json=CMD).json()["id"]
+    kube.job_lines[(f"app-{app_id}", f"pp-run-{rid}")] = [f"connected with {SECRET_VALUE}"]
+    assert c.get(f"/apps/{app_id}/runs/{rid}/logs").json()["lines"] == ["connected with <redacted>"]
+
+
 def test_log_size_cap(owned, kube, monkeypatch):
     c, app_id = owned
     monkeypatch.setattr(config, "RUN_LOG_MAX_BYTES", 100)

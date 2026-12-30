@@ -584,6 +584,12 @@ from tests.test_admin_health_diag import _admin, kube  # noqa: E402,F401
 from app.log_redact import redact_line  # noqa: E402
 
 
+@pytest.mark.parametrize("end", ["\n-----END PRIVATE " + "KEY-----\nafter", ""])
+def test_redact_masks_a_key_over_several_lines(end):
+    text = redact_line("before\n-----BEGIN PRIVATE " + "KEY-----\nnot-a\nreal-key" + end)
+    assert text == "before\n<redacted>" + ("\nafter" if end else "")
+
+
 def test_diag_pod_list_failure_is_502_without_detail(make_client, kube, monkeypatch):
     monkeypatch.setattr(kube, "platform_pods", lambda: (_ for _ in ()).throw(RuntimeError("secret-looking-detail")))
     r = _admin(make_client).get("/admin/health/logs/pods")

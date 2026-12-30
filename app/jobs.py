@@ -354,15 +354,17 @@ def prune_runs(session: Session, app_id: int) -> None:
 def _secret_values(app: models.App) -> list[str]:
     """Values of everything the app's Secret holds that could end up in a log (env vars, database and storage credentials)."""
     from app import reconciler
+    sources = [lambda e=e: [crypto.decrypt(e.value_encrypted)] for e in app.env_vars]
+    if app.want_db and app.database is not None:
+        sources.append(lambda: list(reconciler._db_refs(app).values()))
+    if app.want_storage and app.storage is not None:
+        sources.append(lambda: list(reconciler._storage_refs(app).values()))
     vals: list[str] = []
-    try:
-        vals += [crypto.decrypt(e.value_encrypted) for e in app.env_vars]
-        if app.want_db and app.database is not None:
-            vals += list(reconciler._db_refs(app).values())
-        if app.want_storage and app.storage is not None:
-            vals += list(reconciler._storage_refs(app).values())
-    except ValueError:
-        pass
+    for read in sources:
+        try:
+            vals += read()
+        except ValueError:  # K256: only this one is unknown
+            continue
     return sorted({v for v in vals if isinstance(v, str) and len(v) >= 6}, key=len, reverse=True)
 
 
