@@ -25,6 +25,11 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | `app/routers/*.py` | `internal/httpapi/auth.go`, `keys.go`, `projects.go`, `apps.go`, `appwrite.go`, `admin.go`, `adminapps.go` | One function per route |
 | `app/routers/app_ops.py`, `app/log_fetch.py` | `internal/httpapi/ops.go`, `logs.go` | How an app is doing (logs, events, metrics), and restart, image check and rollback |
 | `app/routers/usage.py`, `wiring.py` | `internal/httpapi/usage.go`, `wiring.go` | Files, sizes and credentials of an app's database and bucket; the diagram of what it's connected to |
+| `app/routers/jobs.py`, `app/jobs.py` | `internal/httpapi/jobs.go`, `internal/reconciler/cronjobs.go` | Scheduled jobs, one-off runs, sleep and wake |
+| `app/routers/notifications.py`, `hooks.py`, `app/notifications.py` | `internal/httpapi/channels.go`, `internal/reconciler/deliver.go` | Notification channels and sending to them; deploy hooks |
+| `app/providers/notify.py` | `internal/notify` | Which addresses are allowed, what a message looks like, and its signature |
+| `app/cronspec.py` | `internal/cron` | Reads schedules, and spreads them so that jobs don't all start at once |
+| `app/log_redact.py` | `internal/redact` | Masks secrets in logs |
 | `app/dependencies.py` (`Depends(...)`) | `internal/httpapi/guards.go` | Who may call a route; each line of the route table names its guard |
 | `app/schemas.py` (pydantic) | `internal/pyval` | Validates requests, with the same error bodies |
 | `app/models.py`, `app/db.py` | `internal/store` | SQL and row types; `dialect.go` has the MySQL and PostgreSQL differences |
@@ -46,8 +51,8 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | `json.dumps` behavior | `internal/pyjson` | Byte-identical JSON, which ETags and hashes depend on |
 
 Three packages exist only for tests, and the server never imports them: `internal/kube/kubetest` (a small Kubernetes API that
-keeps objects in memory), `internal/registry/registrytest` (images listed in a file) and `internal/servicetest` (databases and
-buckets in memory, and a bridge to the fakes of Python's tests).
+keeps objects in memory), `internal/registry/registrytest` (images listed in a file) and `internal/servicetest` (databases,
+buckets and notification channels in memory, and a bridge to the fakes of Python's tests).
 
 ## Third-party packages in use
 
