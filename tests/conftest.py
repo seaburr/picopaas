@@ -137,3 +137,8 @@ def register_and_login(client: TestClient, email: str, password: str = DEFAULT_P
     if approve and resp.json()["status"] == "pending":
         approve_user_directly(email)
     return resp
+
+
+if os.environ.get("PICOPAAS_GO") == "1":  # run the same tests against the Go server: server/parity/pytest.sh
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "server", "parity"))
+    from pytest_go import _go_settings_cache, client, db_session, make_client, monkeypatch, pytest_runtest_call  # noqa: E402,F401,F811

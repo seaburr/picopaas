@@ -1,0 +1,7438 @@
+{
+"help": [
+{
+"prog": "picopaas",
+"width": 80,
+"help": "usage: picopaas [-h] [-v] [--project SLUG]\n                {apply,apps,projects,status,rotate,storage-delete,storage,run,cron,logs,restart,check-image,sleep,wake,events,versions,usage,export,delete,rollback,domain,backup,wiring,kaisen,admin} ...\n\nDeploy and manage PicoPaaS apps.\n\npositional arguments:\n  {apply,apps,projects,status,rotate,storage-delete,storage,run,cron,logs,restart,check-image,sleep,wake,events,versions,usage,export,delete,rollback,domain,backup,wiring,kaisen,admin}\n    apply               create or update an app from a YAML spec\n    apps                list your apps (all projects, or one with --project)\n    projects            list your projects with their slugs, roles and app\n                        usage\n    status              show an app's state, URL and, if it failed, why\n    rotate              rotate an app's database or storage credentials\n    storage-delete      delete objects from an app's storage bucket (frees an\n                        over-cap bucket)\n    storage             upload to or download from an app's storage bucket\n    run                 run a command once in an app's environment and print\n                        its output (picopaas run APP -- CMD...)\n    cron                scheduled jobs of an app (schedules are UTC)\n    logs                print an app's recent logs\n    restart             restart an app, pulling the latest image for its tag\n    check-image         re-check the image tag now and roll out a new image if\n                        there is one\n    sleep               scale an app to zero pods; its database, storage and\n                        domains stay\n    wake                wake a sleeping app\n    events              show recent restart events (out of memory, crash,\n                        disk)\n    versions            list the app's recent image versions\n    usage               show database and storage usage\n    export              print an app as a YAML spec (secret values are not\n                        exported)\n    delete              permanently delete an app and its data\n    rollback            redeploy an earlier image version (see `versions`)\n    domain              show, set, verify or remove an app's custom domain\n    backup              list, run, enable, download or restore an app's\n                        backups\n    wiring              show what an app is wired to: domains, database,\n                        storage, volume, backups, other apps\n    kaisen              drive Kaisen builds (Preview): list, create, watch,\n                        answer, change, deploy, stop, resume\n    admin               platform administrator commands\n\noptions:\n  -h, --help            show this help message and exit\n  -v, --verbose         show HTTP status codes in error messages\n  --project SLUG        work inside this project (slug, name or id; default\n                        env PICOPAAS_PROJECT; apply defaults to your personal\n                        project)\n\nenvironment:\n  PICOPAAS_TOKEN  your pp_sk_ API key (create one at <PICOPAAS_URL>/keys)\n  PICOPAAS_URL    PicoPaaS address (default https://platform.picopaas.xyz)\n",
+"usage": "usage: picopaas [-h] [-v] [--project SLUG]\n                {apply,apps,projects,status,rotate,storage-delete,storage,run,cron,logs,restart,check-image,sleep,wake,events,versions,usage,export,delete,rollback,domain,backup,wiring,kaisen,admin} ...\n"
+},
+{
+"prog": "picopaas apply",
+"width": 80,
+"help": "usage: picopaas apply [-h] -f FILE [--secret NAME=value] [--project SLUG]\n\noptions:\n  -h, --help           show this help message and exit\n  -f, --file FILE      path to the YAML spec\n  --secret NAME=value  supply a secret declared in the spec (repeatable)\n  --project SLUG       work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas apply [-h] -f FILE [--secret NAME=value] [--project SLUG]\n"
+},
+{
+"prog": "picopaas apps",
+"width": 80,
+"help": "usage: picopaas apps [-h] [--project SLUG]\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas apps [-h] [--project SLUG]\n"
+},
+{
+"prog": "picopaas projects",
+"width": 80,
+"help": "usage: picopaas projects [-h] [--project SLUG]\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas projects [-h] [--project SLUG]\n"
+},
+{
+"prog": "picopaas status",
+"width": 80,
+"help": "usage: picopaas status [-h] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas status [-h] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas rotate",
+"width": 80,
+"help": "usage: picopaas rotate [-h] (--db | --storage) [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --db            rotate the database password\n  --storage       rotate the storage bucket keys\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas rotate [-h] (--db | --storage) [--project SLUG] name\n"
+},
+{
+"prog": "picopaas storage-delete",
+"width": 80,
+"help": "usage: picopaas storage-delete [-h] (--prefix PREFIX | --all) [--project SLUG]\n                               name\n\npositional arguments:\n  name             the app's name\n\noptions:\n  -h, --help       show this help message and exit\n  --prefix PREFIX  delete only objects whose key starts with this\n  --all            delete every object in the bucket\n  --project SLUG   work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas storage-delete [-h] (--prefix PREFIX | --all) [--project SLUG]\n                               name\n"
+},
+{
+"prog": "picopaas storage",
+"width": 80,
+"help": "usage: picopaas storage [-h] [--project SLUG] {upload,download} ...\n\npositional arguments:\n  {upload,download}\n    upload           upload a local file (streamed; limited by the bucket's\n                     remaining quota)\n    download         download one object\n\noptions:\n  -h, --help         show this help message and exit\n  --project SLUG     work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas storage [-h] [--project SLUG] {upload,download} ...\n"
+},
+{
+"prog": "picopaas storage upload",
+"width": 80,
+"help": "usage: picopaas storage upload [-h] [--key KEY] name file\n\npositional arguments:\n  name        the app's name\n  file        local file to upload\n\noptions:\n  -h, --help  show this help message and exit\n  --key KEY   object key (default: the file's name)\n",
+"usage": "usage: picopaas storage upload [-h] [--key KEY] name file\n"
+},
+{
+"prog": "picopaas storage download",
+"width": 80,
+"help": "usage: picopaas storage download [-h] [-o OUTPUT] name key\n\npositional arguments:\n  name                 the app's name\n  key                  object key\n\noptions:\n  -h, --help           show this help message and exit\n  -o, --output OUTPUT  local file (default: the key's last segment)\n",
+"usage": "usage: picopaas storage download [-h] [-o OUTPUT] name key\n"
+},
+{
+"prog": "picopaas run",
+"width": 80,
+"help": "usage: picopaas run [-h] [--timeout SECONDS] [--project SLUG] name cmd ...\n\npositional arguments:\n  name               the app's name\n  cmd                -- followed by the command and its arguments\n\noptions:\n  -h, --help         show this help message and exit\n  --timeout SECONDS  stop the command after this long (default and maximum set\n                     by the platform)\n  --project SLUG     work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas run [-h] [--timeout SECONDS] [--project SLUG] name cmd ...\n"
+},
+{
+"prog": "picopaas cron",
+"width": 80,
+"help": "usage: picopaas cron [-h] [--project SLUG] {ls,add,rm,logs} ...\n\npositional arguments:\n  {ls,add,rm,logs}\n    ls              list an app's scheduled jobs\n    add             add a job: picopaas cron add APP JOB \"*/15 * * * *\" --\n                    CMD...\n    rm              remove a scheduled job\n    logs            print the output of a job's latest run\n\noptions:\n  -h, --help        show this help message and exit\n  --project SLUG    work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas cron [-h] [--project SLUG] {ls,add,rm,logs} ...\n"
+},
+{
+"prog": "picopaas cron ls",
+"width": 80,
+"help": "usage: picopaas cron ls [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas cron ls [-h] name\n"
+},
+{
+"prog": "picopaas cron add",
+"width": 80,
+"help": "usage: picopaas cron add [-h] [--project SLUG] name job schedule cmd ...\n\npositional arguments:\n  name            the app's name\n  job             job name (lowercase letters, digits, hyphens)\n  schedule        five-field cron schedule in quotes, for example \"0 3 * * *\"\n  cmd             -- followed by the command and its arguments\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas cron add [-h] [--project SLUG] name job schedule cmd ...\n"
+},
+{
+"prog": "picopaas cron rm",
+"width": 80,
+"help": "usage: picopaas cron rm [-h] name job\n\npositional arguments:\n  name        the app's name\n  job         job name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas cron rm [-h] name job\n"
+},
+{
+"prog": "picopaas cron logs",
+"width": 80,
+"help": "usage: picopaas cron logs [-h] [--tail TAIL] name job\n\npositional arguments:\n  name         the app's name\n  job          job name\n\noptions:\n  -h, --help   show this help message and exit\n  --tail TAIL  lines (1 to 1000, default 200)\n",
+"usage": "usage: picopaas cron logs [-h] [--tail TAIL] name job\n"
+},
+{
+"prog": "picopaas logs",
+"width": 80,
+"help": "usage: picopaas logs [-h] [--tail TAIL] [--pod POD] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --tail TAIL     lines per pod (1 to 1000, default 200)\n  --pod POD       only this pod (see the note printed when an app has several)\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas logs [-h] [--tail TAIL] [--pod POD] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas restart",
+"width": 80,
+"help": "usage: picopaas restart [-h] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas restart [-h] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas check-image",
+"width": 80,
+"help": "usage: picopaas check-image [-h] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas check-image [-h] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas sleep",
+"width": 80,
+"help": "usage: picopaas sleep [-h] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas sleep [-h] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas wake",
+"width": 80,
+"help": "usage: picopaas wake [-h] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas wake [-h] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas events",
+"width": 80,
+"help": "usage: picopaas events [-h] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas events [-h] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas versions",
+"width": 80,
+"help": "usage: picopaas versions [-h] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas versions [-h] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas usage",
+"width": 80,
+"help": "usage: picopaas usage [-h] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas usage [-h] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas export",
+"width": 80,
+"help": "usage: picopaas export [-h] [-o OUTPUT] [--project SLUG] name\n\npositional arguments:\n  name                 the app's name\n\noptions:\n  -h, --help           show this help message and exit\n  -o, --output OUTPUT  write to this file instead of stdout\n  --project SLUG       work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas export [-h] [-o OUTPUT] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas delete",
+"width": 80,
+"help": "usage: picopaas delete [-h] [--yes] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --yes           confirm the deletion\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas delete [-h] [--yes] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas rollback",
+"width": 80,
+"help": "usage: picopaas rollback [-h] [--project SLUG] name digest\n\npositional arguments:\n  name            the app's name\n  digest          the version's digest, from `picopaas versions`\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas rollback [-h] [--project SLUG] name digest\n"
+},
+{
+"prog": "picopaas domain",
+"width": 80,
+"help": "usage: picopaas domain [-h] [--set HOST | --verify | --remove]\n                       [--project SLUG]\n                       name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --set HOST      attach this domain and print the DNS records to add\n  --verify        check the DNS records and activate the domain\n  --remove        detach the custom domain\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas domain [-h] [--set HOST | --verify | --remove]\n                       [--project SLUG]\n                       name\n"
+},
+{
+"prog": "picopaas backup",
+"width": 80,
+"help": "usage: picopaas backup [-h] [--project SLUG]\n                       {list,run,enable,disable,restore,download} ...\n\npositional arguments:\n  {list,run,enable,disable,restore,download}\n    list                show backup settings and recent backups\n    run                 start a backup now (one per app per hour)\n    enable              turn on scheduled (daily) backups\n    disable             turn off scheduled backups (manual backups still work)\n    restore             restore a database or blob storage backup run into the\n                        app (replaces its data)\n    download            download a backup as one .tar.gz package (default: the\n                        newest finished backup)\n\noptions:\n  -h, --help            show this help message and exit\n  --project SLUG        work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas backup [-h] [--project SLUG]\n                       {list,run,enable,disable,restore,download} ...\n"
+},
+{
+"prog": "picopaas backup list",
+"width": 80,
+"help": "usage: picopaas backup list [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas backup list [-h] name\n"
+},
+{
+"prog": "picopaas backup run",
+"width": 80,
+"help": "usage: picopaas backup run [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas backup run [-h] name\n"
+},
+{
+"prog": "picopaas backup enable",
+"width": 80,
+"help": "usage: picopaas backup enable [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas backup enable [-h] name\n"
+},
+{
+"prog": "picopaas backup disable",
+"width": 80,
+"help": "usage: picopaas backup disable [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas backup disable [-h] name\n"
+},
+{
+"prog": "picopaas backup restore",
+"width": 80,
+"help": "usage: picopaas backup restore [-h] [--confirm APP_NAME] name run_id\n\npositional arguments:\n  name                the app's name\n  run_id              a succeeded db or bucket run id (see `backup list`)\n\noptions:\n  -h, --help          show this help message and exit\n  --confirm APP_NAME  the app's name, instead of typing it (for scripts)\n",
+"usage": "usage: picopaas backup restore [-h] [--confirm APP_NAME] name run_id\n"
+},
+{
+"prog": "picopaas backup download",
+"width": 80,
+"help": "usage: picopaas backup download [-h] [--run RUN_ID] [-o OUTPUT] name [set_id]\n\npositional arguments:\n  name                 the app's name\n  set_id               a backup ID from `backup list` (default: the newest\n                       finished one)\n\noptions:\n  -h, --help           show this help message and exit\n  --run RUN_ID         download one part (a single run) instead of the whole\n                       package\n  -o, --output OUTPUT  local file (default: the name the platform suggests)\n",
+"usage": "usage: picopaas backup download [-h] [--run RUN_ID] [-o OUTPUT] name [set_id]\n"
+},
+{
+"prog": "picopaas wiring",
+"width": 80,
+"help": "usage: picopaas wiring [-h] [--json] [--project SLUG] name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and exit\n  --json          print the raw API response\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas wiring [-h] [--json] [--project SLUG] name\n"
+},
+{
+"prog": "picopaas kaisen",
+"width": 80,
+"help": "usage: picopaas kaisen [-h] [--project SLUG]\n                       {ls,new,status,answer,change,deploy,stop,resume} ...\n\npositional arguments:\n  {ls,new,status,answer,change,deploy,stop,resume}\n    ls                  list your builds\n    new                 create a build from a brief and start it\n    status              show a build's status, app, cost, last error and open\n                        questions\n    answer              answer the build's open question\n    change              ask for a change to a finished build\n    deploy              deploy the build's files to its app\n    stop                stop a run that is waiting on a question\n    resume              start, or resume a stopped or failed build\n\noptions:\n  -h, --help            show this help message and exit\n  --project SLUG        work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas kaisen [-h] [--project SLUG]\n                       {ls,new,status,answer,change,deploy,stop,resume} ...\n"
+},
+{
+"prog": "picopaas kaisen ls",
+"width": 80,
+"help": "usage: picopaas kaisen ls [-h] [--project SLUG]\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas kaisen ls [-h] [--project SLUG]\n"
+},
+{
+"prog": "picopaas kaisen new",
+"width": 80,
+"help": "usage: picopaas kaisen new [-h] [--project SLUG] --brief-file PATH\n                           [--plan-first | --no-plan-first] [--no-start]\n                           name\n\npositional arguments:\n  name                  the build's name\n\noptions:\n  -h, --help            show this help message and exit\n  --project SLUG        work inside this project (slug, name or id)\n  --brief-file PATH     file holding the brief, or - for stdin\n  --plan-first, --no-plan-first\n                        ask Kaisen to confirm its plan before building\n                        (default: the project setting)\n  --no-start            create the build without starting it (start later with\n                        `kaisen resume`)\n",
+"usage": "usage: picopaas kaisen new [-h] [--project SLUG] --brief-file PATH\n                           [--plan-first | --no-plan-first] [--no-start]\n                           name\n"
+},
+{
+"prog": "picopaas kaisen status",
+"width": 80,
+"help": "usage: picopaas kaisen status [-h] [--project SLUG] [--watch] build\n\nShow a build's status, app URL and state, cost, last error and open questions.\n\npositional arguments:\n  build           build id, name or slug\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n  --watch         poll every few seconds, print changes, exit 0/1/2 as below\n\nwith --watch, poll until the build finishes or needs you. Exit codes:\n  0  done (build finished; the app is deployed if it was set to deploy)\n  1  failed, stopped, or never started (idle)\n  2  waiting on an open question (see `kaisen answer`)\n  130  interrupted with Ctrl-C (the build keeps running)\nWithout --watch the exit code is 0 whatever the status.\n",
+"usage": "usage: picopaas kaisen status [-h] [--project SLUG] [--watch] build\n"
+},
+{
+"prog": "picopaas kaisen answer",
+"width": 80,
+"help": "usage: picopaas kaisen answer [-h] [--project SLUG] [--item ID] build text\n\npositional arguments:\n  build           build id, name or slug\n  text            your answer\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n  --item ID       the question's inbox id (needed when several are open)\n",
+"usage": "usage: picopaas kaisen answer [-h] [--project SLUG] [--item ID] build text\n"
+},
+{
+"prog": "picopaas kaisen change",
+"width": 80,
+"help": "usage: picopaas kaisen change [-h] [--project SLUG] build text\n\npositional arguments:\n  build           build id, name or slug\n  text            what to change\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas kaisen change [-h] [--project SLUG] build text\n"
+},
+{
+"prog": "picopaas kaisen deploy",
+"width": 80,
+"help": "usage: picopaas kaisen deploy [-h] [--project SLUG] build\n\npositional arguments:\n  build           build id, name or slug\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas kaisen deploy [-h] [--project SLUG] build\n"
+},
+{
+"prog": "picopaas kaisen stop",
+"width": 80,
+"help": "usage: picopaas kaisen stop [-h] [--project SLUG] build\n\npositional arguments:\n  build           build id, name or slug\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas kaisen stop [-h] [--project SLUG] build\n"
+},
+{
+"prog": "picopaas kaisen resume",
+"width": 80,
+"help": "usage: picopaas kaisen resume [-h] [--project SLUG] build\n\npositional arguments:\n  build           build id, name or slug\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas kaisen resume [-h] [--project SLUG] build\n"
+},
+{
+"prog": "picopaas admin",
+"width": 80,
+"help": "usage: picopaas admin [-h] [--project SLUG] {backup} ...\n\npositional arguments:\n  {backup}\n    backup        backup helpers\n\noptions:\n  -h, --help      show this help message and exit\n  --project SLUG  work inside this project (slug, name or id)\n",
+"usage": "usage: picopaas admin [-h] [--project SLUG] {backup} ...\n"
+},
+{
+"prog": "picopaas admin backup",
+"width": 80,
+"help": "usage: picopaas admin backup [-h] {restore} ...\n\npositional arguments:\n  {restore}\n    restore   restore a database or blob storage backup into an app (replaces\n              its data)\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas admin backup [-h] {restore} ...\n"
+},
+{
+"prog": "picopaas admin backup restore",
+"width": 80,
+"help": "usage: picopaas admin backup restore [-h] --to APP [--overwrite-source] run_id\n\npositional arguments:\n  run_id              the backup run's id (GET /apps/ID/backups lists them)\n\noptions:\n  -h, --help          show this help message and exit\n  --to APP            target app (name or id); never the source unless\n                      --overwrite-source\n  --overwrite-source  allow restoring over the source app (it must be\n                      suspended)\n",
+"usage": "usage: picopaas admin backup restore [-h] --to APP [--overwrite-source] run_id\n"
+},
+{
+"prog": "picopaas",
+"width": 47,
+"help": "usage: picopaas [-h] [-v] [--project SLUG]\n                {apply,apps,projects,status,rotate,storage-delete,storage,run,cron,logs,restart,check-image,sleep,wake,events,versions,usage,export,delete,rollback,domain,backup,wiring,kaisen,admin} ...\n\nDeploy and manage PicoPaaS apps.\n\npositional arguments:\n  {apply,apps,projects,status,rotate,storage-delete,storage,run,cron,logs,restart,check-image,sleep,wake,events,versions,usage,export,delete,rollback,domain,backup,wiring,kaisen,admin}\n    apply               create or update an\n                        app from a YAML spec\n    apps                list your apps (all\n                        projects, or one with\n                        --project)\n    projects            list your projects\n                        with their slugs,\n                        roles and app usage\n    status              show an app's state,\n                        URL and, if it\n                        failed, why\n    rotate              rotate an app's\n                        database or storage\n                        credentials\n    storage-delete      delete objects from\n                        an app's storage\n                        bucket (frees an\n                        over-cap bucket)\n    storage             upload to or download\n                        from an app's storage\n                        bucket\n    run                 run a command once in\n                        an app's environment\n                        and print its output\n                        (picopaas run APP --\n                        CMD...)\n    cron                scheduled jobs of an\n                        app (schedules are\n                        UTC)\n    logs                print an app's recent\n                        logs\n    restart             restart an app,\n                        pulling the latest\n                        image for its tag\n    check-image         re-check the image\n                        tag now and roll out\n                        a new image if there\n                        is one\n    sleep               scale an app to zero\n                        pods; its database,\n                        storage and domains\n                        stay\n    wake                wake a sleeping app\n    events              show recent restart\n                        events (out of\n                        memory, crash, disk)\n    versions            list the app's recent\n                        image versions\n    usage               show database and\n                        storage usage\n    export              print an app as a\n                        YAML spec (secret\n                        values are not\n                        exported)\n    delete              permanently delete an\n                        app and its data\n    rollback            redeploy an earlier\n                        image version (see\n                        `versions`)\n    domain              show, set, verify or\n                        remove an app's\n                        custom domain\n    backup              list, run, enable,\n                        download or restore\n                        an app's backups\n    wiring              show what an app is\n                        wired to: domains,\n                        database, storage,\n                        volume, backups,\n                        other apps\n    kaisen              drive Kaisen builds\n                        (Preview): list,\n                        create, watch,\n                        answer, change,\n                        deploy, stop, resume\n    admin               platform\n                        administrator\n                        commands\n\noptions:\n  -h, --help            show this help\n                        message and exit\n  -v, --verbose         show HTTP status\n                        codes in error\n                        messages\n  --project SLUG        work inside this\n                        project (slug, name\n                        or id; default env\n                        PICOPAAS_PROJECT;\n                        apply defaults to\n                        your personal\n                        project)\n\nenvironment:\n  PICOPAAS_TOKEN  your pp_sk_ API key (create one at <PICOPAAS_URL>/keys)\n  PICOPAAS_URL    PicoPaaS address (default https://platform.picopaas.xyz)\n",
+"usage": "usage: picopaas [-h] [-v] [--project SLUG]\n                {apply,apps,projects,status,rotate,storage-delete,storage,run,cron,logs,restart,check-image,sleep,wake,events,versions,usage,export,delete,rollback,domain,backup,wiring,kaisen,admin} ...\n"
+},
+{
+"prog": "picopaas apply",
+"width": 47,
+"help": "usage: picopaas apply [-h] -f FILE\n                      [--secret NAME=value]\n                      [--project SLUG]\n\noptions:\n  -h, --help           show this help message\n                       and exit\n  -f, --file FILE      path to the YAML spec\n  --secret NAME=value  supply a secret\n                       declared in the spec\n                       (repeatable)\n  --project SLUG       work inside this\n                       project (slug, name or\n                       id)\n",
+"usage": "usage: picopaas apply [-h] -f FILE\n                      [--secret NAME=value]\n                      [--project SLUG]\n"
+},
+{
+"prog": "picopaas apps",
+"width": 47,
+"help": "usage: picopaas apps [-h] [--project SLUG]\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas apps [-h] [--project SLUG]\n"
+},
+{
+"prog": "picopaas projects",
+"width": 47,
+"help": "usage: picopaas projects [-h]\n                         [--project SLUG]\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas projects [-h]\n                         [--project SLUG]\n"
+},
+{
+"prog": "picopaas status",
+"width": 47,
+"help": "usage: picopaas status [-h] [--project SLUG]\n                       name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas status [-h] [--project SLUG]\n                       name\n"
+},
+{
+"prog": "picopaas rotate",
+"width": 47,
+"help": "usage: picopaas rotate [-h] (--db |\n                       --storage)\n                       [--project SLUG]\n                       name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --db            rotate the database\n                  password\n  --storage       rotate the storage bucket\n                  keys\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas rotate [-h] (--db |\n                       --storage)\n                       [--project SLUG]\n                       name\n"
+},
+{
+"prog": "picopaas storage-delete",
+"width": 47,
+"help": "usage: picopaas storage-delete [-h]\n                               (--prefix PREFIX |\n                               --all)\n                               [--project SLUG]\n                               name\n\npositional arguments:\n  name             the app's name\n\noptions:\n  -h, --help       show this help message and\n                   exit\n  --prefix PREFIX  delete only objects whose\n                   key starts with this\n  --all            delete every object in the\n                   bucket\n  --project SLUG   work inside this project\n                   (slug, name or id)\n",
+"usage": "usage: picopaas storage-delete [-h]\n                               (--prefix PREFIX |\n                               --all)\n                               [--project SLUG]\n                               name\n"
+},
+{
+"prog": "picopaas storage",
+"width": 47,
+"help": "usage: picopaas storage [-h] [--project SLUG]\n                        {upload,download} ...\n\npositional arguments:\n  {upload,download}\n    upload           upload a local file\n                     (streamed; limited by\n                     the bucket's remaining\n                     quota)\n    download         download one object\n\noptions:\n  -h, --help         show this help message\n                     and exit\n  --project SLUG     work inside this project\n                     (slug, name or id)\n",
+"usage": "usage: picopaas storage [-h] [--project SLUG]\n                        {upload,download} ...\n"
+},
+{
+"prog": "picopaas storage upload",
+"width": 47,
+"help": "usage: picopaas storage upload [-h]\n                               [--key KEY]\n                               name file\n\npositional arguments:\n  name        the app's name\n  file        local file to upload\n\noptions:\n  -h, --help  show this help message and exit\n  --key KEY   object key (default: the file's\n              name)\n",
+"usage": "usage: picopaas storage upload [-h]\n                               [--key KEY]\n                               name file\n"
+},
+{
+"prog": "picopaas storage download",
+"width": 47,
+"help": "usage: picopaas storage download [-h]\n                                 [-o OUTPUT]\n                                 name key\n\npositional arguments:\n  name                 the app's name\n  key                  object key\n\noptions:\n  -h, --help           show this help message\n                       and exit\n  -o, --output OUTPUT  local file (default:\n                       the key's last\n                       segment)\n",
+"usage": "usage: picopaas storage download [-h]\n                                 [-o OUTPUT]\n                                 name key\n"
+},
+{
+"prog": "picopaas run",
+"width": 47,
+"help": "usage: picopaas run [-h] [--timeout SECONDS]\n                    [--project SLUG]\n                    name cmd ...\n\npositional arguments:\n  name               the app's name\n  cmd                -- followed by the\n                     command and its\n                     arguments\n\noptions:\n  -h, --help         show this help message\n                     and exit\n  --timeout SECONDS  stop the command after\n                     this long (default and\n                     maximum set by the\n                     platform)\n  --project SLUG     work inside this project\n                     (slug, name or id)\n",
+"usage": "usage: picopaas run [-h] [--timeout SECONDS]\n                    [--project SLUG]\n                    name cmd ...\n"
+},
+{
+"prog": "picopaas cron",
+"width": 47,
+"help": "usage: picopaas cron [-h] [--project SLUG]\n                     {ls,add,rm,logs} ...\n\npositional arguments:\n  {ls,add,rm,logs}\n    ls              list an app's scheduled\n                    jobs\n    add             add a job: picopaas cron\n                    add APP JOB \"*/15 * * *\n                    *\" -- CMD...\n    rm              remove a scheduled job\n    logs            print the output of a\n                    job's latest run\n\noptions:\n  -h, --help        show this help message\n                    and exit\n  --project SLUG    work inside this project\n                    (slug, name or id)\n",
+"usage": "usage: picopaas cron [-h] [--project SLUG]\n                     {ls,add,rm,logs} ...\n"
+},
+{
+"prog": "picopaas cron ls",
+"width": 47,
+"help": "usage: picopaas cron ls [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas cron ls [-h] name\n"
+},
+{
+"prog": "picopaas cron add",
+"width": 47,
+"help": "usage: picopaas cron add [-h]\n                         [--project SLUG]\n                         name job schedule\n                         cmd ...\n\npositional arguments:\n  name            the app's name\n  job             job name (lowercase\n                  letters, digits, hyphens)\n  schedule        five-field cron schedule in\n                  quotes, for example \"0 3 *\n                  * *\"\n  cmd             -- followed by the command\n                  and its arguments\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas cron add [-h]\n                         [--project SLUG]\n                         name job schedule\n                         cmd ...\n"
+},
+{
+"prog": "picopaas cron rm",
+"width": 47,
+"help": "usage: picopaas cron rm [-h] name job\n\npositional arguments:\n  name        the app's name\n  job         job name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas cron rm [-h] name job\n"
+},
+{
+"prog": "picopaas cron logs",
+"width": 47,
+"help": "usage: picopaas cron logs [-h] [--tail TAIL]\n                          name job\n\npositional arguments:\n  name         the app's name\n  job          job name\n\noptions:\n  -h, --help   show this help message and\n               exit\n  --tail TAIL  lines (1 to 1000, default 200)\n",
+"usage": "usage: picopaas cron logs [-h] [--tail TAIL]\n                          name job\n"
+},
+{
+"prog": "picopaas logs",
+"width": 47,
+"help": "usage: picopaas logs [-h] [--tail TAIL]\n                     [--pod POD]\n                     [--project SLUG]\n                     name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --tail TAIL     lines per pod (1 to 1000,\n                  default 200)\n  --pod POD       only this pod (see the note\n                  printed when an app has\n                  several)\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas logs [-h] [--tail TAIL]\n                     [--pod POD]\n                     [--project SLUG]\n                     name\n"
+},
+{
+"prog": "picopaas restart",
+"width": 47,
+"help": "usage: picopaas restart [-h] [--project SLUG]\n                        name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas restart [-h] [--project SLUG]\n                        name\n"
+},
+{
+"prog": "picopaas check-image",
+"width": 47,
+"help": "usage: picopaas check-image [-h]\n                            [--project SLUG]\n                            name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas check-image [-h]\n                            [--project SLUG]\n                            name\n"
+},
+{
+"prog": "picopaas sleep",
+"width": 47,
+"help": "usage: picopaas sleep [-h] [--project SLUG]\n                      name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas sleep [-h] [--project SLUG]\n                      name\n"
+},
+{
+"prog": "picopaas wake",
+"width": 47,
+"help": "usage: picopaas wake [-h] [--project SLUG]\n                     name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas wake [-h] [--project SLUG]\n                     name\n"
+},
+{
+"prog": "picopaas events",
+"width": 47,
+"help": "usage: picopaas events [-h] [--project SLUG]\n                       name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas events [-h] [--project SLUG]\n                       name\n"
+},
+{
+"prog": "picopaas versions",
+"width": 47,
+"help": "usage: picopaas versions [-h]\n                         [--project SLUG]\n                         name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas versions [-h]\n                         [--project SLUG]\n                         name\n"
+},
+{
+"prog": "picopaas usage",
+"width": 47,
+"help": "usage: picopaas usage [-h] [--project SLUG]\n                      name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas usage [-h] [--project SLUG]\n                      name\n"
+},
+{
+"prog": "picopaas export",
+"width": 47,
+"help": "usage: picopaas export [-h] [-o OUTPUT]\n                       [--project SLUG]\n                       name\n\npositional arguments:\n  name                 the app's name\n\noptions:\n  -h, --help           show this help message\n                       and exit\n  -o, --output OUTPUT  write to this file\n                       instead of stdout\n  --project SLUG       work inside this\n                       project (slug, name or\n                       id)\n",
+"usage": "usage: picopaas export [-h] [-o OUTPUT]\n                       [--project SLUG]\n                       name\n"
+},
+{
+"prog": "picopaas delete",
+"width": 47,
+"help": "usage: picopaas delete [-h] [--yes]\n                       [--project SLUG]\n                       name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --yes           confirm the deletion\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas delete [-h] [--yes]\n                       [--project SLUG]\n                       name\n"
+},
+{
+"prog": "picopaas rollback",
+"width": 47,
+"help": "usage: picopaas rollback [-h]\n                         [--project SLUG]\n                         name digest\n\npositional arguments:\n  name            the app's name\n  digest          the version's digest, from\n                  `picopaas versions`\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas rollback [-h]\n                         [--project SLUG]\n                         name digest\n"
+},
+{
+"prog": "picopaas domain",
+"width": 47,
+"help": "usage: picopaas domain [-h] [--set HOST |\n                       --verify | --remove]\n                       [--project SLUG]\n                       name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --set HOST      attach this domain and\n                  print the DNS records to\n                  add\n  --verify        check the DNS records and\n                  activate the domain\n  --remove        detach the custom domain\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas domain [-h] [--set HOST |\n                       --verify | --remove]\n                       [--project SLUG]\n                       name\n"
+},
+{
+"prog": "picopaas backup",
+"width": 47,
+"help": "usage: picopaas backup [-h] [--project SLUG]\n                       {list,run,enable,disable,restore,download} ...\n\npositional arguments:\n  {list,run,enable,disable,restore,download}\n    list                show backup settings\n                        and recent backups\n    run                 start a backup now\n                        (one per app per\n                        hour)\n    enable              turn on scheduled\n                        (daily) backups\n    disable             turn off scheduled\n                        backups (manual\n                        backups still work)\n    restore             restore a database or\n                        blob storage backup\n                        run into the app\n                        (replaces its data)\n    download            download a backup as\n                        one .tar.gz package\n                        (default: the newest\n                        finished backup)\n\noptions:\n  -h, --help            show this help\n                        message and exit\n  --project SLUG        work inside this\n                        project (slug, name\n                        or id)\n",
+"usage": "usage: picopaas backup [-h] [--project SLUG]\n                       {list,run,enable,disable,restore,download} ...\n"
+},
+{
+"prog": "picopaas backup list",
+"width": 47,
+"help": "usage: picopaas backup list [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas backup list [-h] name\n"
+},
+{
+"prog": "picopaas backup run",
+"width": 47,
+"help": "usage: picopaas backup run [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas backup run [-h] name\n"
+},
+{
+"prog": "picopaas backup enable",
+"width": 47,
+"help": "usage: picopaas backup enable [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas backup enable [-h] name\n"
+},
+{
+"prog": "picopaas backup disable",
+"width": 47,
+"help": "usage: picopaas backup disable [-h] name\n\npositional arguments:\n  name        the app's name\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas backup disable [-h] name\n"
+},
+{
+"prog": "picopaas backup restore",
+"width": 47,
+"help": "usage: picopaas backup restore [-h]\n                               [--confirm APP_NAME]\n                               name run_id\n\npositional arguments:\n  name                the app's name\n  run_id              a succeeded db or\n                      bucket run id (see\n                      `backup list`)\n\noptions:\n  -h, --help          show this help message\n                      and exit\n  --confirm APP_NAME  the app's name, instead\n                      of typing it (for\n                      scripts)\n",
+"usage": "usage: picopaas backup restore [-h]\n                               [--confirm APP_NAME]\n                               name run_id\n"
+},
+{
+"prog": "picopaas backup download",
+"width": 47,
+"help": "usage: picopaas backup download [-h]\n                                [--run RUN_ID]\n                                [-o OUTPUT]\n                                name [set_id]\n\npositional arguments:\n  name                 the app's name\n  set_id               a backup ID from\n                       `backup list`\n                       (default: the newest\n                       finished one)\n\noptions:\n  -h, --help           show this help message\n                       and exit\n  --run RUN_ID         download one part (a\n                       single run) instead of\n                       the whole package\n  -o, --output OUTPUT  local file (default:\n                       the name the platform\n                       suggests)\n",
+"usage": "usage: picopaas backup download [-h]\n                                [--run RUN_ID]\n                                [-o OUTPUT]\n                                name [set_id]\n"
+},
+{
+"prog": "picopaas wiring",
+"width": 47,
+"help": "usage: picopaas wiring [-h] [--json]\n                       [--project SLUG]\n                       name\n\npositional arguments:\n  name            the app's name\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --json          print the raw API response\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas wiring [-h] [--json]\n                       [--project SLUG]\n                       name\n"
+},
+{
+"prog": "picopaas kaisen",
+"width": 47,
+"help": "usage: picopaas kaisen [-h] [--project SLUG]\n                       {ls,new,status,answer,change,deploy,stop,resume} ...\n\npositional arguments:\n  {ls,new,status,answer,change,deploy,stop,resume}\n    ls                  list your builds\n    new                 create a build from a\n                        brief and start it\n    status              show a build's\n                        status, app, cost,\n                        last error and open\n                        questions\n    answer              answer the build's\n                        open question\n    change              ask for a change to a\n                        finished build\n    deploy              deploy the build's\n                        files to its app\n    stop                stop a run that is\n                        waiting on a question\n    resume              start, or resume a\n                        stopped or failed\n                        build\n\noptions:\n  -h, --help            show this help\n                        message and exit\n  --project SLUG        work inside this\n                        project (slug, name\n                        or id)\n",
+"usage": "usage: picopaas kaisen [-h] [--project SLUG]\n                       {ls,new,status,answer,change,deploy,stop,resume} ...\n"
+},
+{
+"prog": "picopaas kaisen ls",
+"width": 47,
+"help": "usage: picopaas kaisen ls [-h]\n                          [--project SLUG]\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas kaisen ls [-h]\n                          [--project SLUG]\n"
+},
+{
+"prog": "picopaas kaisen new",
+"width": 47,
+"help": "usage: picopaas kaisen new [-h]\n                           [--project SLUG]\n                           --brief-file PATH\n                           [--plan-first | --no-plan-first]\n                           [--no-start]\n                           name\n\npositional arguments:\n  name                  the build's name\n\noptions:\n  -h, --help            show this help\n                        message and exit\n  --project SLUG        work inside this\n                        project (slug, name\n                        or id)\n  --brief-file PATH     file holding the\n                        brief, or - for stdin\n  --plan-first, --no-plan-first\n                        ask Kaisen to confirm\n                        its plan before\n                        building (default:\n                        the project setting)\n  --no-start            create the build\n                        without starting it\n                        (start later with\n                        `kaisen resume`)\n",
+"usage": "usage: picopaas kaisen new [-h]\n                           [--project SLUG]\n                           --brief-file PATH\n                           [--plan-first | --no-plan-first]\n                           [--no-start]\n                           name\n"
+},
+{
+"prog": "picopaas kaisen status",
+"width": 47,
+"help": "usage: picopaas kaisen status [-h]\n                              [--project SLUG]\n                              [--watch]\n                              build\n\nShow a build's status, app URL and state, cost, last error and open questions.\n\npositional arguments:\n  build           build id, name or slug\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n  --watch         poll every few seconds,\n                  print changes, exit 0/1/2\n                  as below\n\nwith --watch, poll until the build finishes or needs you. Exit codes:\n  0  done (build finished; the app is deployed if it was set to deploy)\n  1  failed, stopped, or never started (idle)\n  2  waiting on an open question (see `kaisen answer`)\n  130  interrupted with Ctrl-C (the build keeps running)\nWithout --watch the exit code is 0 whatever the status.\n",
+"usage": "usage: picopaas kaisen status [-h]\n                              [--project SLUG]\n                              [--watch]\n                              build\n"
+},
+{
+"prog": "picopaas kaisen answer",
+"width": 47,
+"help": "usage: picopaas kaisen answer [-h]\n                              [--project SLUG]\n                              [--item ID]\n                              build text\n\npositional arguments:\n  build           build id, name or slug\n  text            your answer\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n  --item ID       the question's inbox id\n                  (needed when several are\n                  open)\n",
+"usage": "usage: picopaas kaisen answer [-h]\n                              [--project SLUG]\n                              [--item ID]\n                              build text\n"
+},
+{
+"prog": "picopaas kaisen change",
+"width": 47,
+"help": "usage: picopaas kaisen change [-h]\n                              [--project SLUG]\n                              build text\n\npositional arguments:\n  build           build id, name or slug\n  text            what to change\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas kaisen change [-h]\n                              [--project SLUG]\n                              build text\n"
+},
+{
+"prog": "picopaas kaisen deploy",
+"width": 47,
+"help": "usage: picopaas kaisen deploy [-h]\n                              [--project SLUG]\n                              build\n\npositional arguments:\n  build           build id, name or slug\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas kaisen deploy [-h]\n                              [--project SLUG]\n                              build\n"
+},
+{
+"prog": "picopaas kaisen stop",
+"width": 47,
+"help": "usage: picopaas kaisen stop [-h]\n                            [--project SLUG]\n                            build\n\npositional arguments:\n  build           build id, name or slug\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas kaisen stop [-h]\n                            [--project SLUG]\n                            build\n"
+},
+{
+"prog": "picopaas kaisen resume",
+"width": 47,
+"help": "usage: picopaas kaisen resume [-h]\n                              [--project SLUG]\n                              build\n\npositional arguments:\n  build           build id, name or slug\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas kaisen resume [-h]\n                              [--project SLUG]\n                              build\n"
+},
+{
+"prog": "picopaas admin",
+"width": 47,
+"help": "usage: picopaas admin [-h] [--project SLUG]\n                      {backup} ...\n\npositional arguments:\n  {backup}\n    backup        backup helpers\n\noptions:\n  -h, --help      show this help message and\n                  exit\n  --project SLUG  work inside this project\n                  (slug, name or id)\n",
+"usage": "usage: picopaas admin [-h] [--project SLUG]\n                      {backup} ...\n"
+},
+{
+"prog": "picopaas admin backup",
+"width": 47,
+"help": "usage: picopaas admin backup [-h]\n                             {restore} ...\n\npositional arguments:\n  {restore}\n    restore   restore a database or blob\n              storage backup into an app\n              (replaces its data)\n\noptions:\n  -h, --help  show this help message and exit\n",
+"usage": "usage: picopaas admin backup [-h]\n                             {restore} ...\n"
+},
+{
+"prog": "picopaas admin backup restore",
+"width": 47,
+"help": "usage: picopaas admin backup restore\n       [-h] --to APP [--overwrite-source]\n       run_id\n\npositional arguments:\n  run_id              the backup run's id\n                      (GET /apps/ID/backups\n                      lists them)\n\noptions:\n  -h, --help          show this help message\n                      and exit\n  --to APP            target app (name or\n                      id); never the source\n                      unless --overwrite-\n                      source\n  --overwrite-source  allow restoring over\n                      the source app (it must\n                      be suspended)\n",
+"usage": "usage: picopaas admin backup restore\n       [-h] --to APP [--overwrite-source]\n       run_id\n"
+}
+],
+"parse": [
+{
+"argv": [
+"run",
+"demo",
+"--timeout",
+"5",
+"--",
+"ls",
+"-l"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "run",
+"name": "demo",
+"timeout": "int:5",
+"cmd": [
+"ls",
+"-l"
+],
+"run": "cmd_run"
+}
+},
+{
+"argv": [
+"run",
+"demo",
+"ls",
+"--timeout",
+"5"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "run",
+"name": "demo",
+"timeout": null,
+"cmd": [
+"ls",
+"--timeout",
+"5"
+],
+"run": "cmd_run"
+}
+},
+{
+"argv": [
+"run",
+"--",
+"demo",
+"--",
+"ls"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "run",
+"name": "demo",
+"timeout": null,
+"cmd": [
+"--",
+"ls"
+],
+"run": "cmd_run"
+}
+},
+{
+"argv": [
+"cron",
+"add",
+"a",
+"j",
+"s",
+"--project",
+"p",
+"--",
+"ls"
+],
+"values": {
+"verbose": false,
+"project": "p",
+"command": "cron",
+"cron_command": "add",
+"name": "a",
+"job": "j",
+"schedule": "s",
+"cmd": [
+"ls"
+],
+"run": "cmd_cron_add"
+}
+},
+{
+"argv": [
+"run",
+"--timeout",
+"5",
+"demo",
+"--",
+"ls"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "run",
+"name": "demo",
+"timeout": "int:5",
+"cmd": [
+"ls"
+],
+"run": "cmd_run"
+}
+},
+{
+"argv": [
+"backup",
+"download",
+"demo",
+"-o",
+"f",
+"12"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "backup",
+"backup_cmd": "download",
+"name": "demo",
+"set_id": "int:12",
+"output": "f",
+"run_id": null,
+"run": "cmd_backup_download"
+}
+},
+{
+"argv": [
+"-v",
+"apps"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "apps",
+"run": "cmd_apps"
+}
+},
+{
+"argv": [
+"apps",
+"-v"
+],
+"error": "unrecognized arguments: -v\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"--project",
+"a",
+"ls",
+"--project",
+"b"
+],
+"values": {
+"verbose": false,
+"project": "b",
+"command": "kaisen",
+"kaisen_command": "ls",
+"run": "cmd_kaisen_ls"
+}
+},
+{
+"argv": [
+"--project",
+"a",
+"apps"
+],
+"values": {
+"verbose": false,
+"project": "a",
+"command": "apps",
+"run": "cmd_apps"
+}
+},
+{
+"argv": [
+"storage",
+"downlod",
+"x"
+],
+"error": "argument storage_command: invalid choice: 'downlod', maybe you meant 'download'? (choose from 'upload', 'download')\n",
+"prog": " storage"
+},
+{
+"argv": [
+"statsu"
+],
+"error": "argument command: invalid choice: 'statsu', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"app"
+],
+"error": "argument command: invalid choice: 'app', maybe you meant 'apps'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"stat"
+],
+"error": "argument command: invalid choice: 'stat', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"logz"
+],
+"error": "argument command: invalid choice: 'logz', maybe you meant 'logs'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"storage-del"
+],
+"error": "argument command: invalid choice: 'storage-del', maybe you meant 'storage-delete'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"xyzzy"
+],
+"error": "argument command: invalid choice: 'xyzzy' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"domian"
+],
+"error": "argument command: invalid choice: 'domian', maybe you meant 'domain'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"admin",
+"backup",
+"--"
+],
+"error": "the following arguments are required: backup_command\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"-v",
+"wake",
+"0",
+"0",
+"-vv",
+"0"
+],
+"error": "unrecognized arguments: 0 -vv 0\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"status",
+"5",
+"5"
+],
+"error": "unrecognized arguments: 5\n",
+"prog": ""
+},
+{
+"argv": [
+"wiring",
+"0",
+"-v=1",
+"demo",
+"demo"
+],
+"error": "unrecognized arguments: -v=1 demo demo\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"0",
+"--timeout=5",
+"0"
+],
+"error": "argument command: invalid choice: '0' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"versions"
+],
+"error": "the following arguments are required: name\n",
+"prog": " versions"
+},
+{
+"argv": [
+"cron",
+"add",
+"0",
+"demo"
+],
+"error": "the following arguments are required: schedule\n",
+"prog": " cron add"
+},
+{
+"argv": [
+"-v",
+"projects",
+"--verbose",
+"demo"
+],
+"error": "unrecognized arguments: --verbose demo\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"statsu"
+],
+"error": "argument command: invalid choice: 'statsu', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"restart",
+"--yes",
+"--d",
+"1_0",
+"demo",
+"--timeout=5"
+],
+"error": "unrecognized arguments: --yes --d demo --timeout=5\n",
+"prog": ""
+},
+{
+"argv": [
+"delete",
+"--verbose",
+"0",
+"-vv"
+],
+"error": "unrecognized arguments: --verbose -vv\n",
+"prog": ""
+},
+{
+"argv": [
+"apps"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "apps",
+"run": "cmd_apps"
+}
+},
+{
+"argv": [
+"backup",
+"xyzzy",
+"5",
+"demo",
+"-fapp.yaml"
+],
+"error": "argument backup_cmd: invalid choice: 'xyzzy' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"-v",
+"admin",
+"backup",
+"stat",
+"-z"
+],
+"error": "argument backup_command: invalid choice: 'stat' (choose from 'restore')\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"--project",
+"p",
+"logs",
+"demo",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 0 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"logs",
+"--plan-first",
+"sh"
+],
+"error": "unrecognized arguments: --plan-first\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"answer"
+],
+"error": "the following arguments are required: build, text\n",
+"prog": " kaisen answer"
+},
+{
+"argv": [
+"backup",
+"disable",
+"5",
+"5",
+"0"
+],
+"error": "unrecognized arguments: 5 0\n",
+"prog": ""
+},
+{
+"argv": [
+"run"
+],
+"error": "the following arguments are required: name\n",
+"prog": " run"
+},
+{
+"argv": [
+"backup",
+"restore",
+"demo",
+"5"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "backup",
+"backup_cmd": "restore",
+"name": "demo",
+"run_id": "int:5",
+"confirm": null,
+"run": "cmd_backup_restore"
+}
+},
+{
+"argv": [
+"run",
+"--watch",
+"0",
+"A=b"
+],
+"error": "unrecognized arguments: --watch\n",
+"prog": ""
+},
+{
+"argv": [
+"wake"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wake"
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"new",
+"0",
+"demo",
+"--all"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"sleep",
+"sh",
+"5",
+"-oout",
+"5",
+"--set"
+],
+"error": "unrecognized arguments: 5 -oout 5 --set\n",
+"prog": ""
+},
+{
+"argv": [
+"check-image",
+"demo",
+"5",
+"--json",
+"--secret"
+],
+"error": "unrecognized arguments: 5 --json --secret\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"admin",
+"backup",
+"--yes=1",
+"5",
+"0"
+],
+"error": "argument backup_command: invalid choice: '5' (choose from 'restore')\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"events",
+"5",
+"5",
+"--no-plan-first",
+"5"
+],
+"error": "unrecognized arguments: 5 --no-plan-first 5\n",
+"prog": ""
+},
+{
+"argv": [
+"versions",
+"--db",
+"--to",
+"demo"
+],
+"error": "unrecognized arguments: --db --to\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"5",
+"--tail",
+"--help"
+],
+"error": "argument cron_command: invalid choice: '5' (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"usage",
+"0",
+"--timeout",
+"\u00e9"
+],
+"error": "unrecognized arguments: --timeout \u00e9\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"backup",
+"restore",
+"0",
+"demo",
+"demo",
+"0"
+],
+"error": "argument run_id: invalid int value: 'demo'\n",
+"prog": " backup restore"
+},
+{
+"argv": [
+"-v",
+"delete",
+"demo",
+"5"
+],
+"error": "unrecognized arguments: 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"rollback",
+"a b"
+],
+"error": "the following arguments are required: digest\n",
+"prog": " rollback"
+},
+{
+"argv": [
+"projects",
+"-",
+"5",
+"5",
+"--timeout"
+],
+"error": "unrecognized arguments: - 5 5 --timeout\n",
+"prog": ""
+},
+{
+"argv": [
+"rotate"
+],
+"error": "the following arguments are required: name\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"-v",
+"backup",
+"run",
+"demo",
+"-oout",
+"--no"
+],
+"error": "unrecognized arguments: -oout --no\n",
+"prog": ""
+},
+{
+"argv": [
+"logs",
+"--watch",
+"demo",
+"0",
+"5",
+"--db"
+],
+"error": "unrecognized arguments: --watch 0 5 --db\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"it's",
+"demo",
+"--output",
+"5"
+],
+"error": "argument kaisen_command: invalid choice: \"it's\" (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"rollback"
+],
+"error": "the following arguments are required: name, digest\n",
+"prog": " rollback"
+},
+{
+"argv": [
+"--project",
+"p",
+"wiring",
+"--time"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wiring"
+},
+{
+"argv": [
+"export",
+"5",
+"--proj",
+"5",
+"demo"
+],
+"error": "unrecognized arguments: demo\n",
+"prog": ""
+},
+{
+"argv": [
+"rotate",
+"--key",
+"demo",
+"5",
+"--overwrite-source",
+"5"
+],
+"error": "one of the arguments --db --storage is required\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"cron",
+"add",
+"demo",
+"--json",
+"-5x",
+"demo",
+"5"
+],
+"error": "unrecognized arguments: --json\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"list",
+"0",
+"0",
+"0",
+"-z"
+],
+"error": "unrecognized arguments: 0 0 -z\n",
+"prog": ""
+},
+{
+"argv": [
+"delete",
+"0",
+"--run",
+"0"
+],
+"error": "unrecognized arguments: --run 0\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"answer",
+"-fapp.yaml",
+"--project"
+],
+"error": "argument --project: expected one argument\n",
+"prog": " kaisen answer"
+},
+{
+"argv": [
+"--project",
+"p",
+"status",
+"5",
+"x=y",
+"--tail",
+"demo",
+"-vv"
+],
+"error": "unrecognized arguments: x=y --tail demo -vv\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"restart",
+"5",
+"--tail",
+"5",
+"demo",
+" 7 "
+],
+"error": "unrecognized arguments: --tail 5 demo  7 \n",
+"prog": ""
+},
+{
+"argv": [
+"admin",
+"--verbose",
+"--proj"
+],
+"error": "argument --project: expected one argument\n",
+"prog": " admin"
+},
+{
+"argv": [
+"--project",
+"p",
+"check-image",
+"--output",
+"0"
+],
+"error": "unrecognized arguments: --output\n",
+"prog": ""
+},
+{
+"argv": [
+"rotate",
+"--set",
+"demo",
+"0",
+" 7 ",
+"5"
+],
+"error": "one of the arguments --db --storage is required\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"wiring",
+"0",
+"5",
+"0",
+"0",
+"a b"
+],
+"error": "unrecognized arguments: 5 0 0 a b\n",
+"prog": ""
+},
+{
+"argv": [
+"delete",
+"5",
+"0",
+"5",
+"0"
+],
+"error": "unrecognized arguments: 0 5 0\n",
+"prog": ""
+},
+{
+"argv": [
+"domain",
+"0",
+"demo",
+"5",
+"demo",
+"--no"
+],
+"error": "unrecognized arguments: demo 5 demo --no\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"backup",
+"enable",
+"0",
+"-o",
+"--project=team",
+"0"
+],
+"error": "unrecognized arguments: -o --project=team 0\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen"
+],
+"error": "the following arguments are required: kaisen_command\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"usage",
+"0"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "usage",
+"name": "0",
+"run": "cmd_usage"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"export",
+"5",
+"-v",
+"5"
+],
+"error": "unrecognized arguments: -v 5\n",
+"prog": ""
+},
+{
+"argv": [
+"storage",
+"upload",
+"'\"",
+"+3",
+"5",
+"--output",
+"A=b"
+],
+"error": "unrecognized arguments: 5 --output A=b\n",
+"prog": ""
+},
+{
+"argv": [
+"backup"
+],
+"error": "the following arguments are required: backup_cmd\n",
+"prog": " backup"
+},
+{
+"argv": [
+"sleep",
+"5",
+"0",
+"+3",
+"5"
+],
+"error": "unrecognized arguments: 0 +3 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"storage-del"
+],
+"error": "argument command: invalid choice: 'storage-del', maybe you meant 'storage-delete'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"logz",
+"0"
+],
+"error": "argument command: invalid choice: 'logz', maybe you meant 'logs'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"wake",
+"0"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "wake",
+"name": "0",
+"run": "cmd_wake"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"--secret",
+"0",
+"-f",
+"5"
+],
+"error": "argument backup_cmd: invalid choice: '0' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"cron",
+"demo",
+"5",
+"-"
+],
+"error": "argument cron_command: invalid choice: 'demo' (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"storage"
+],
+"error": "the following arguments are required: storage_command\n",
+"prog": " storage"
+},
+{
+"argv": [
+"usage",
+"--no",
+"--no-start",
+"--item"
+],
+"error": "the following arguments are required: name\n",
+"prog": " usage"
+},
+{
+"argv": [
+"cron",
+"rm",
+"\t",
+"--set",
+"--db",
+"--sec=A="
+],
+"error": "the following arguments are required: job\n",
+"prog": " cron rm"
+},
+{
+"argv": [
+"run",
+"5",
+"5"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "run",
+"name": "5",
+"timeout": null,
+"cmd": [
+"5"
+],
+"run": "cmd_run"
+}
+},
+{
+"argv": [
+"-v",
+"sleep",
+"5"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "sleep",
+"name": "5",
+"run": "cmd_sleep"
+}
+},
+{
+"argv": [
+"-v",
+"restart",
+"5",
+"5",
+"0",
+"--storage",
+"0"
+],
+"error": "unrecognized arguments: 5 0 --storage 0\n",
+"prog": ""
+},
+{
+"argv": [
+"storage",
+"0",
+"5",
+"demo",
+"--set"
+],
+"error": "argument storage_command: invalid choice: '0' (choose from 'upload', 'download')\n",
+"prog": " storage"
+},
+{
+"argv": [
+"-v",
+"storage",
+"download",
+"5",
+"5",
+"demo",
+"0"
+],
+"error": "unrecognized arguments: demo 0\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"apps",
+"-1",
+"demo",
+"--secret",
+"-z",
+"-fapp.yaml"
+],
+"error": "unrecognized arguments: -1 demo --secret -z -fapp.yaml\n",
+"prog": ""
+},
+{
+"argv": [
+"versions",
+"5",
+"it's",
+"--overwrite-source",
+"--yes"
+],
+"error": "unrecognized arguments: it's --overwrite-source --yes\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"rollback",
+"5",
+"demo",
+"-vv"
+],
+"error": "unrecognized arguments: -vv\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"events",
+"--project=team",
+"demo"
+],
+"values": {
+"verbose": false,
+"project": "team",
+"command": "events",
+"name": "demo",
+"run": "cmd_events"
+}
+},
+{
+"argv": [
+"cron",
+"logs",
+"-o",
+"--project=team",
+"demo",
+"",
+"5"
+],
+"error": "unrecognized arguments: -o --project=team 5\n",
+"prog": ""
+},
+{
+"argv": [
+"statsu",
+"--all",
+"--yes=1",
+"demo"
+],
+"error": "argument command: invalid choice: 'statsu', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"sleep",
+"--timeout=5"
+],
+"error": "the following arguments are required: name\n",
+"prog": " sleep"
+},
+{
+"argv": [
+"kaisen",
+"resume"
+],
+"error": "the following arguments are required: build\n",
+"prog": " kaisen resume"
+},
+{
+"argv": [
+"check-image",
+"5",
+"-v",
+"--storage",
+"5"
+],
+"error": "unrecognized arguments: -v --storage 5\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"run",
+"-vh",
+"0",
+"x",
+"5"
+],
+"error": "unrecognized arguments: -vh x 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"check-image",
+"--secret"
+],
+"error": "the following arguments are required: name\n",
+"prog": " check-image"
+},
+{
+"argv": [
+"--project",
+"p",
+"check-image",
+"demo",
+"0",
+"-1",
+"5"
+],
+"error": "unrecognized arguments: 0 -1 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"ls"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "kaisen",
+"kaisen_command": "ls",
+"run": "cmd_kaisen_ls"
+}
+},
+{
+"argv": [
+"projects",
+"--no-plan-first"
+],
+"error": "unrecognized arguments: --no-plan-first\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"check-image",
+"5",
+"--to",
+"demo"
+],
+"error": "unrecognized arguments: --to demo\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"cron",
+"rm",
+"--tail",
+"--output",
+"demo",
+"5",
+"--confirm"
+],
+"error": "unrecognized arguments: --tail --output --confirm\n",
+"prog": ""
+},
+{
+"argv": [
+"check-image",
+"demo",
+"-1",
+"--plan-first"
+],
+"error": "unrecognized arguments: -1 --plan-first\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"backup",
+"enable",
+"0",
+"--all",
+"demo"
+],
+"error": "unrecognized arguments: --all demo\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"storage",
+"upload",
+"",
+"5",
+"x=y",
+"sh",
+"0"
+],
+"error": "unrecognized arguments: x=y sh 0\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"logs",
+"--proj",
+"0",
+"-vv",
+"A=b"
+],
+"error": "unrecognized arguments: -vv\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"events",
+"--run",
+"--timeout=5",
+"-oout",
+"--sec=A="
+],
+"error": "the following arguments are required: name\n",
+"prog": " events"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"demo",
+"0",
+"demo"
+],
+"error": "argument cron_command: invalid choice: 'demo' (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"restart",
+"--verbose"
+],
+"error": "the following arguments are required: name\n",
+"prog": " restart"
+},
+{
+"argv": [
+"storage-delete",
+"0"
+],
+"error": "one of the arguments --prefix --all is required\n",
+"prog": " storage-delete"
+},
+{
+"argv": [
+"admin",
+"backup",
+"restore",
+"-c",
+"0",
+"demo"
+],
+"error": "the following arguments are required: --to\n",
+"prog": " admin backup restore"
+},
+{
+"argv": [
+"cron",
+"ls",
+"demo",
+"--brief-file",
+"demo",
+"demo"
+],
+"error": "unrecognized arguments: --brief-file demo demo\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"answer"
+],
+"error": "the following arguments are required: build, text\n",
+"prog": " kaisen answer"
+},
+{
+"argv": [
+"-v",
+"events",
+"--pod",
+"0"
+],
+"error": "unrecognized arguments: --pod\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"backup",
+"restore",
+"999999999999999999999999999999",
+"--secret",
+" 7 ",
+"--secret"
+],
+"error": "unrecognized arguments: --secret --secret\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"restart",
+"demo",
+"0",
+"x",
+"-v=1"
+],
+"error": "unrecognized arguments: 0 x -v=1\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"disable",
+"--time",
+"5",
+"-h",
+"demo",
+"0"
+],
+"help": "usage: picopaas backup disable [-h] name"
+},
+{
+"argv": [
+"-v",
+"cron",
+"ls"
+],
+"error": "the following arguments are required: name\n",
+"prog": " cron ls"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"rm",
+"--re",
+"--d",
+"-h",
+"--",
+"5"
+],
+"help": "usage: picopaas cron rm [-h] name job"
+},
+{
+"argv": [
+"cron",
+"logs",
+"-o",
+"demo",
+"0"
+],
+"error": "unrecognized arguments: -o\n",
+"prog": ""
+},
+{
+"argv": [
+"apps",
+"--output",
+"demo"
+],
+"error": "unrecognized arguments: --output demo\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"wiring",
+"demo",
+"demo",
+"-v=1",
+"5",
+"--timeout=5"
+],
+"error": "unrecognized arguments: demo -v=1 5 --timeout=5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"admin",
+"backup",
+"restore",
+"-5x",
+"5"
+],
+"error": "argument run_id: invalid int value: '-5x'\n",
+"prog": " admin backup restore"
+},
+{
+"argv": [
+"wiring"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wiring"
+},
+{
+"argv": [
+"kaisen",
+"xyzzy",
+"-5x",
+"demo",
+"--verbose",
+"-x y"
+],
+"error": "argument kaisen_command: invalid choice: 'xyzzy' (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"--project",
+"p",
+"usage",
+"5",
+"demo",
+"0",
+"x",
+"demo"
+],
+"error": "unrecognized arguments: demo 0 x demo\n",
+"prog": ""
+},
+{
+"argv": [
+"rotate",
+"demo",
+"--all"
+],
+"error": "one of the arguments --db --storage is required\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"--project",
+"p",
+"xyzzy",
+"--run"
+],
+"error": "argument command: invalid choice: 'xyzzy' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"admin",
+"demo",
+"demo",
+"5",
+"--no-start",
+"0"
+],
+"error": "argument admin_command: invalid choice: 'demo' (choose from 'backup')\n",
+"prog": " admin"
+},
+{
+"argv": [
+"versions",
+"0",
+"0",
+"--no",
+"5"
+],
+"error": "unrecognized arguments: 0 --no 5\n",
+"prog": ""
+},
+{
+"argv": [
+"delete",
+"--no-",
+"5",
+"--output",
+"5",
+"demo"
+],
+"error": "unrecognized arguments: --no- --output 5 demo\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"storage",
+"-vh",
+"0"
+],
+"error": "argument storage_command: invalid choice: '0' (choose from 'upload', 'download')\n",
+"prog": " storage"
+},
+{
+"argv": [
+"storage",
+"5",
+"5"
+],
+"error": "argument storage_command: invalid choice: '5' (choose from 'upload', 'download')\n",
+"prog": " storage"
+},
+{
+"argv": [
+"backup",
+"list",
+"-o"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup list"
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"answer"
+],
+"error": "the following arguments are required: build, text\n",
+"prog": " kaisen answer"
+},
+{
+"argv": [
+"kaisen",
+"answer",
+"--storage",
+"-1"
+],
+"error": "the following arguments are required: text\n",
+"prog": " kaisen answer"
+},
+{
+"argv": [
+"cron",
+"logs",
+"team",
+"demo",
+"demo",
+"x"
+],
+"error": "unrecognized arguments: demo x\n",
+"prog": ""
+},
+{
+"argv": [
+"export",
+"x",
+"0",
+"5",
+"-v=1"
+],
+"error": "unrecognized arguments: 0 5 -v=1\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"resume",
+"5",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 0 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"backup",
+"list",
+"demo"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "backup",
+"backup_cmd": "list",
+"name": "demo",
+"run": "cmd_backup_list"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"status",
+"demo",
+"it's",
+"5",
+"-"
+],
+"error": "unrecognized arguments: it's 5 -\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"wake",
+"demo",
+"--project",
+"0"
+],
+"values": {
+"verbose": true,
+"project": "0",
+"command": "wake",
+"name": "demo",
+"run": "cmd_wake"
+}
+},
+{
+"argv": [
+"kaisen",
+"5"
+],
+"error": "argument kaisen_command: invalid choice: '5' (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"export",
+"--pre=x",
+"5",
+"--file",
+"0",
+"demo"
+],
+"error": "unrecognized arguments: --pre=x --file 0 demo\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"sleep"
+],
+"error": "the following arguments are required: name\n",
+"prog": " sleep"
+},
+{
+"argv": [
+"-v",
+"backup",
+"storage-del",
+"0",
+"demo",
+"--file"
+],
+"error": "argument backup_cmd: invalid choice: 'storage-del' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"status"
+],
+"error": "the following arguments are required: name\n",
+"prog": " status"
+},
+{
+"argv": [
+"wake",
+"\t",
+"--key"
+],
+"error": "unrecognized arguments: --key\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"new",
+"-c",
+"demo",
+"0",
+"5"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [],
+"error": "the following arguments are required: command\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"disable",
+"5",
+"demo"
+],
+"error": "unrecognized arguments: demo\n",
+"prog": ""
+},
+{
+"argv": [
+"-z",
+"demo",
+"it's",
+"x"
+],
+"error": "argument command: invalid choice: 'demo' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"backup",
+"run",
+"demo",
+"--db",
+"demo",
+"5"
+],
+"error": "unrecognized arguments: --db demo 5\n",
+"prog": ""
+},
+{
+"argv": [
+"check-image"
+],
+"error": "the following arguments are required: name\n",
+"prog": " check-image"
+},
+{
+"argv": [
+"logz",
+"0",
+"5",
+"x=y",
+"0"
+],
+"error": "argument command: invalid choice: 'logz', maybe you meant 'logs'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"admin",
+"backup",
+"0",
+"--storage",
+"0",
+"--set",
+"0"
+],
+"error": "argument backup_command: invalid choice: '0' (choose from 'restore')\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"-v",
+"delete",
+"--bogus",
+"5",
+""
+],
+"error": "unrecognized arguments: --bogus \n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"rotate",
+"5",
+"0",
+"-f"
+],
+"error": "one of the arguments --db --storage is required\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"change",
+"--re",
+"--tail",
+"--item"
+],
+"error": "the following arguments are required: build, text\n",
+"prog": " kaisen change"
+},
+{
+"argv": [
+"sleep",
+"-v",
+"0",
+"x"
+],
+"error": "unrecognized arguments: -v x\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"domain"
+],
+"error": "the following arguments are required: name\n",
+"prog": " domain"
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"--pod",
+"--no",
+"--storage",
+"--set"
+],
+"error": "the following arguments are required: backup_cmd\n",
+"prog": " backup"
+},
+{
+"argv": [
+"stat"
+],
+"error": "argument command: invalid choice: 'stat', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"restore",
+"-h",
+"demo",
+"demo"
+],
+"help": "usage: picopaas backup restore [-h] [--confirm APP_NAME] name run_id"
+},
+{
+"argv": [
+"-v",
+"export",
+"--no-plan-first",
+"--brief-file",
+"--verify",
+"--set"
+],
+"error": "the following arguments are required: name\n",
+"prog": " export"
+},
+{
+"argv": [
+"-v",
+"backup",
+"enable",
+"0",
+"--item"
+],
+"error": "unrecognized arguments: --item\n",
+"prog": ""
+},
+{
+"argv": [
+"status"
+],
+"error": "the following arguments are required: name\n",
+"prog": " status"
+},
+{
+"argv": [
+"kaisen",
+"status",
+"--yes"
+],
+"error": "the following arguments are required: build\n",
+"prog": " kaisen status"
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"--time"
+],
+"error": "the following arguments are required: backup_cmd\n",
+"prog": " backup"
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"status",
+"--proj"
+],
+"error": "argument --project: expected one argument\n",
+"prog": " kaisen status"
+},
+{
+"argv": [
+"check-image"
+],
+"error": "the following arguments are required: name\n",
+"prog": " check-image"
+},
+{
+"argv": [
+"-v",
+"wake",
+"5",
+"--overwrite-source",
+"0",
+"-z",
+"demo"
+],
+"error": "unrecognized arguments: --overwrite-source 0 -z demo\n",
+"prog": ""
+},
+{
+"argv": [
+"sleep",
+"--run",
+"5"
+],
+"error": "unrecognized arguments: --run\n",
+"prog": ""
+},
+{
+"argv": [
+"logs",
+"demo",
+"--no-plan-first",
+"5",
+"5"
+],
+"error": "unrecognized arguments: --no-plan-first 5 5\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"ls",
+"-1",
+"demo",
+"5"
+],
+"error": "unrecognized arguments: -1 demo 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"restore",
+"demo",
+"'\""
+],
+"error": "argument run_id: invalid int value: '\\'\"'\n",
+"prog": " backup restore"
+},
+{
+"argv": [
+"-v",
+"status",
+"-v=1",
+"\u00e9",
+"-v=1"
+],
+"error": "unrecognized arguments: -v=1 -v=1\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"list",
+"-",
+"0",
+"0"
+],
+"error": "unrecognized arguments: 0 0\n",
+"prog": ""
+},
+{
+"argv": [
+"storage",
+"download",
+"--d",
+"--yes=1"
+],
+"error": "the following arguments are required: name, key\n",
+"prog": " storage download"
+},
+{
+"argv": [
+"kaisen",
+"stop"
+],
+"error": "the following arguments are required: build\n",
+"prog": " kaisen stop"
+},
+{
+"argv": [
+"restart"
+],
+"error": "the following arguments are required: name\n",
+"prog": " restart"
+},
+{
+"argv": [
+"domain",
+"5"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "domain",
+"name": "5",
+"host": null,
+"verify": false,
+"remove": false,
+"run": "cmd_domain"
+}
+},
+{
+"argv": [
+"cron"
+],
+"error": "the following arguments are required: cron_command\n",
+"prog": " cron"
+},
+{
+"argv": [
+"--project",
+"p",
+"versions",
+"demo",
+"--no-start"
+],
+"error": "unrecognized arguments: --no-start\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"disable",
+"-vv",
+"--timeout"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup disable"
+},
+{
+"argv": [
+"admin",
+"a b"
+],
+"error": "argument admin_command: invalid choice: 'a b' (choose from 'backup')\n",
+"prog": " admin"
+},
+{
+"argv": [
+"domain",
+"-1",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 0 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"versions",
+"0",
+"5",
+"+3",
+"--item",
+"5"
+],
+"error": "unrecognized arguments: 5 +3 --item 5\n",
+"prog": ""
+},
+{
+"argv": [
+"rotate",
+"0",
+" 7 ",
+"+3"
+],
+"error": "one of the arguments --db --storage is required\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"restart",
+"-o",
+"--run"
+],
+"error": "the following arguments are required: name\n",
+"prog": " restart"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"demo",
+"--pod",
+"x",
+"it's",
+"0"
+],
+"error": "argument kaisen_command: invalid choice: 'demo', maybe you meant 'deploy'? (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"kaisen",
+"resume",
+"5",
+"--to",
+"5"
+],
+"error": "unrecognized arguments: --to 5\n",
+"prog": ""
+},
+{
+"argv": [
+"apps",
+"5",
+"0",
+"--no",
+"--no"
+],
+"error": "unrecognized arguments: 5 0 --no --no\n",
+"prog": ""
+},
+{
+"argv": [
+"projects",
+"0",
+"--project=team"
+],
+"error": "unrecognized arguments: 0\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"change",
+"--watch",
+"demo"
+],
+"error": "the following arguments are required: text\n",
+"prog": " kaisen change"
+},
+{
+"argv": [
+"cron",
+"ls",
+"0",
+"--",
+"--timeout=5"
+],
+"error": "unrecognized arguments: --timeout=5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"cron",
+"rm",
+" 7 ",
+"0"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "cron",
+"cron_command": "rm",
+"name": " 7 ",
+"job": "0",
+"run": "cmd_cron_rm"
+}
+},
+{
+"argv": [
+"cron",
+"0"
+],
+"error": "argument cron_command: invalid choice: '0' (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"cron",
+"rm",
+"demo",
+"-v",
+"-z"
+],
+"error": "the following arguments are required: job\n",
+"prog": " cron rm"
+},
+{
+"argv": [
+"-v",
+"apply",
+"-v=1",
+"-c",
+"0"
+],
+"error": "the following arguments are required: -f/--file\n",
+"prog": " apply"
+},
+{
+"argv": [
+"usage",
+"0"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "usage",
+"name": "0",
+"run": "cmd_usage"
+}
+},
+{
+"argv": [
+"-v",
+"kaisen"
+],
+"error": "the following arguments are required: kaisen_command\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"apps",
+"--re"
+],
+"error": "unrecognized arguments: --re\n",
+"prog": ""
+},
+{
+"argv": [
+"export",
+"A=b",
+"--",
+"0",
+"-vv"
+],
+"error": "unrecognized arguments: 0 -vv\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"change",
+"demo"
+],
+"error": "the following arguments are required: text\n",
+"prog": " kaisen change"
+},
+{
+"argv": [
+"admin",
+"5",
+"--to",
+"0"
+],
+"error": "argument admin_command: invalid choice: '5' (choose from 'backup')\n",
+"prog": " admin"
+},
+{
+"argv": [
+"-v",
+"rollback",
+"5",
+"0",
+"0",
+"demo"
+],
+"error": "unrecognized arguments: 0 demo\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"change"
+],
+"error": "the following arguments are required: build, text\n",
+"prog": " kaisen change"
+},
+{
+"argv": [
+"-v",
+"storage"
+],
+"error": "the following arguments are required: storage_command\n",
+"prog": " storage"
+},
+{
+"argv": [
+"wake",
+"\u00e9",
+"5",
+"-o",
+"--help"
+],
+"help": "usage: picopaas wake [-h] [--project SLUG] name"
+},
+{
+"argv": [
+"cron",
+"add",
+"0",
+"--item"
+],
+"error": "the following arguments are required: job, schedule\n",
+"prog": " cron add"
+},
+{
+"argv": [
+"-v",
+"apply"
+],
+"error": "the following arguments are required: -f/--file\n",
+"prog": " apply"
+},
+{
+"argv": [
+"status",
+"5",
+"--",
+"0",
+"--db",
+"5"
+],
+"error": "unrecognized arguments: 0 --db 5\n",
+"prog": ""
+},
+{
+"argv": [
+"apps",
+"0"
+],
+"error": "unrecognized arguments: 0\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"logs",
+"5",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 0 5\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"--tail",
+"demo",
+"0"
+],
+"error": "argument backup_cmd: invalid choice: 'demo' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"logs",
+"--verbose"
+],
+"error": "the following arguments are required: name\n",
+"prog": " logs"
+},
+{
+"argv": [
+"cron",
+"ls",
+"5",
+"5",
+"-vh"
+],
+"error": "unrecognized arguments: 5 -vh\n",
+"prog": ""
+},
+{
+"argv": [
+"status"
+],
+"error": "the following arguments are required: name\n",
+"prog": " status"
+},
+{
+"argv": [
+"kaisen",
+"status",
+"-vh",
+"demo",
+"--project",
+"--bogus",
+"--run"
+],
+"error": "argument --project: expected one argument\n",
+"prog": " kaisen status"
+},
+{
+"argv": [
+"kaisen",
+"ls",
+"5",
+"0"
+],
+"error": "unrecognized arguments: 5 0\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"0",
+"0"
+],
+"error": "argument backup_cmd: invalid choice: '0' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"storage-delete",
+"--yes=1",
+"0",
+"-o",
+"demo",
+"0"
+],
+"error": "one of the arguments --prefix --all is required\n",
+"prog": " storage-delete"
+},
+{
+"argv": [
+"wake"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wake"
+},
+{
+"argv": [
+"-v",
+"logs",
+"--help",
+"",
+"5"
+],
+"help": "usage: picopaas logs [-h] [--tail TAIL] [--pod POD] [--project SLUG] name"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"deploy",
+"--",
+"0",
+"-f"
+],
+"error": "unrecognized arguments: -f\n",
+"prog": ""
+},
+{
+"argv": [
+"--json",
+"demo",
+"--storage",
+"5",
+"demo"
+],
+"error": "argument command: invalid choice: 'demo' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"statsu",
+"-1",
+"--secret",
+"5",
+"--brief-file"
+],
+"error": "argument kaisen_command: invalid choice: 'statsu', maybe you meant 'status'? (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"status",
+"--db",
+"5",
+"--no-"
+],
+"error": "unrecognized arguments: --db --no-\n",
+"prog": ""
+},
+{
+"argv": [
+"versions",
+"demo"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "versions",
+"name": "demo",
+"run": "cmd_versions"
+}
+},
+{
+"argv": [
+"restart",
+"--brief-file",
+"demo",
+"-vh",
+"5"
+],
+"error": "unrecognized arguments: --brief-file -vh 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"check-image",
+"0",
+"-x y",
+"",
+"5",
+"5"
+],
+"error": "unrecognized arguments: -x y  5 5\n",
+"prog": ""
+},
+{
+"argv": [
+"events",
+"0",
+"--d",
+"-v"
+],
+"error": "unrecognized arguments: --d -v\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"run"
+],
+"error": "the following arguments are required: name\n",
+"prog": " run"
+},
+{
+"argv": [
+"-v",
+"backup",
+"run",
+"--file",
+"--verbose"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup run"
+},
+{
+"argv": [
+"-v",
+"cron",
+"logz"
+],
+"error": "argument cron_command: invalid choice: 'logz', maybe you meant 'logs'? (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"restart",
+"--",
+"5",
+"demo",
+"--db"
+],
+"error": "unrecognized arguments: demo --db\n",
+"prog": ""
+},
+{
+"argv": [
+"projects"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "projects",
+"run": "cmd_projects"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"usage",
+"demo",
+"--brief-file",
+"-",
+"0"
+],
+"error": "unrecognized arguments: --brief-file - 0\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"list"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup list"
+},
+{
+"argv": [
+"-v",
+"restart",
+"0",
+"0",
+"demo",
+"-x y",
+"5"
+],
+"error": "unrecognized arguments: 0 demo -x y 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"cron",
+"0",
+"demo"
+],
+"error": "argument cron_command: invalid choice: '0' (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"-v",
+"export",
+"5",
+"0",
+"--no"
+],
+"error": "unrecognized arguments: 0 --no\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"resume",
+"0",
+"sh",
+"demo",
+"-x y",
+"x"
+],
+"error": "unrecognized arguments: sh demo -x y x\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"enable"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup enable"
+},
+{
+"argv": [
+"admin",
+"5"
+],
+"error": "argument admin_command: invalid choice: '5' (choose from 'backup')\n",
+"prog": " admin"
+},
+{
+"argv": [
+"-v",
+"wake",
+"5"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "wake",
+"name": "5",
+"run": "cmd_wake"
+}
+},
+{
+"argv": [
+"-v",
+"run"
+],
+"error": "the following arguments are required: name\n",
+"prog": " run"
+},
+{
+"argv": [
+"versions",
+"5",
+"it's",
+"demo",
+"--secret"
+],
+"error": "unrecognized arguments: it's demo --secret\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"change",
+"--no-start",
+"0",
+"0"
+],
+"error": "unrecognized arguments: --no-start\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"versions",
+"5",
+"--plan-first",
+"--no-start",
+"5"
+],
+"error": "unrecognized arguments: --plan-first --no-start 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"app",
+"--tail",
+"--overwrite-source",
+"--plan-first",
+"0"
+],
+"error": "argument command: invalid choice: 'app', maybe you meant 'apps'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"storage-del",
+"--verbose",
+"x",
+"-h",
+"--tail",
+"0"
+],
+"error": "argument command: invalid choice: 'storage-del', maybe you meant 'storage-delete'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"admin",
+"demo",
+"5"
+],
+"error": "argument admin_command: invalid choice: 'demo' (choose from 'backup')\n",
+"prog": " admin"
+},
+{
+"argv": [
+"-v",
+"wiring",
+"5",
+"x"
+],
+"error": "unrecognized arguments: x\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"ls",
+"5",
+"5",
+"--storage",
+"demo",
+"demo"
+],
+"error": "unrecognized arguments: 5 5 --storage demo demo\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"ls",
+"--no-",
+"5"
+],
+"error": "unrecognized arguments: --no-\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"ls"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "kaisen",
+"kaisen_command": "ls",
+"run": "cmd_kaisen_ls"
+}
+},
+{
+"argv": [
+"kaisen",
+"ls",
+"5",
+"5",
+"0"
+],
+"error": "unrecognized arguments: 5 5 0\n",
+"prog": ""
+},
+{
+"argv": [
+"apply",
+"--proj",
+"--all",
+"--remove",
+"--key"
+],
+"error": "argument --project: expected one argument\n",
+"prog": " apply"
+},
+{
+"argv": [
+"kaisen"
+],
+"error": "the following arguments are required: kaisen_command\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"--project",
+"p"
+],
+"error": "the following arguments are required: command\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"add",
+"5",
+"--storage",
+"demo",
+"5",
+"--tail"
+],
+"error": "unrecognized arguments: --storage --tail\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"deploy",
+"--overwrite-source",
+"5"
+],
+"error": "unrecognized arguments: --overwrite-source\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"storage"
+],
+"error": "the following arguments are required: storage_command\n",
+"prog": " storage"
+},
+{
+"argv": [
+"-v",
+"apply",
+"--tail=x"
+],
+"error": "the following arguments are required: -f/--file\n",
+"prog": " apply"
+},
+{
+"argv": [
+"--project",
+"p",
+"delete",
+"demo",
+"5",
+"--help",
+""
+],
+"help": "usage: picopaas delete [-h] [--yes] [--project SLUG] name"
+},
+{
+"argv": [
+"-v",
+"run",
+"--timeout=5",
+"demo",
+"5"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "run",
+"name": "demo",
+"timeout": "int:5",
+"cmd": [
+"5"
+],
+"run": "cmd_run"
+}
+},
+{
+"argv": [
+"domain",
+"0",
+"0"
+],
+"error": "unrecognized arguments: 0\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"change",
+"sh",
+"0",
+"5",
+"--watch"
+],
+"error": "unrecognized arguments: 5 --watch\n",
+"prog": ""
+},
+{
+"argv": [
+"delete",
+"-c",
+"demo"
+],
+"error": "unrecognized arguments: -c\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"restore",
+"--plan-first",
+"5"
+],
+"error": "the following arguments are required: run_id\n",
+"prog": " backup restore"
+},
+{
+"argv": [
+"cron",
+"logs"
+],
+"error": "the following arguments are required: name, job\n",
+"prog": " cron logs"
+},
+{
+"argv": [
+"-v",
+"wiring",
+"demo"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "wiring",
+"name": "demo",
+"json": false,
+"run": "cmd_wiring"
+}
+},
+{
+"argv": [
+"backup",
+"--storage",
+"5",
+"a b",
+"0"
+],
+"error": "argument backup_cmd: invalid choice: '5' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"restart",
+"5",
+"0",
+"",
+"--verify"
+],
+"error": "unrecognized arguments: 0  --verify\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"export",
+"5",
+"5",
+" 7 ",
+"it's",
+"0"
+],
+"error": "unrecognized arguments: 5  7  it's 0\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"list",
+"5",
+"--prefix",
+"0",
+"--brief-file"
+],
+"error": "unrecognized arguments: --prefix 0 --brief-file\n",
+"prog": ""
+},
+{
+"argv": [
+"wiring",
+"0"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "wiring",
+"name": "0",
+"json": false,
+"run": "cmd_wiring"
+}
+},
+{
+"argv": [
+"storage-delete",
+"5",
+"--set",
+"demo",
+"0",
+"5"
+],
+"error": "one of the arguments --prefix --all is required\n",
+"prog": " storage-delete"
+},
+{
+"argv": [
+"kaisen",
+"change",
+"A=b"
+],
+"error": "the following arguments are required: text\n",
+"prog": " kaisen change"
+},
+{
+"argv": [
+"backup",
+"list",
+"x=y",
+"--file",
+"--json",
+"--project=team"
+],
+"error": "unrecognized arguments: --file --json --project=team\n",
+"prog": ""
+},
+{
+"argv": [
+"projects",
+"--bogus",
+"--run",
+""
+],
+"error": "unrecognized arguments: --bogus --run \n",
+"prog": ""
+},
+{
+"argv": [
+"storage",
+"+3",
+"\t"
+],
+"error": "argument storage_command: invalid choice: '+3' (choose from 'upload', 'download')\n",
+"prog": " storage"
+},
+{
+"argv": [
+"rotate"
+],
+"error": "the following arguments are required: name\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"kaisen",
+"ls",
+"5",
+"5",
+"0"
+],
+"error": "unrecognized arguments: 5 5 0\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"run",
+"a b",
+"--db"
+],
+"error": "unrecognized arguments: --db\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"add",
+"'\"",
+"5"
+],
+"error": "the following arguments are required: schedule\n",
+"prog": " cron add"
+},
+{
+"argv": [
+"cron",
+"rm",
+"0"
+],
+"error": "the following arguments are required: job\n",
+"prog": " cron rm"
+},
+{
+"argv": [
+"apps",
+"-v",
+"5",
+"--tail=x",
+"--storage",
+"demo"
+],
+"error": "unrecognized arguments: -v 5 --tail=x --storage demo\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"wake",
+"--plan-first",
+"--brief-file",
+"--json"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wake"
+},
+{
+"argv": [
+"backup",
+"download",
+"-5x"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "backup",
+"backup_cmd": "download",
+"name": "-5x",
+"set_id": null,
+"output": null,
+"run_id": null,
+"run": "cmd_backup_download"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"logs",
+"--help",
+"-oout",
+"demo"
+],
+"help": "usage: picopaas cron logs [-h] [--tail TAIL] name job"
+},
+{
+"argv": [
+"-v",
+"backup",
+"restore",
+"",
+"--no-plan-first",
+"demo"
+],
+"error": "argument run_id: invalid int value: 'demo'\n",
+"prog": " backup restore"
+},
+{
+"argv": [
+"delete",
+"A=b",
+"demo",
+"--",
+"--run"
+],
+"error": "unrecognized arguments: demo -- --run\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"logs",
+"demo",
+"--run"
+],
+"error": "the following arguments are required: job\n",
+"prog": " cron logs"
+},
+{
+"argv": [
+"cron",
+"statsu"
+],
+"error": "argument cron_command: invalid choice: 'statsu' (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"kaisen",
+"statsu",
+"0",
+"--file"
+],
+"error": "argument kaisen_command: invalid choice: 'statsu', maybe you meant 'status'? (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"backup",
+"disable",
+"0"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "backup",
+"backup_cmd": "disable",
+"name": "0",
+"run": "cmd_backup_enable"
+}
+},
+{
+"argv": [
+"cron",
+"add"
+],
+"error": "the following arguments are required: name, job, schedule\n",
+"prog": " cron add"
+},
+{
+"argv": [
+"backup",
+"enable"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup enable"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"--watch",
+"\t",
+"0"
+],
+"error": "argument cron_command: invalid choice: '\\t' (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"kaisen",
+"answer",
+"--sec=A="
+],
+"error": "the following arguments are required: build, text\n",
+"prog": " kaisen answer"
+},
+{
+"argv": [
+"usage"
+],
+"error": "the following arguments are required: name\n",
+"prog": " usage"
+},
+{
+"argv": [
+"kaisen",
+"stop"
+],
+"error": "the following arguments are required: build\n",
+"prog": " kaisen stop"
+},
+{
+"argv": [
+"cron",
+"logs",
+"-5x",
+"5",
+"--re",
+"--file",
+"-f"
+],
+"error": "unrecognized arguments: --re --file -f\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"run",
+"0",
+"team"
+],
+"error": "unrecognized arguments: team\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"usage",
+"5",
+"demo"
+],
+"error": "unrecognized arguments: demo\n",
+"prog": ""
+},
+{
+"argv": [
+"admin",
+"0",
+"--json",
+"5",
+"-vv"
+],
+"error": "argument admin_command: invalid choice: '0' (choose from 'backup')\n",
+"prog": " admin"
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"enable"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup enable"
+},
+{
+"argv": [
+"cron",
+"ls",
+"--verify"
+],
+"error": "the following arguments are required: name\n",
+"prog": " cron ls"
+},
+{
+"argv": [
+"backup",
+"enable",
+"0",
+"0",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 0 0 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"cron",
+"ls",
+"5"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "cron",
+"cron_command": "ls",
+"name": "5",
+"run": "cmd_cron_ls"
+}
+},
+{
+"argv": [
+"sleep",
+"-5x",
+"'\""
+],
+"error": "unrecognized arguments: '\"\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"new",
+"-vh",
+"5"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"--project",
+"p",
+"wake",
+"0",
+"team",
+"demo",
+"0",
+"-oout"
+],
+"error": "unrecognized arguments: team demo 0 -oout\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"logz",
+"demo"
+],
+"error": "argument command: invalid choice: 'logz', maybe you meant 'logs'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"backup",
+"enable",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 5\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"stop"
+],
+"error": "the following arguments are required: build\n",
+"prog": " kaisen stop"
+},
+{
+"argv": [
+"-v",
+"versions",
+"5"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "versions",
+"name": "5",
+"run": "cmd_versions"
+}
+},
+{
+"argv": [
+"-vv"
+],
+"error": "the following arguments are required: command\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"resume",
+"--re",
+"demo"
+],
+"error": "unrecognized arguments: --re\n",
+"prog": ""
+},
+{
+"argv": [
+"logz",
+"--pre=x",
+"0",
+"-vv"
+],
+"error": "argument command: invalid choice: 'logz', maybe you meant 'logs'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"0",
+"5",
+"0"
+],
+"error": "argument command: invalid choice: '0' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"ls",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"apps",
+"demo",
+"a b",
+"5",
+"0"
+],
+"error": "unrecognized arguments: demo a b 5 0\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"restore",
+"5",
+"demo"
+],
+"error": "argument run_id: invalid int value: 'demo'\n",
+"prog": " backup restore"
+},
+{
+"argv": [
+"kaisen",
+"stop",
+"demo"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "kaisen",
+"kaisen_command": "stop",
+"build": "demo",
+"run": "cmd_kaisen_stop"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"run",
+"-vh"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup run"
+},
+{
+"argv": [
+"backup",
+"list",
+"5",
+"x=y",
+"--set"
+],
+"error": "unrecognized arguments: x=y --set\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"enable",
+"a b"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "backup",
+"backup_cmd": "enable",
+"name": "a b",
+"run": "cmd_backup_enable"
+}
+},
+{
+"argv": [
+"-v",
+"storage-del",
+"--no",
+"5"
+],
+"error": "argument command: invalid choice: 'storage-del', maybe you meant 'storage-delete'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"new"
+],
+"error": "the following arguments are required: name, --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"backup",
+"enable",
+"5",
+"5",
+"5",
+"--key",
+"0"
+],
+"error": "unrecognized arguments: 5 5 --key 0\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"download",
+"-5x",
+"5",
+"--storage"
+],
+"error": "unrecognized arguments: --storage\n",
+"prog": ""
+},
+{
+"argv": [
+"projects",
+"-"
+],
+"error": "unrecognized arguments: -\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"ls",
+"demo",
+"demo",
+"it's",
+"--pre=x"
+],
+"error": "unrecognized arguments: demo it's --pre=x\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"5",
+"--no-",
+"demo"
+],
+"error": "argument backup_cmd: invalid choice: '5' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"rotate",
+"0",
+"--key",
+"5",
+"0",
+"demo"
+],
+"error": "one of the arguments --db --storage is required\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"-v",
+"wiring"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wiring"
+},
+{
+"argv": [
+"storage"
+],
+"error": "the following arguments are required: storage_command\n",
+"prog": " storage"
+},
+{
+"argv": [
+"app",
+"it's"
+],
+"error": "argument command: invalid choice: 'app', maybe you meant 'apps'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"apps",
+"demo",
+"--help",
+"0",
+"demo",
+"demo"
+],
+"help": "usage: picopaas apps [-h] [--project SLUG]"
+},
+{
+"argv": [
+"logs"
+],
+"error": "the following arguments are required: name\n",
+"prog": " logs"
+},
+{
+"argv": [
+"cron",
+"add",
+""
+],
+"error": "the following arguments are required: job, schedule\n",
+"prog": " cron add"
+},
+{
+"argv": [
+"apply",
+"demo",
+"demo",
+"demo",
+"--bogus"
+],
+"error": "the following arguments are required: -f/--file\n",
+"prog": " apply"
+},
+{
+"argv": [
+"-v",
+"restart",
+"999999999999999999999999999999",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 0 5\n",
+"prog": ""
+},
+{
+"argv": [
+"usage"
+],
+"error": "the following arguments are required: name\n",
+"prog": " usage"
+},
+{
+"argv": [
+"--project",
+"p",
+"domain",
+"--file"
+],
+"error": "the following arguments are required: name\n",
+"prog": " domain"
+},
+{
+"argv": [
+"admin",
+"backup",
+"--verbose",
+"--no-start",
+"--no-plan-first",
+"demo"
+],
+"error": "argument backup_command: invalid choice: 'demo' (choose from 'restore')\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"-v",
+"admin",
+"backup",
+"demo",
+"0",
+"--no",
+"5"
+],
+"error": "argument backup_command: invalid choice: 'demo' (choose from 'restore')\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"storage",
+"\t",
+"demo",
+"5",
+"--sec=A=",
+"demo"
+],
+"error": "argument storage_command: invalid choice: '\\t' (choose from 'upload', 'download')\n",
+"prog": " storage"
+},
+{
+"argv": [
+"stat",
+"5"
+],
+"error": "argument command: invalid choice: 'stat', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"add",
+"--pod"
+],
+"error": "the following arguments are required: name, job, schedule\n",
+"prog": " cron add"
+},
+{
+"argv": [
+"kaisen",
+"answer"
+],
+"error": "the following arguments are required: build, text\n",
+"prog": " kaisen answer"
+},
+{
+"argv": [
+"-v",
+"backup",
+"restore",
+"--db",
+"demo",
+"5"
+],
+"error": "unrecognized arguments: --db\n",
+"prog": ""
+},
+{
+"argv": [
+"export"
+],
+"error": "the following arguments are required: name\n",
+"prog": " export"
+},
+{
+"argv": [
+"kaisen",
+"status"
+],
+"error": "the following arguments are required: build\n",
+"prog": " kaisen status"
+},
+{
+"argv": [
+"storage",
+"download",
+"--pre=x"
+],
+"error": "the following arguments are required: name, key\n",
+"prog": " storage download"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"resume",
+"-fapp.yaml",
+"0",
+"--yes",
+"--to"
+],
+"error": "unrecognized arguments: -fapp.yaml --yes --to\n",
+"prog": ""
+},
+{
+"argv": [
+"versions"
+],
+"error": "the following arguments are required: name\n",
+"prog": " versions"
+},
+{
+"argv": [
+"apply",
+"-1",
+"-vv",
+"\u00e9"
+],
+"error": "the following arguments are required: -f/--file\n",
+"prog": " apply"
+},
+{
+"argv": [
+"backup",
+"--help",
+"0",
+"0"
+],
+"help": "usage: picopaas backup [-h] [--project SLUG]"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"change",
+" 7 ",
+"'\"",
+"sh"
+],
+"error": "unrecognized arguments: sh\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"download"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup download"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"status",
+"+3"
+],
+"values": {
+"verbose": false,
+"project": "p",
+"command": "kaisen",
+"kaisen_command": "status",
+"build": "+3",
+"watch": false,
+"run": "cmd_kaisen_status"
+}
+},
+{
+"argv": [
+"cron",
+"add"
+],
+"error": "the following arguments are required: name, job, schedule\n",
+"prog": " cron add"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen"
+],
+"error": "the following arguments are required: kaisen_command\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"stat"
+],
+"error": "argument command: invalid choice: 'stat', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"run",
+"-f",
+"demo",
+"0"
+],
+"error": "unrecognized arguments: -f\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"deploy",
+"demo",
+"5"
+],
+"error": "unrecognized arguments: 5\n",
+"prog": ""
+},
+{
+"argv": [
+"demo",
+"0",
+"0",
+"demo",
+"5"
+],
+"error": "argument command: invalid choice: 'demo' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+" 7 ",
+"--prefix",
+"0"
+],
+"error": "argument kaisen_command: invalid choice: ' 7 ' (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"stop",
+"demo"
+],
+"values": {
+"verbose": false,
+"project": "p",
+"command": "kaisen",
+"kaisen_command": "stop",
+"build": "demo",
+"run": "cmd_kaisen_stop"
+}
+},
+{
+"argv": [
+"-v",
+"wiring",
+"--",
+"demo",
+"--",
+"--d",
+"5"
+],
+"error": "unrecognized arguments: -- --d 5\n",
+"prog": ""
+},
+{
+"argv": [
+"sleep",
+"--d",
+"0",
+"5"
+],
+"error": "unrecognized arguments: --d 5\n",
+"prog": ""
+},
+{
+"argv": [
+"usage",
+"x=y",
+"--timeout=5"
+],
+"error": "unrecognized arguments: --timeout=5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"status"
+],
+"error": "the following arguments are required: name\n",
+"prog": " status"
+},
+{
+"argv": [
+"kaisen",
+"new",
+"5",
+"0"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"-v",
+"rollback",
+"--output",
+"'\"",
+"0",
+"5"
+],
+"error": "unrecognized arguments: --output 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"xyzzy",
+"--",
+"0",
+"--project=team",
+"--time"
+],
+"error": "argument backup_cmd: invalid choice: 'xyzzy' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"ls"
+],
+"values": {
+"verbose": false,
+"project": "p",
+"command": "kaisen",
+"kaisen_command": "ls",
+"run": "cmd_kaisen_ls"
+}
+},
+{
+"argv": [
+"kaisen",
+"answer",
+"0"
+],
+"error": "the following arguments are required: text\n",
+"prog": " kaisen answer"
+},
+{
+"argv": [
+"--project",
+"--timeout=5",
+"0"
+],
+"error": "argument --project: expected one argument\n",
+"prog": ""
+},
+{
+"argv": [
+"restart"
+],
+"error": "the following arguments are required: name\n",
+"prog": " restart"
+},
+{
+"argv": [
+"-v",
+"storage",
+"upload",
+"-fapp.yaml",
+"--output"
+],
+"error": "the following arguments are required: name, file\n",
+"prog": " storage upload"
+},
+{
+"argv": [
+"kaisen",
+"resume",
+"--time",
+"0",
+"--set"
+],
+"error": "unrecognized arguments: --time --set\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"deploy",
+"demo",
+"0",
+"--pre=x",
+"5"
+],
+"error": "unrecognized arguments: 0 --pre=x 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"domain",
+"0",
+"demo",
+"-x y",
+"--remove",
+"0"
+],
+"error": "unrecognized arguments: demo -x y 0\n",
+"prog": ""
+},
+{
+"argv": [
+"delete",
+"5",
+"--no",
+"5",
+"--pod",
+"--no-"
+],
+"error": "unrecognized arguments: --no 5 --pod --no-\n",
+"prog": ""
+},
+{
+"argv": [
+"storage",
+"upload",
+"5",
+"demo",
+"--no-plan-first",
+"5"
+],
+"error": "unrecognized arguments: --no-plan-first 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"xyzzy"
+],
+"error": "argument command: invalid choice: 'xyzzy' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"apply",
+"0"
+],
+"error": "the following arguments are required: -f/--file\n",
+"prog": " apply"
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"storage-del",
+"--timeout=5",
+"A=b"
+],
+"error": "argument kaisen_command: invalid choice: 'storage-del' (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"-v",
+"domain",
+"demo",
+"demo",
+"0",
+"5",
+"demo"
+],
+"error": "unrecognized arguments: demo 0 5 demo\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"download",
+"5",
+"--pod",
+"0",
+"demo"
+],
+"error": "unrecognized arguments: --pod demo\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"new",
+"--file",
+"it's",
+"+3",
+"demo",
+"-oout"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"cron",
+"ls",
+"-1",
+"0",
+"--project",
+"demo",
+"demo"
+],
+"error": "unrecognized arguments: 0 --project demo demo\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"restart",
+"5",
+"--bogus",
+"--"
+],
+"error": "unrecognized arguments: --bogus --\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"new",
+"5"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"cron",
+"ls",
+"demo",
+"--bogus",
+"--verify"
+],
+"error": "unrecognized arguments: --bogus --verify\n",
+"prog": ""
+},
+{
+"argv": [
+"5",
+"--time",
+"demo"
+],
+"error": "argument command: invalid choice: '5' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"admin",
+"0"
+],
+"error": "argument admin_command: invalid choice: '0' (choose from 'backup')\n",
+"prog": " admin"
+},
+{
+"argv": [
+"kaisen",
+"deploy",
+"--remove",
+"demo",
+"5",
+"\t"
+],
+"error": "unrecognized arguments: --remove 5 \t\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"admin",
+"backup"
+],
+"error": "the following arguments are required: backup_command\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"-v",
+"wake",
+"demo",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 0 5\n",
+"prog": ""
+},
+{
+"argv": [
+"events",
+"team",
+"--proj",
+"demo",
+"-h",
+"demo"
+],
+"help": "usage: picopaas events [-h] [--project SLUG] name"
+},
+{
+"argv": [
+"--project",
+"p",
+"statsu",
+"--project=team",
+"--storage",
+"--re",
+"--plan-first",
+"5"
+],
+"error": "argument command: invalid choice: 'statsu', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"change",
+"5",
+"--pre=x",
+"--to",
+"0"
+],
+"error": "unrecognized arguments: --pre=x --to\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"logs",
+"-f",
+"0",
+"-f",
+"0"
+],
+"error": "unrecognized arguments: -f -f\n",
+"prog": ""
+},
+{
+"argv": [
+"usage",
+"--prefix",
+"-f"
+],
+"error": "the following arguments are required: name\n",
+"prog": " usage"
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"restore",
+"5"
+],
+"error": "the following arguments are required: run_id\n",
+"prog": " backup restore"
+},
+{
+"argv": [
+"-v",
+"domain",
+"0",
+"0",
+"--pre=x",
+"0"
+],
+"error": "unrecognized arguments: 0 --pre=x 0\n",
+"prog": ""
+},
+{
+"argv": [
+"run",
+"0",
+"demo"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "run",
+"name": "0",
+"timeout": null,
+"cmd": [
+"demo"
+],
+"run": "cmd_run"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"ls",
+"0",
+"--no-"
+],
+"error": "unrecognized arguments: 0 --no-\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"restart",
+"--storage"
+],
+"error": "the following arguments are required: name\n",
+"prog": " restart"
+},
+{
+"argv": [
+"admin",
+"--storage",
+"--confirm",
+"--db"
+],
+"error": "the following arguments are required: admin_command\n",
+"prog": " admin"
+},
+{
+"argv": [
+"kaisen",
+"resume",
+"--help"
+],
+"help": "usage: picopaas kaisen resume [-h] [--project SLUG] build"
+},
+{
+"argv": [
+"backup",
+"disable",
+"--time"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup disable"
+},
+{
+"argv": [
+"--project",
+"p",
+"rollback",
+"5",
+"1_0",
+"5",
+"demo"
+],
+"error": "unrecognized arguments: 5 demo\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"sleep",
+"0",
+"--prefix",
+"demo",
+"demo"
+],
+"error": "unrecognized arguments: --prefix demo demo\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"storage-delete",
+"5",
+"--run"
+],
+"error": "one of the arguments --prefix --all is required\n",
+"prog": " storage-delete"
+},
+{
+"argv": [
+"wiring"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wiring"
+},
+{
+"argv": [
+"rollback",
+"--set",
+"demo",
+"5",
+"x",
+"5"
+],
+"error": "unrecognized arguments: --set x 5\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"ls",
+"-v=1"
+],
+"error": "the following arguments are required: name\n",
+"prog": " cron ls"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"rm",
+"5",
+"team",
+"--pre=x",
+"0",
+"0"
+],
+"error": "unrecognized arguments: --pre=x 0 0\n",
+"prog": ""
+},
+{
+"argv": [
+"rotate",
+"5",
+"demo"
+],
+"error": "one of the arguments --db --storage is required\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"-v",
+"export",
+"5"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "export",
+"name": "5",
+"output": null,
+"run": "cmd_export"
+}
+},
+{
+"argv": [
+"usage",
+"5"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "usage",
+"name": "5",
+"run": "cmd_usage"
+}
+},
+{
+"argv": [
+"cron",
+"add",
+"5",
+"demo",
+"demo",
+"demo",
+"5"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "cron",
+"cron_command": "add",
+"name": "5",
+"job": "demo",
+"schedule": "demo",
+"cmd": [
+"demo",
+"5"
+],
+"run": "cmd_cron_add"
+}
+},
+{
+"argv": [
+"wiring"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wiring"
+},
+{
+"argv": [
+"app",
+"demo",
+"0",
+"-oout",
+"5",
+"--all"
+],
+"error": "argument command: invalid choice: 'app', maybe you meant 'apps'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"-z",
+"--",
+"-x y"
+],
+"error": "argument backup_cmd: invalid choice: '-x y' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"delete",
+"--timeout=5",
+"-x y",
+"\u00e9",
+"--timeout=5",
+"--timeout=5"
+],
+"error": "unrecognized arguments: --timeout=5 \u00e9 --timeout=5 --timeout=5\n",
+"prog": ""
+},
+{
+"argv": [
+"rollback"
+],
+"error": "the following arguments are required: name, digest\n",
+"prog": " rollback"
+},
+{
+"argv": [
+"kaisen",
+"resume",
+"demo",
+"demo",
+"demo"
+],
+"error": "unrecognized arguments: demo demo\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"new",
+"0",
+"0"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"--run",
+"-5x",
+"0",
+"--no-"
+],
+"error": "argument kaisen_command: invalid choice: '-5x' (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"-v",
+"export",
+"-",
+"--no"
+],
+"error": "unrecognized arguments: --no\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"enable",
+"demo",
+"--pod",
+"--pre=x",
+"--yes=1",
+"demo"
+],
+"error": "unrecognized arguments: --pod --pre=x --yes=1 demo\n",
+"prog": ""
+},
+{
+"argv": [
+"statsu",
+"--pre=x",
+"--no-plan-first",
+"--to",
+"demo",
+"5"
+],
+"error": "argument command: invalid choice: 'statsu', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"download",
+"demo",
+"\u00e9",
+"-v=1",
+"0",
+"--no-start"
+],
+"error": "argument set_id: invalid int value: '\u00e9'\n",
+"prog": " backup download"
+},
+{
+"argv": [
+"backup",
+"list",
+"x",
+"--db",
+"demo",
+"-oout"
+],
+"error": "unrecognized arguments: --db demo -oout\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"new",
+"-vh",
+"-fapp.yaml",
+"0",
+"--confirm",
+"5"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"--project",
+"p",
+"wake",
+"-v",
+"--remove"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wake"
+},
+{
+"argv": [
+"backup",
+"-o"
+],
+"error": "the following arguments are required: backup_cmd\n",
+"prog": " backup"
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"--prefix",
+"-fapp.yaml",
+"demo",
+"demo"
+],
+"error": "argument kaisen_command: invalid choice: 'demo', maybe you meant 'deploy'? (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"kaisen",
+"ls"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "kaisen",
+"kaisen_command": "ls",
+"run": "cmd_kaisen_ls"
+}
+},
+{
+"argv": [
+"-v",
+"rollback"
+],
+"error": "the following arguments are required: name, digest\n",
+"prog": " rollback"
+},
+{
+"argv": [
+"kaisen",
+"deploy",
+"A=b",
+"team"
+],
+"error": "unrecognized arguments: team\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"deploy",
+"5",
+"0"
+],
+"error": "unrecognized arguments: 0\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"demo"
+],
+"error": "argument backup_cmd: invalid choice: 'demo' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"--project",
+"p",
+"stat",
+"5",
+"5"
+],
+"error": "argument command: invalid choice: 'stat', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"restore",
+"demo"
+],
+"error": "the following arguments are required: run_id\n",
+"prog": " backup restore"
+},
+{
+"argv": [
+"-v",
+"usage",
+"5",
+"0"
+],
+"error": "unrecognized arguments: 0\n",
+"prog": ""
+},
+{
+"argv": [
+"export",
+"demo",
+"-1"
+],
+"error": "unrecognized arguments: -1\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"delete",
+"0",
+"--time",
+"5"
+],
+"error": "unrecognized arguments: --time 5\n",
+"prog": ""
+},
+{
+"argv": [
+"cron"
+],
+"error": "the following arguments are required: cron_command\n",
+"prog": " cron"
+},
+{
+"argv": [
+"--project",
+"p",
+"wake",
+"--set",
+"5",
+"--project"
+],
+"error": "argument --project: expected one argument\n",
+"prog": " wake"
+},
+{
+"argv": [
+"admin",
+"backup"
+],
+"error": "the following arguments are required: backup_command\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"status"
+],
+"error": "the following arguments are required: name\n",
+"prog": " status"
+},
+{
+"argv": [
+"kaisen",
+"resume",
+"--storage",
+"--yes=1",
+"\u00e9",
+"0",
+"5"
+],
+"error": "unrecognized arguments: --storage --yes=1 0 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"sleep"
+],
+"error": "the following arguments are required: name\n",
+"prog": " sleep"
+},
+{
+"argv": [
+"cron",
+"ls",
+"0"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "cron",
+"cron_command": "ls",
+"name": "0",
+"run": "cmd_cron_ls"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"logz"
+],
+"error": "argument command: invalid choice: 'logz', maybe you meant 'logs'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"usage",
+"5",
+"--storage",
+"-x y"
+],
+"error": "unrecognized arguments: --storage -x y\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"demo",
+"5",
+"demo",
+"--no-start",
+"5"
+],
+"error": "argument backup_cmd: invalid choice: 'demo' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"usage",
+"-f"
+],
+"error": "the following arguments are required: name\n",
+"prog": " usage"
+},
+{
+"argv": [
+"--project",
+"p",
+"admin",
+"backup",
+"--no-plan-first"
+],
+"error": "the following arguments are required: backup_command\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"run",
+"--verify",
+"demo",
+"--proj"
+],
+"error": "argument --project: expected one argument\n",
+"prog": " run"
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"run",
+"5"
+],
+"values": {
+"verbose": false,
+"project": "p",
+"command": "backup",
+"backup_cmd": "run",
+"name": "5",
+"run": "cmd_backup_run"
+}
+},
+{
+"argv": [
+"-v",
+"apps",
+"--sec=A=",
+"--project=team",
+"0",
+"A=b",
+"--item"
+],
+"error": "unrecognized arguments: --sec=A= 0 A=b --item\n",
+"prog": ""
+},
+{
+"argv": [
+"storage",
+"download",
+"--file",
+"5",
+"-vh",
+"demo"
+],
+"error": "unrecognized arguments: --file -vh\n",
+"prog": ""
+},
+{
+"argv": [
+"domain",
+"--no-plan-first",
+"--tail",
+"--proj",
+"--project=team",
+"\t"
+],
+"error": "argument --project: expected one argument\n",
+"prog": " domain"
+},
+{
+"argv": [
+"cron",
+"rm",
+"5",
+"--file",
+"0",
+"--project",
+"--key"
+],
+"error": "unrecognized arguments: --file --project --key\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"deploy",
+"--to",
+"5"
+],
+"error": "unrecognized arguments: --to\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"A=b"
+],
+"error": "argument kaisen_command: invalid choice: 'A=b' (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"versions"
+],
+"error": "the following arguments are required: name\n",
+"prog": " versions"
+},
+{
+"argv": [
+"stat",
+"\u00e9",
+"-v",
+"5",
+"0"
+],
+"error": "argument command: invalid choice: 'stat', maybe you meant 'status'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"storage",
+"download",
+"team",
+"5",
+"5",
+"sh"
+],
+"error": "unrecognized arguments: 5 sh\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"events",
+"--storage",
+"--",
+"0"
+],
+"error": "unrecognized arguments: --storage\n",
+"prog": ""
+},
+{
+"argv": [
+"rollback",
+"--db",
+"'\"",
+"1_0",
+"--file",
+"-h"
+],
+"help": "usage: picopaas rollback [-h] [--project SLUG] name digest"
+},
+{
+"argv": [
+"-v",
+"admin",
+"backup",
+"restore",
+"5",
+"sh",
+"0",
+"--db"
+],
+"error": "the following arguments are required: --to\n",
+"prog": " admin backup restore"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"0",
+"+3",
+"demo",
+"demo",
+"--tail=x"
+],
+"error": "argument cron_command: invalid choice: '0' (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"status",
+"--d",
+"demo"
+],
+"error": "unrecognized arguments: --d\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"--tail=x",
+"--pod",
+"--yes=1"
+],
+"error": "the following arguments are required: backup_cmd\n",
+"prog": " backup"
+},
+{
+"argv": [
+"-v",
+"backup",
+"list",
+"--project=team",
+"--no",
+"5",
+"--overwrite-source",
+"--no-plan-first"
+],
+"error": "unrecognized arguments: --project=team --no --overwrite-source --no-plan-first\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"list",
+"999999999999999999999999999999",
+"5",
+"5",
+"--no-plan-first",
+"-h"
+],
+"help": "usage: picopaas backup list [-h] name"
+},
+{
+"argv": [
+"kaisen",
+"answer",
+"demo",
+"5"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "kaisen",
+"kaisen_command": "answer",
+"build": "demo",
+"text": "5",
+"item": null,
+"run": "cmd_kaisen_answer"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"demo",
+"0"
+],
+"error": "argument command: invalid choice: 'demo' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"wake"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wake"
+},
+{
+"argv": [
+"kaisen",
+"status"
+],
+"error": "the following arguments are required: build\n",
+"prog": " kaisen status"
+},
+{
+"argv": [
+"kaisen",
+"stop",
+"-oout",
+"5",
+"demo",
+"0",
+"-c"
+],
+"error": "unrecognized arguments: -oout demo 0 -c\n",
+"prog": ""
+},
+{
+"argv": [
+"storage",
+"download"
+],
+"error": "the following arguments are required: name, key\n",
+"prog": " storage download"
+},
+{
+"argv": [
+"check-image",
+"--pod",
+"--d",
+"5",
+"--project",
+"demo"
+],
+"error": "unrecognized arguments: --pod --d\n",
+"prog": ""
+},
+{
+"argv": [
+"sleep",
+"5",
+"--no"
+],
+"error": "unrecognized arguments: --no\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"admin",
+"backup",
+"demo"
+],
+"error": "argument backup_command: invalid choice: 'demo' (choose from 'restore')\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"wake"
+],
+"error": "the following arguments are required: name\n",
+"prog": " wake"
+},
+{
+"argv": [
+"-v",
+"storage",
+"\u00e9",
+"demo"
+],
+"error": "argument storage_command: invalid choice: '\u00e9' (choose from 'upload', 'download')\n",
+"prog": " storage"
+},
+{
+"argv": [
+"sleep",
+"0",
+"it's",
+"--proj"
+],
+"error": "argument --project: expected one argument\n",
+"prog": " sleep"
+},
+{
+"argv": [
+"-v",
+"cron",
+"rm",
+"'\"",
+"it's",
+"sh",
+"-f"
+],
+"error": "unrecognized arguments: sh -f\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"demo",
+"0",
+"0",
+"demo",
+"--storage"
+],
+"error": "argument command: invalid choice: 'demo' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"disable",
+"--d",
+"-f"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup disable"
+},
+{
+"argv": [
+"rollback",
+"demo",
+"5"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "rollback",
+"name": "demo",
+"digest": "5",
+"run": "cmd_rollback"
+}
+},
+{
+"argv": [
+"kaisen",
+"0",
+"5",
+"5",
+"0",
+"--item"
+],
+"error": "argument kaisen_command: invalid choice: '0' (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"versions",
+"5",
+"--item",
+"-v"
+],
+"error": "unrecognized arguments: --item -v\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"storage-delete"
+],
+"error": "the following arguments are required: name\n",
+"prog": " storage-delete"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"logs",
+"5",
+"--sec=A="
+],
+"error": "the following arguments are required: job\n",
+"prog": " cron logs"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"rm",
+"5"
+],
+"error": "the following arguments are required: job\n",
+"prog": " cron rm"
+},
+{
+"argv": [
+"sleep",
+"0"
+],
+"values": {
+"verbose": false,
+"project": null,
+"command": "sleep",
+"name": "0",
+"run": "cmd_sleep"
+}
+},
+{
+"argv": [
+"-v",
+"backup",
+"restore",
+"--set",
+"demo",
+"--verbose",
+"demo",
+"0"
+],
+"error": "argument run_id: invalid int value: 'demo'\n",
+"prog": " backup restore"
+},
+{
+"argv": [
+"-v",
+"kaisen"
+],
+"error": "the following arguments are required: kaisen_command\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"kaisen",
+"status",
+"5",
+"demo",
+"--no-plan-first",
+"demo"
+],
+"error": "unrecognized arguments: demo --no-plan-first demo\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"cron",
+"ls",
+"demo",
+"5",
+"0",
+"demo"
+],
+"error": "unrecognized arguments: 5 0 demo\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"add",
+"--pre=x",
+"--watch",
+"x",
+"-f",
+"--verify"
+],
+"error": "the following arguments are required: job, schedule\n",
+"prog": " cron add"
+},
+{
+"argv": [
+"-v",
+"export",
+"5"
+],
+"values": {
+"verbose": true,
+"project": null,
+"command": "export",
+"name": "5",
+"output": null,
+"run": "cmd_export"
+}
+},
+{
+"argv": [
+"sleep",
+"-",
+"--output",
+"demo"
+],
+"error": "unrecognized arguments: --output demo\n",
+"prog": ""
+},
+{
+"argv": [
+"run",
+"0",
+"-h",
+"0",
+"a b"
+],
+"help": "usage: picopaas run [-h] [--timeout SECONDS] [--project SLUG] name cmd ..."
+},
+{
+"argv": [
+"kaisen",
+"stop",
+"demo",
+"--verify",
+"5",
+"0"
+],
+"error": "unrecognized arguments: --verify 5 0\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"check-image"
+],
+"error": "the following arguments are required: name\n",
+"prog": " check-image"
+},
+{
+"argv": [
+"--project",
+"p",
+"wake",
+"0",
+"demo",
+"--pre=x"
+],
+"error": "unrecognized arguments: demo --pre=x\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"status",
+"demo",
+"demo",
+"demo"
+],
+"error": "unrecognized arguments: demo demo\n",
+"prog": ""
+},
+{
+"argv": [
+"admin",
+"demo",
+" 7 ",
+"-f",
+"team"
+],
+"error": "argument admin_command: invalid choice: 'demo' (choose from 'backup')\n",
+"prog": " admin"
+},
+{
+"argv": [
+"backup",
+"disable",
+"--storage",
+"0"
+],
+"error": "unrecognized arguments: --storage\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"wiring",
+"--d",
+"5",
+"x",
+"0"
+],
+"error": "unrecognized arguments: --d x 0\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"restart",
+"demo",
+"--timeout",
+"--verify"
+],
+"error": "unrecognized arguments: --timeout --verify\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"delete",
+"0",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 0 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"apply",
+"0",
+"demo",
+"5",
+"--d",
+"demo"
+],
+"error": "the following arguments are required: -f/--file\n",
+"prog": " apply"
+},
+{
+"argv": [
+"-v",
+"delete",
+"5",
+"-v=1",
+"demo"
+],
+"error": "unrecognized arguments: -v=1 demo\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"disable",
+"demo"
+],
+"values": {
+"verbose": false,
+"project": "p",
+"command": "backup",
+"backup_cmd": "disable",
+"name": "demo",
+"run": "cmd_backup_enable"
+}
+},
+{
+"argv": [
+"kaisen",
+"new",
+"demo",
+"0",
+"team",
+"5",
+"--watch"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"-v",
+"cron",
+"5"
+],
+"error": "argument cron_command: invalid choice: '5' (choose from 'ls', 'add', 'rm', 'logs')\n",
+"prog": " cron"
+},
+{
+"argv": [
+"kaisen",
+"0",
+"-f",
+"demo",
+"0"
+],
+"error": "argument kaisen_command: invalid choice: '0' (choose from 'ls', 'new', 'status', 'answer', 'change', 'deploy', 'stop', 'resume')\n",
+"prog": " kaisen"
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"domian",
+"demo",
+"demo",
+"--no",
+"5",
+"5"
+],
+"error": "argument backup_cmd: invalid choice: 'domian' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"--project",
+"p",
+"admin",
+"backup",
+"restore",
+"-5x",
+"0",
+"--yes=1",
+"0",
+"0"
+],
+"error": "argument run_id: invalid int value: '-5x'\n",
+"prog": " admin backup restore"
+},
+{
+"argv": [
+"rollback"
+],
+"error": "the following arguments are required: name, digest\n",
+"prog": " rollback"
+},
+{
+"argv": [
+"-v",
+"logs",
+"-fapp.yaml"
+],
+"error": "the following arguments are required: name\n",
+"prog": " logs"
+},
+{
+"argv": [
+"cron",
+"logs",
+"--bogus",
+"--confirm"
+],
+"error": "the following arguments are required: name, job\n",
+"prog": " cron logs"
+},
+{
+"argv": [
+"logs",
+"demo",
+"0",
+"+3",
+"--key",
+"--no-start"
+],
+"error": "unrecognized arguments: 0 +3 --key --no-start\n",
+"prog": ""
+},
+{
+"argv": [
+"check-image"
+],
+"error": "the following arguments are required: name\n",
+"prog": " check-image"
+},
+{
+"argv": [
+"-v",
+"backup",
+"list"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup list"
+},
+{
+"argv": [
+"admin",
+"backup"
+],
+"error": "the following arguments are required: backup_command\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"ls",
+"5",
+"demo",
+"--remove",
+"-fapp.yaml"
+],
+"error": "unrecognized arguments: demo --remove -fapp.yaml\n",
+"prog": ""
+},
+{
+"argv": [
+"apply",
+"0",
+"0",
+"--db",
+"5",
+"5"
+],
+"error": "the following arguments are required: -f/--file\n",
+"prog": " apply"
+},
+{
+"argv": [
+"restart",
+"--set"
+],
+"error": "the following arguments are required: name\n",
+"prog": " restart"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"rm",
+"--re",
+"-vh",
+"0",
+"5"
+],
+"error": "unrecognized arguments: --re -vh\n",
+"prog": ""
+},
+{
+"argv": [
+"status",
+"demo",
+"--pre=x"
+],
+"error": "unrecognized arguments: --pre=x\n",
+"prog": ""
+},
+{
+"argv": [
+"admin",
+"--item"
+],
+"error": "the following arguments are required: admin_command\n",
+"prog": " admin"
+},
+{
+"argv": [
+"--project",
+"p",
+"rotate",
+"5"
+],
+"error": "one of the arguments --db --storage is required\n",
+"prog": " rotate"
+},
+{
+"argv": [
+"--project",
+"p",
+"cron",
+"ls",
+"0",
+"5"
+],
+"error": "unrecognized arguments: 5\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"rm",
+"--project=team",
+"demo"
+],
+"error": "the following arguments are required: job\n",
+"prog": " cron rm"
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"ls",
+"0",
+"demo",
+"-z"
+],
+"error": "unrecognized arguments: 0 demo -z\n",
+"prog": ""
+},
+{
+"argv": [
+"run"
+],
+"error": "the following arguments are required: name\n",
+"prog": " run"
+},
+{
+"argv": [
+"--project",
+"p",
+"check-image",
+"it's"
+],
+"values": {
+"verbose": false,
+"project": "p",
+"command": "check-image",
+"name": "it's",
+"run": "cmd_check_image"
+}
+},
+{
+"argv": [
+"storage",
+"upload"
+],
+"error": "the following arguments are required: name, file\n",
+"prog": " storage upload"
+},
+{
+"argv": [
+"kaisen",
+"deploy",
+"5",
+"-c",
+"demo",
+"0"
+],
+"error": "unrecognized arguments: -c demo 0\n",
+"prog": ""
+},
+{
+"argv": [
+"projects",
+"it's",
+"--remove",
+"--watch",
+"--no-plan-first"
+],
+"error": "unrecognized arguments: it's --remove --watch --no-plan-first\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"events"
+],
+"error": "the following arguments are required: name\n",
+"prog": " events"
+},
+{
+"argv": [
+"--project",
+"p",
+"admin",
+"backup",
+"restore",
+"0",
+"demo",
+"0"
+],
+"error": "the following arguments are required: --to\n",
+"prog": " admin backup restore"
+},
+{
+"argv": [
+"kaisen",
+"deploy",
+"demo",
+"5"
+],
+"error": "unrecognized arguments: 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"enable",
+"demo",
+"--remove",
+"demo",
+"0",
+"--secret"
+],
+"error": "unrecognized arguments: --remove demo 0 --secret\n",
+"prog": ""
+},
+{
+"argv": [
+"usage",
+"sh",
+"--brief-file",
+"0"
+],
+"error": "unrecognized arguments: --brief-file 0\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"sleep",
+"--project",
+"+3",
+"5"
+],
+"values": {
+"verbose": true,
+"project": "+3",
+"command": "sleep",
+"name": "5",
+"run": "cmd_sleep"
+}
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"answer",
+"5",
+"\u00e9",
+"demo"
+],
+"error": "unrecognized arguments: demo\n",
+"prog": ""
+},
+{
+"argv": [
+"cron"
+],
+"error": "the following arguments are required: cron_command\n",
+"prog": " cron"
+},
+{
+"argv": [
+"kaisen",
+"stop",
+"0",
+"demo",
+"-v"
+],
+"error": "unrecognized arguments: demo -v\n",
+"prog": ""
+},
+{
+"argv": [
+"storage",
+"upload",
+"0",
+"5",
+"0",
+"--set"
+],
+"error": "unrecognized arguments: 0 --set\n",
+"prog": ""
+},
+{
+"argv": [
+"kaisen",
+"new",
+"demo",
+"--remove",
+"--output",
+"--prefix"
+],
+"error": "the following arguments are required: --brief-file\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"kaisen",
+"status"
+],
+"error": "the following arguments are required: build\n",
+"prog": " kaisen status"
+},
+{
+"argv": [
+"kaisen",
+"resume"
+],
+"error": "the following arguments are required: build\n",
+"prog": " kaisen resume"
+},
+{
+"argv": [
+"storage-delete",
+"--tail",
+"0",
+"'\"",
+"--json",
+"--pod"
+],
+"error": "one of the arguments --prefix --all is required\n",
+"prog": " storage-delete"
+},
+{
+"argv": [
+"kaisen",
+"change",
+"demo"
+],
+"error": "the following arguments are required: text\n",
+"prog": " kaisen change"
+},
+{
+"argv": [
+"kaisen",
+"resume",
+"--overwrite-source",
+"-v=1",
+"demo",
+"-h"
+],
+"help": "usage: picopaas kaisen resume [-h] [--project SLUG] build"
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"new",
+"--no"
+],
+"error": "ambiguous option: --no could match --no-plan-first, --no-start\n",
+"prog": " kaisen new"
+},
+{
+"argv": [
+"backup",
+"download"
+],
+"error": "the following arguments are required: name\n",
+"prog": " backup download"
+},
+{
+"argv": [
+"backup",
+"statsu"
+],
+"error": "argument backup_cmd: invalid choice: 'statsu' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"-v",
+"backup",
+"x=y",
+"x"
+],
+"error": "argument backup_cmd: invalid choice: 'x=y' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"answer",
+"5",
+"demo",
+"5"
+],
+"error": "unrecognized arguments: 5\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"rollback",
+"0",
+"demo",
+"--verbose",
+"5"
+],
+"error": "unrecognized arguments: --verbose 5\n",
+"prog": ""
+},
+{
+"argv": [
+"admin",
+"statsu"
+],
+"error": "argument admin_command: invalid choice: 'statsu' (choose from 'backup')\n",
+"prog": " admin"
+},
+{
+"argv": [
+"backup",
+"disable",
+"'\"",
+"0",
+"0",
+"demo",
+"5"
+],
+"error": "unrecognized arguments: 0 0 demo 5\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"storage-delete",
+"5",
+"5"
+],
+"error": "one of the arguments --prefix --all is required\n",
+"prog": " storage-delete"
+},
+{
+"argv": [
+"backup",
+"demo",
+"demo",
+"-fapp.yaml"
+],
+"error": "argument backup_cmd: invalid choice: 'demo' (choose from 'list', 'run', 'enable', 'disable', 'restore', 'download')\n",
+"prog": " backup"
+},
+{
+"argv": [
+"backup",
+"download",
+"--confirm",
+"--overwrite-source",
+"--plan-first",
+"demo"
+],
+"error": "unrecognized arguments: --confirm --overwrite-source --plan-first\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"disable",
+"--no-",
+"--pre=x",
+"0",
+"--pod",
+"--sec=A="
+],
+"error": "unrecognized arguments: --no- --pre=x --pod --sec=A=\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"kaisen",
+"answer",
+"--no-plan-first",
+"5",
+"--no-start"
+],
+"error": "the following arguments are required: text\n",
+"prog": " kaisen answer"
+},
+{
+"argv": [
+"admin",
+"backup",
+"5",
+"5",
+"-x y",
+"--no-"
+],
+"error": "argument backup_command: invalid choice: '5' (choose from 'restore')\n",
+"prog": " admin backup"
+},
+{
+"argv": [
+"--project",
+"p",
+"backup",
+"run",
+"demo",
+"0",
+"it's",
+"5"
+],
+"error": "unrecognized arguments: 0 it's 5\n",
+"prog": ""
+},
+{
+"argv": [
+"backup",
+"list",
+"-z",
+"0",
+"--pod",
+"5",
+"--prefix"
+],
+"error": "unrecognized arguments: -z --pod 5 --prefix\n",
+"prog": ""
+},
+{
+"argv": [
+"check-image"
+],
+"error": "the following arguments are required: name\n",
+"prog": " check-image"
+},
+{
+"argv": [
+"-v",
+"0",
+"5"
+],
+"error": "argument command: invalid choice: '0' (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"-v",
+"domian",
+"0",
+"--to"
+],
+"error": "argument command: invalid choice: 'domian', maybe you meant 'domain'? (choose from 'apply', 'apps', 'projects', 'status', 'rotate', 'storage-delete', 'storage', 'run', 'cron', 'logs', 'restart', 'check-image', 'sleep', 'wake', 'events', 'versions', 'usage', 'export', 'delete', 'rollback', 'domain', 'backup', 'wiring', 'kaisen', 'admin')\n",
+"prog": ""
+},
+{
+"argv": [
+"--project",
+"p",
+"kaisen",
+"ls",
+"5",
+"0"
+],
+"error": "unrecognized arguments: 5 0\n",
+"prog": ""
+},
+{
+"argv": [
+"cron",
+"add",
+"0",
+"5",
+"--secret",
+"--timeout=5"
+],
+"error": "the following arguments are required: schedule\n",
+"prog": " cron add"
+}
+],
+"times": [
+{
+"text": "2020-01-01T00:00:00Z",
+"unix": 1577836800
+},
+{
+"text": "2020-01-01T10:11:12.123456+00:00",
+"unix": 1577873472
+},
+{
+"text": "2020-02-30T00:00:00",
+"unix": null
+},
+{
+"text": "2020-01-01",
+"unix": 1577836800
+},
+{
+"text": "2020-01-01 10:11",
+"unix": 1577873460
+},
+{
+"text": "2020-01-01T10",
+"unix": 1577872800
+},
+{
+"text": "2020-01-01T10:11:12,5-07:30",
+"unix": 1577900472
+},
+{
+"text": "2020-01-01T10:11:12+05:30:15",
+"unix": 1577853657
+},
+{
+"text": "0000-01-01",
+"unix": null
+},
+{
+"text": "soonish",
+"unix": null
+},
+{
+"text": "",
+"unix": null
+},
+{
+"text": "2020-1-1",
+"unix": null
+},
+{
+"text": "2020-01-01T25:00",
+"unix": null
+},
+{
+"text": "2020-01-01T10:60",
+"unix": null
+},
+{
+"text": "2020-01-01T10:11:12.",
+"unix": null
+},
+{
+"text": "2020-01-01T10:11:12+25:00",
+"unix": null
+},
+{
+"text": "2020-01-01T10:11.5",
+"unix": null
+},
+{
+"text": "2020-01-01T1",
+"unix": null
+},
+{
+"text": "2020-01-01T10:11:12.1234567Z",
+"unix": 1577873472
+},
+{
+"text": "2020-01-01\u00e910:11",
+"unix": 1577873460
+}
+],
+"texts": [
+{
+"text": "",
+"repr": "''",
+"shell": "''",
+"json": "\"\""
+},
+{
+"text": "demo",
+"repr": "'demo'",
+"shell": "demo",
+"json": "\"demo\""
+},
+{
+"text": "it's",
+"repr": "\"it's\"",
+"shell": "'it'\"'\"'s'",
+"json": "\"it's\""
+},
+{
+"text": "a\"b",
+"repr": "'a\"b'",
+"shell": "'a\"b'",
+"json": "\"a\\\"b\""
+},
+{
+"text": "'\"",
+"repr": "'\\'\"'",
+"shell": "''\"'\"'\"'",
+"json": "\"'\\\"\""
+},
+{
+"text": "new\nline\t\r\\",
+"repr": "'new\\nline\\t\\r\\\\'",
+"shell": "'new\nline\t\r\\'",
+"json": "\"new\\nline\\t\\r\\\\\""
+},
+{
+"text": "\u001b[31mred\u001b[0m\u0007\u007f\u0000",
+"repr": "'\\x1b[31mred\\x1b[0m\\x07\\x7f\\x00'",
+"shell": "'\u001b[31mred\u001b[0m\u0007\u007f\u0000'",
+"json": "\"\\u001b[31mred\\u001b[0m\\u0007\u007f\\u0000\""
+},
+{
+"text": "\u00e9\u2603\ud83d\ude00",
+"repr": "'\u00e9\u2603\ud83d\ude00'",
+"shell": "'\u00e9\u2603\ud83d\ude00'",
+"json": "\"\u00e9\u2603\ud83d\ude00\""
+},
+{
+"text": "\u2028\u2029\u00ad\ufeff\u200b",
+"repr": "'\\u2028\\u2029\\xad\\ufeff\\u200b'",
+"shell": "'\u2028\u2029\u00ad\ufeff\u200b'",
+"json": "\"\u2028\u2029\u00ad\ufeff\u200b\""
+},
+{
+"text": "<&>",
+"repr": "'<&>'",
+"shell": "'<&>'",
+"json": "\"<&>\""
+},
+{
+"text": "a b$c;`d`",
+"repr": "'a b$c;`d`'",
+"shell": "'a b$c;`d`'",
+"json": "\"a b$c;`d`\""
+},
+{
+"text": "@%+=:,./_-",
+"repr": "'@%+=:,./_-'",
+"shell": "@%+=:,./_-",
+"json": "\"@%+=:,./_-\""
+}
+],
+"values": [
+{
+"value": "null",
+"str": "None",
+"indented": "null"
+},
+{
+"value": "true",
+"str": "True",
+"indented": "true"
+},
+{
+"value": "false",
+"str": "False",
+"indented": "false"
+},
+{
+"value": "0",
+"str": "0",
+"indented": "0"
+},
+{
+"value": "-7",
+"str": "-7",
+"indented": "-7"
+},
+{
+"value": "1000000000000000000000000000000",
+"str": "1000000000000000000000000000000",
+"indented": "1000000000000000000000000000000"
+},
+{
+"value": "1.0",
+"str": "1.0",
+"indented": "1.0"
+},
+{
+"value": "0.5",
+"str": "0.5",
+"indented": "0.5"
+},
+{
+"value": "1e+16",
+"str": "1e+16",
+"indented": "1e+16"
+},
+{
+"value": "1e-05",
+"str": "1e-05",
+"indented": "1e-05"
+},
+{
+"value": "123456789.125",
+"str": "123456789.125",
+"indented": "123456789.125"
+},
+{
+"value": "1e+22",
+"str": "1e+22",
+"indented": "1e+22"
+},
+{
+"value": "-0.0",
+"str": "-0.0",
+"indented": "-0.0"
+},
+{
+"value": "5e-324",
+"str": "5e-324",
+"indented": "5e-324"
+},
+{
+"value": "\"x\"",
+"str": "x",
+"indented": "\"x\""
+},
+{
+"value": "[]",
+"str": "[]",
+"indented": "[]"
+},
+{
+"value": "{}",
+"str": "{}",
+"indented": "{}"
+},
+{
+"value": "[1, \"a\", null]",
+"str": "[1, 'a', None]",
+"indented": "[\n  1,\n  \"a\",\n  null\n]"
+},
+{
+"value": "{\"a\": [1, {\"b\": \"\\u00e9\\ud83d\\ude00\\n\\u007f\"}], \"c\": {}, \"d\": []}",
+"str": "{'a': [1, {'b': '\u00e9\ud83d\ude00\\n\\x7f'}], 'c': {}, 'd': []}",
+"indented": "{\n  \"a\": [\n    1,\n    {\n      \"b\": \"\\u00e9\\ud83d\\ude00\\n\\u007f\"\n    }\n  ],\n  \"c\": {},\n  \"d\": []\n}"
+}
+]
+}

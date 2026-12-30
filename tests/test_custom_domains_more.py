@@ -130,7 +130,7 @@ def test_normalize_host_accepts(raw, expected):
     "a_b.example.com", "bad host.example.com", "x" * 64 + ".example.com", "*.example.com",
     "exa mple.com", "example.c", "example.123", "blog.example.com:443/x", "http://", "-a.example.com",
     "a-.example.com", ("a." * 130) + "com",
-    "ünï.example.com",
+    "ünï.example.com", "blog.example.com\n/x", "blog.example.com\n.",
 ])
 def test_normalize_host_rejects(bad):
     with pytest.raises(cd.CustomDomainError):

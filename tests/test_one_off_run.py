@@ -351,6 +351,37 @@ def test_cli_run_streams_output_and_exits_zero(monkeypatch, capsys):
     assert started["command"] == {"command": ["python", "manage.py", "migrate"]}
 
 
+@pytest.mark.parametrize("argv,body", [
+    (["--timeout", "30", "demo", "--", "ls"], {"command": ["ls"], "timeout_seconds": 30}),
+    (["demo", "--timeout", "30", "--", "ls", "-la"], {"command": ["ls", "-la"], "timeout_seconds": 30}),
+    (["demo", "--timeout=30", "ls", "-la"], {"command": ["ls", "-la"], "timeout_seconds": 30}),
+    (["demo", "ls", "-la", "--timeout", "30"], {"command": ["ls", "-la", "--timeout", "30"]}),
+    (["demo", "--", "--timeout", "30", "--project", "x"], {"command": ["--timeout", "30", "--project", "x"]}),
+])
+def test_cli_run_options_before_and_after_the_name(argv, body, monkeypatch, capsys):
+    started, routes = _run_routes(["succeeded"], [])
+    code, _, _, _ = _cli(["run", *argv], routes, monkeypatch, capsys)
+    assert code == 0 and started["command"] == body
+
+
+@pytest.mark.parametrize("argv", [["demo", "--timeout"], ["demo", "--timeout", "--", "ls"], ["demo", "--timeout", "x", "--", "ls"], ["demo", "--timout", "5", "--", "ls"]])
+def test_cli_run_bad_options_after_the_name(argv, monkeypatch, capsys):
+    with pytest.raises(SystemExit) as e:
+        _cli(["run", *argv], {}, monkeypatch, capsys)
+    assert e.value.code == 2
+
+
+def test_cli_run_and_cron_add_take_project_after_the_name(monkeypatch, capsys):
+    import httpx
+    started, routes = _run_routes(["succeeded"], [])
+    routes[("GET", "/projects")] = [{"id": 7, "slug": "team", "name": "Team", "is_personal": False}]
+    routes[("POST", "/apps/5/jobs")] = lambda req: started.update(job=req.content) or httpx.Response(201, json={"name": "j", "schedule": "0 3 * * *"})
+    for argv in (["run", "demo", "--project", "team", "--", "ls"], ["cron", "add", "demo", "j", "0 3 * * *", "--project", "team", "--", "ls"]):
+        code, _, _, seen = _cli(argv, routes, monkeypatch, capsys)
+        assert code == 0 and "project_id=7" in str(seen[1].url)
+    assert started["command"] == {"command": ["ls"]} and b'"command":["ls"]' in started["job"]
+
+
 def test_cli_run_failure_exits_nonzero_with_reason(monkeypatch, capsys):
     _, routes = _run_routes(["failed"], ["boom"])
     code, out, err, _ = _cli(["run", "demo", "--timeout", "30", "--", "false"], routes, monkeypatch, capsys)

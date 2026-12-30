@@ -31,7 +31,7 @@ One server hosts many isolated databases; one cluster hosts all apps, one namesp
 
 ### Platform Tech
 
-Platform should, ideally, be written in Python (backend) and Vue (frontend). As a model of another project written that could be useful for shaping UI design and standards around testing, please look at: https://github.com/seaburr/tribal
+Platform backend is written in Go, frontend in Vue. (Amended 2026-12-29, approved by Chas: it said Python before. The Python backend in `app/` stays in production until the Go server in `server/` replaces it, see `docs/design/go-rewrite.md`.) As a model of another project written that could be useful for shaping UI design and standards around testing, please look at: https://github.com/seaburr/tribal
 
 ## Using the Platform
 

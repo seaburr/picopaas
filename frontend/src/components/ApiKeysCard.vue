@@ -7,6 +7,7 @@ import { useApiKeysStore } from '../stores/apiKeys'
 import { useToastStore } from '../stores/toast'
 import type { ApiKey } from '../types'
 import IconButton from './IconButton.vue'
+import { checksums, downloads, version } from '../utils/cli'
 import { copyText, stamp, stampTitle } from '../utils/format'
 import type { ApiKeyScope } from '../types'
 
@@ -37,7 +38,7 @@ const snippets = computed(() => {
   const k = justCreatedKey.value
   return {
     env: `export PICOPAAS_TOKEN=${k}\nexport PICOPAAS_URL=${origin}`,
-    cli: `export PICOPAAS_TOKEN=${k}\npython cli/picopaas.py apps`,
+    cli: `export PICOPAAS_TOKEN=${k}\nexport PICOPAAS_URL=${origin}\npicopaas apps`,
     curl: `curl -H "Authorization: Bearer ${k}" ${origin}/apps`,
   }[tab.value]
 })
@@ -125,6 +126,12 @@ const scopeLabel = (s?: ApiKeyScope) => (s === 'read' ? 'Read-only' : 'Full')
       <code class="mono">picopaas apply -f app.yaml</code>. Choose <strong>Full</strong> (deploy and manage apps, like
       your account) or <strong>Read-only</strong> (list and inspect only — safe for dashboards and CI status checks).
       API keys can't create or revoke keys; do that here.
+    </p>
+    <p class="mt-2 max-w-3xl text-sm text-zinc-300" data-testid="cli-downloads">
+      Download the CLI {{ version }}:
+      <template v-for="(d, i) in downloads" :key="d.file"><template v-if="i">, </template><a :href="d.url" class="link">{{ d.system }}</a></template>
+      (<a :href="checksums" class="link">checksums</a>).
+      <RouterLink to="/guide/cli" class="link">Set it up</RouterLink>, including what to do if macOS or Windows blocks it.
     </p>
 
     <form class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end" @submit.prevent="onCreate">

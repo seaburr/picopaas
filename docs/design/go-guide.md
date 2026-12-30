@@ -1,0 +1,139 @@
+# A guide to the Go server
+
+For anyone who knows the Python server and is new to Go: what each part does, which package does it, and where to look.
+Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
+
+## Five things that differ from Python
+
+- **You ship one file.** `go build` compiles everything, packages included, into a single binary. The image holds that
+  binary and the CA certificates: no interpreter, no `pip install`, no shell.
+- **Errors are return values.** `x, err := f()` followed by `if err != nil { return err }` replaces exceptions. It's
+  repetitive, but every place that can fail is visible.
+- **Every request runs on its own goroutine** (a very light thread), so there's no async/await and no worker count.
+  Anything shared between requests needs a lock. `go test -race` finds the places that forgot one.
+- **There's little framework.** The standard library has the HTTP server, SQL interface, TLS, JSON and tests. We add a
+  package only where the standard library stops.
+- **`internal/` is private.** Go refuses to let other projects import it. Capitalized names are visible to other
+  packages, lowercase ones aren't.
+
+## Where Python code went
+
+| Python | Go (`server/`) | Job |
+|---|---|---|
+| `entrypoint.sh`, uvicorn | `cmd/api/main.go` | Starts the process, stops it cleanly |
+| `app/main.py` | `internal/httpapi/pipeline.go`, `server.go` | Host routing, security headers, CSRF, static files, route table |
+| `app/routers/*.py` | `internal/httpapi/auth.go`, `keys.go`, `projects.go`, `apps.go`, `admin.go`, `adminapps.go` | One function per route |
+| `app/dependencies.py` (`Depends(...)`) | `internal/httpapi/guards.go` | Who may call a route; each line of the route table names its guard |
+| `app/schemas.py` (pydantic) | `internal/pyval` | Validates requests, with the same error bodies |
+| `app/models.py`, `app/db.py` | `internal/store` | SQL and row types; `dialect.go` has the MySQL and PostgreSQL differences |
+| `app/config.py` | `internal/config` | Environment variables |
+| `app/platform_settings.py` | `internal/settings` | Admin settings and their limits |
+| `app/resources.py` | `internal/resources` | What an app may use: defaults, an administrator's changes, the owner's choices |
+| `app/custom_domains.py`, `app/cloudflare_ips.py` | `internal/domains` | Custom domains, their DNS checks, and fixed subdomains |
+| `app/ratelimit.py` | `internal/ratelimit` | Login, signup and API key throttles |
+| `app/security.py` | `internal/security` | Passwords, sessions, API key hashes |
+| `app/crypto.py` | `internal/fernet` | Encrypted values in the database |
+| `json.dumps` behavior | `internal/pyjson` | Byte-identical JSON, which ETags and hashes depend on |
+
+## Third-party packages in use
+
+`server/go.mod` lists them (it's `requirements.txt`), and `go.sum` pins their checksums.
+
+| Job | Python | Go | Third party? |
+|---|---|---|---|
+| HTTP server | FastAPI, Starlette, uvicorn | `net/http` | No |
+| Validation | pydantic, email-validator | our `pyval`, plus `golang.org/x/net` and `x/text` for international domains | Go team |
+| Database access | SQLAlchemy | `database/sql` with SQL we write | No |
+| MySQL driver | PyMySQL | `go-sql-driver/mysql` | Yes |
+| PostgreSQL driver | psycopg | `jackc/pgx/v5` | Yes |
+| SQLite, for dev and tests | built in | `modernc.org/sqlite` | Yes |
+| Password hashes | bcrypt | `golang.org/x/crypto/bcrypt` | Go team |
+| Session tokens | PyJWT | `golang-jwt/jwt/v5` | Yes |
+| Encrypted values | cryptography (Fernet) | our `fernet`, on Go's `crypto/aes` and `crypto/hmac` | No |
+| Logs | logging | `log/slog` | No |
+| Tests | pytest | `testing` | No |
+
+Other lines in `go.mod` marked `// indirect` are packages that these packages need.
+
+There's no ORM on purpose. The queries are few and must match Python's exactly, row locks included, and SQL is easier to
+compare than an ORM's output. `fernet` and `pyjson` are ours because their output must stay readable by the Python server.
+Golden files made by Python check both.
+
+## Packages the later slices will probably need
+
+None of these are added yet. Each gets checked when its slice starts.
+
+| Job | Python | Likely Go choice |
+|---|---|---|
+| Kubernetes | kubernetes | `k8s.io/client-go`, the official client that `kubectl` uses |
+| Object storage | boto3 | `aws-sdk-go-v2/service/s3`; works with Spaces and Garage |
+| Anthropic API | anthropic | `anthropics/anthropic-sdk-go`, official |
+| Metrics | prometheus-client | `prometheus/client_golang`, official |
+| Brotli | brotli | `andybalholm/brotli` |
+| Network flows | grpclib | `google.golang.org/grpc`, official |
+| Scheduler | APScheduler | None: a goroutine with a ticker, and our own cron parser ported as is |
+| Registry checks, webhooks | httpx | None: `net/http` |
+| DNS checks for custom domains | dnspython | None: `net` |
+| Image processing | Pillow | None: it stays Python, in its own container |
+
+## Database migrations
+
+**Until the switch, nothing changes.** Alembic owns the schema, and `entrypoint.sh` runs `alembic upgrade head` before
+the app starts. The Go server never changes the schema.
+
+**After the switch**, goose applies SQL files built into the binary, and Atlas's free edition drafts them, with one file
+each for MySQL and PostgreSQL. What was compared and tested is in [go-database.md](go-database.md).
+
+What you'd notice:
+
+- **Drafts still exist.** Atlas compares the schema you want with the current one and writes the SQL, much like Alembic's
+  autogenerate. You review it.
+- **MySQL can't undo half a migration**, with either tool, so keep one schema change per file.
+- **Rollbacks work the same way.** Add a column in one release and stop using the old one in a later release, so the
+  previous version still runs on the new schema.
+- **Two pods starting together** are safe: goose takes a lock, and the second one waits.
+
+Keep the Python image and the `alembic_version` table until you're sure you won't roll back to Python.
+
+## Everyday commands
+
+Run these in `server/`:
+
+| Task | Command | Python equivalent |
+|---|---|---|
+| Run it | `ENVIRONMENT=dev DATABASE_URL=sqlite:///path/to.db go run ./cmd/api` | `uvicorn app.main:app` |
+| Test | `go test ./...` (SQLite), `./test.sh` (all three databases) | `pytest` |
+| Test one thing | `go test ./internal/httpapi -run TestCaps` | `pytest -k` |
+| Coverage | `go test ./... -coverpkg=./internal/... -coverprofile=c.out && go tool cover -html=c.out` | `pytest --cov` |
+| Format, lint | `gofmt -w . && go vet ./...` | `ruff` |
+| Add or update a package | `go get github.com/x/y@latest && go mod tidy` | edit `requirements.txt` |
+| Look for inputs that break something | `./fuzz.sh`, `./fuzz.sh 120` for longer | |
+| Compare with Python | `parity/run.sh`, `parity/run.sh mysql`, `parity/run.sh postgres` | |
+| Python's tests against Go | `parity/pytest.sh` | |
+
+## The command line
+
+`cli-go/` is a separate module, so the CLI doesn't pull in database drivers. `internal/cli` has one function per command,
+`internal/argparse` reads the arguments and writes the help text, and `internal/py` matches Python's text and JSON output. Its
+only third-party package is `golang.org/x/term`, from the Go team. Run `cli-go/test.sh` for the tests, `cli-go/parity/run.sh` to
+compare it with `cli/picopaas.py`, and `cli-go/parity/pytest.sh` to run Python's CLI tests against it.
+
+## How one request flows
+
+`PATCH /projects/3`, for example:
+
+1. `pipeline.go` checks the host, adds the security headers and refuses cross-site writes.
+2. `server.go` finds the line in the route table: method, path, guard, function.
+3. `guards.go` loads the session or API key and applies the guard. No match means 401 or 403.
+4. The function in `projects.go` reads the body through `pyval`, then reads and writes through `store`.
+5. It returns a value, which `pyjson` writes, or an error, which `server.go` turns into the status and body.
+
+A query must be constant text with `?` for each value. To put one together in steps, start with `store.SQL("...")` and add
+constants. If the compiler says it can't use a `string` as a `literal`, the query contains data: pass that as a value.
+
+To have an app deployed again, call `store.RequeueApp`. It skips suspended apps, so a change to one can't start it. Don't
+write `status` from a value you read earlier: put the condition in the `UPDATE` instead, as `verifyDomain` does.
+
+To add a route, add a line to the table in `server.go` and write its function. `TestRoutesMatchReference` fails if the
+Python server doesn't have the same route with the same guard. If the route reads a body or query parameters, add them to the lists in
+`injection_test.go`.

@@ -17,6 +17,7 @@ PICOPAAS_URL = os.environ.get("PICOPAAS_URL", "https://platform.picopaas.xyz").r
 APP_DOMAIN = os.environ.get("APP_DOMAIN", "picopaas.xyz")
 USER_TOKEN = os.environ.get("E2E_USER_TOKEN", "")
 ADMIN_TOKEN = os.environ.get("E2E_ADMIN_TOKEN", "")
+SECOND_TOKEN = os.environ.get("E2E_SECOND_TOKEN", "")
 IMAGE_TAG = os.environ.get("E2E_IMAGE_TAG", "latest")
 SLOW = os.environ.get("E2E_SLOW") == "1"
 ENABLED = bool(USER_TOKEN and ADMIN_TOKEN)
@@ -192,27 +193,18 @@ def user(admin):
 
 @pytest.fixture(scope="session")
 def second_user(admin):
-    """A freshly registered, admin-approved user with its own API key; deleted at the end."""
-    email = f"e2e-{secrets.token_hex(5)}@picopaas-e2e.dev"
-    password = secrets.token_urlsafe(18)
-    with httpx.Client(base_url=PICOPAAS_URL, timeout=30) as c:
-        r = c.post("/auth/register", json={"email": email, "password": password, "accept_terms": True})
-        assert r.status_code == 201, f"register: {r.status_code} {r.text[:200]}"
-        uid = r.json()["id"]
-        try:
-            admin.ok("POST", f"/admin/users/{uid}/approve")
-            Api.req(admin, "PATCH", f"/admin/users/{uid}", json={"app_limit": 4})  # web-login only (K191)
-            key = c.post("/api/keys")  # session cookie from register
-            assert key.status_code == 201, f"create key: {key.status_code} {key.text[:200]}"
-            u = Api(key.json()["key"], "second_user")
-            u.id = uid
-        except Exception:
-            admin.req("DELETE", f"/admin/users/{uid}")
-            raise
+    """A second, unrelated customer: the attacker in the isolation tests. A person makes this account once, because only
+    an admin's web login may approve a user (K191); no key can, and these tests must not work around that."""
+    if not SECOND_TOKEN:
+        pytest.skip("set E2E_SECOND_TOKEN to the key of a second approved, non-admin test user (tests/e2e/README.md)")
+    u = Api(SECOND_TOKEN, "second_user")
+    me = u.me
+    assert me["role"] == "user" and me["status"] == "active", "E2E_SECOND_TOKEN must belong to an approved, non-admin user"
+    assert me["id"] not in (admin.me["id"], Api(USER_TOKEN, "user-check").me["id"]), "E2E_SECOND_TOKEN must be a different user"
+    u.id = me["id"]
     yield u
     for app_id in u.created:
         admin.delete_app(app_id)
-    admin.req("DELETE", f"/admin/users/{uid}")
 
 
 @contextmanager

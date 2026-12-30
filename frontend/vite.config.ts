@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
@@ -9,6 +10,7 @@ const API = process.env.VITE_API_TARGET ?? 'http://localhost:8000'
 
 export default defineConfig(({ command }) => ({
   plugins: [vue()],
+  define: { __VERSION__: JSON.stringify(process.env.PICOPAAS_VERSION || readFileSync(resolve(import.meta.dirname, '../VERSION'), 'utf8').trim()) },
   base: command === 'build' ? '/static/' : '/',
   build: {
     outDir: '../static',
@@ -18,7 +20,7 @@ export default defineConfig(({ command }) => ({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, './src'),
+      '@': resolve(import.meta.dirname, './src'),
     },
   },
   server: {

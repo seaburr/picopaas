@@ -1,0 +1,256 @@
+"""Run the existing pytest suites against the Go server, for the routes it has.
+
+    server/parity/pytest.sh tests/test_auth.py ...
+
+tests/conftest.py takes its fixtures from here when PICOPAAS_GO=1, which that script sets after
+building server/.build/api.
+
+Each test gets its own Go process on the test's own SQLite file; the test keeps its database session, so its setup and
+its checks on the rows work unchanged. A `config` value that a test patches is handed to the Go server as the environment
+variable of that name (the server restarts, the data stays).
+
+A test is skipped, with the reason, when it can't say anything about the Go server: it calls a route that isn't ported,
+patches Python code, or never sends a request. A binary built with -cover writes its coverage to GOCOVERDIR.
+"""
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import fastapi.testclient
+import httpx
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app import config
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = (ROOT / "server/internal/httpapi/server.go").read_text()
+PORTED = re.findall(r'^\t\{"([A-Z]+)", "([^"]+)", \w+, \w+,', SOURCE, re.M)
+KNOWN = [(r["method"], r["path"]) for r in json.loads((ROOT / "server/testdata/routes.json").read_text())]
+CONFIG_GO = (ROOT / "server/internal/config/config.go").read_text()
+BINARY = ROOT / "server/.build/api"
+_state = None
+BASE = {k: v for k, v in vars(config).items() if k.isupper()}  # before any test patches it
+
+
+def _match(routes, method, path):
+    path = path.split("?")[0]
+    return any(m == method and re.fullmatch(re.sub(r"\{[^}]*\}", "[^/]+", p), path) for m, p in routes)
+
+
+PAGES, GZIP = "the public pages aren't ported yet", "compression isn't ported yet"
+CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
+NOT_HERE = {
+    "test_released_reserved_label_is_404_not_503": CACHE,
+    "test_suspended_lookup_is_cached_then_expires": CACHE,
+    "test_suspended_cache_is_bounded": CACHE,
+    "test_unhandled_error_hides_sql_paths_and_exception_text": "adds a crashing route to the Python app; TestDatabaseFailures covers it",
+    "test_host_header_port_and_case_are_normalised": PAGES,
+    "test_apex_non_get_redirects_and_landing_missing_falls_through": PAGES,
+    "test_apex_serves_landing_and_privacy": PAGES,
+    "test_off_is_todays_behaviour": PAGES,
+    "test_landing_json_ld_parses_after_templating": PAGES,
+    "test_on_landing_and_privacy_are_indexable_with_canonical": PAGES,
+    "test_global_invalid_counter_still_counts": "Go keeps these counts in memory for up to 5 seconds; the ratelimit package's own test covers them",
+    "test_hashed_asset_immutable_and_gzip": GZIP,
+    "test_index_html_no_cache_vary_merged_and_gzip": GZIP,
+    "test_spa_html_is_no_cache_and_vary": GZIP,
+    "test_brotli_preferred_when_accepted_and_cached": GZIP,
+    "test_brotli_falls_back_to_gzip_and_respects_q0": GZIP,
+}
+
+
+class Go:
+    """One test's server."""
+
+    def __init__(self, dbfile, session):
+        self.db, self.session = dbfile, session
+        self.proc, self.env, self.requests, self.stale = None, None, 0, False
+        self.static = str(ROOT / "static")
+        self.config, self.base = config, BASE
+
+    def wanted_env(self):
+        out = {k: v for k, v in os.environ.items() if k not in ("FERNET_KEY", "SECRET_KEY")}  # a test may have changed them
+        for k, was in self.base.items():
+            v = getattr(self.config, k, was)
+            if v is was or v == was:
+                continue
+            if f'"{k}"' not in CONFIG_GO:
+                pytest.skip(f"go: config.{k} isn't an environment variable of the Go server")
+            out[k] = ("1" if v else "0") if isinstance(v, bool) else ",".join(v) if isinstance(v, (tuple, list)) else str(v)
+        return out
+
+    def ensure(self):
+        env = self.wanted_env()
+        if self.proc and env == self.env and not self.stale:
+            return
+        self.stop()
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        full = {"RATE_LIMIT_ENABLED": "1" if self.base["RATE_LIMIT_ENABLED"] else "0", **env, "ENVIRONMENT": "dev",
+                "DATABASE_URL": f"sqlite:///{self.db}"}
+        self.proc = subprocess.Popen([str(BINARY), "-addr", f"127.0.0.1:{self.port}", "-static", self.static], env=full,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        self.env, self.stale = env, False
+        for _ in range(400):
+            try:
+                socket.create_connection(("127.0.0.1", self.port), 0.2).close()
+                return
+            except OSError:
+                if self.proc.poll() is not None:
+                    raise RuntimeError(self.proc.stderr.read()) from None
+                time.sleep(0.01)
+        raise RuntimeError("the Go server did not start")
+
+    def stop(self):
+        if self.proc:
+            self.proc.send_signal(signal.SIGTERM)
+            self.proc.communicate(timeout=20)
+            self.proc = None
+
+
+class Transport(httpx.BaseTransport):
+    def __init__(self, go):
+        self.go, self.inner = go, httpx.HTTPTransport()
+
+    def handle_request(self, request):
+        method, path = request.method, request.url.raw_path.decode()
+        probe = "GET" if method == "HEAD" else method
+        if not _match(PORTED, probe, path) and _match(KNOWN, probe, path):
+            pytest.skip(f"go: {method} {re.sub('[0-9]+', 'N', path.split('?')[0])} isn't ported yet")
+        self.go.session.commit()  # the app used to share this session, so it saw uncommitted rows
+        self.go.ensure()
+        self.go.requests += 1
+        host = request.headers.get("host")
+        url = request.url.copy_with(scheme="http", host="127.0.0.1", port=self.go.port)
+        sent = [(k, v.strip()) for k, v in request.headers.raw]  # servers ignore the padding; httpx refuses to send it
+        out = httpx.Request(method, url, headers=sent, content=request.read())
+        out.headers["host"] = host
+        resp = self.inner.handle_request(out)
+        body = b"".join(resp.iter_raw())
+        self.go.session.expire_all()
+        headers = [(k, v) for k, v in resp.headers.multi_items() if k != "transfer-encoding"]
+        return httpx.Response(resp.status_code, headers=headers, content=body, request=request)
+
+
+RealTestClient = fastapi.testclient.TestClient
+
+
+class GoClient(httpx.Client):
+    def __init__(self, app, base_url="http://testserver", **kw):
+        self.app = app
+        super().__init__(transport=Transport(_state), base_url=base_url, headers=kw.get("headers"), cookies=kw.get("cookies"),
+                         follow_redirects=kw.get("follow_redirects", True))
+
+
+def own_client(app, base_url="http://testserver", **kw):
+    """For tests that build a TestClient themselves; one for another app, such as Kaisen's foundation, stays as it is."""
+    from app.main import app as platform
+    if app is not platform or _state is None:
+        return RealTestClient(app, base_url=base_url, **kw)
+    return GoClient(app, base_url, **kw)
+
+
+fastapi.testclient.TestClient = own_client
+
+
+@pytest.fixture()
+def db_session():
+    global _state
+    from app.db import Base
+    with tempfile.TemporaryDirectory() as d:
+        engine = create_engine(f"sqlite:///{d}/t.db", connect_args={"check_same_thread": False, "timeout": 10})
+        Base.metadata.create_all(engine)
+        session = sessionmaker(autocommit=False, autoflush=False, bind=engine)()
+        _state = Go(f"{d}/t.db", session)
+        try:
+            yield session
+        finally:
+            _state.stop()
+            _state = None
+            session.close()
+            engine.dispose()
+
+
+@pytest.fixture()
+def make_client(db_session):
+    from app.db import get_db
+    from app.main import app
+    clients = []
+
+    def _db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _db  # some helpers in conftest reach the session through this
+
+    def make():
+        c = GoClient(app)
+        clients.append(c)
+        return c
+
+    yield make
+    for c in clients:
+        c.close()
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def client(make_client):
+    return make_client()
+
+
+@pytest.fixture()
+def monkeypatch(monkeypatch):
+    """Only `config` values and dictionaries of the test itself can be patched in another process."""
+    real = monkeypatch.setattr
+
+    def setattr_(target, name, *a, **kw):
+        owner = target if isinstance(target, str) else f"{getattr(target, '__name__', '')} {getattr(target, '__module__', '')} {type(target).__module__}"
+        if getattr(target, "__name__", "") == "app.main" and name in ("_STATIC_DIR", "_INDEX_HTML") and _state:
+            path = Path(a[0])
+            _state.static, _state.stale = str(path.parent if name == "_INDEX_HTML" else path), True
+            return None
+        if name == "routes":  # the test mounts its folder on the Python app; the Go server got it above
+            return None
+        if target is not config and re.search(r"(^| )app\.", owner):
+            pytest.skip(f"go: patches Python code ({getattr(target, '__name__', target)}.{name if a else ''})")
+        return real(target, name, *a, **kw)
+
+    monkeypatch.setattr = setattr_
+    yield monkeypatch
+    monkeypatch.setattr = real
+
+
+@pytest.fixture(autouse=True)
+def _go_settings_cache(request):
+    """Tests that write settings rows drop Python's cache; do the same for the Go server's."""
+    if why := NOT_HERE.get(request.node.name.split("[")[0]):
+        pytest.skip(f"go: {why}")
+    from app import platform_settings
+    real = platform_settings.invalidate
+
+    def invalidate():
+        real()
+        if _state:
+            _state.stale = True
+
+    platform_settings.invalidate = invalidate
+    yield
+    platform_settings.invalidate = real
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    global _state
+    out = yield
+    if out.excinfo is None and (_state is None or "db_session" not in item.fixturenames or not _state.requests):
+        out.force_exception(pytest.skip.Exception("go: sends no request", _use_item_location=True))
+

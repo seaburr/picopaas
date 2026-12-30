@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import shlex
 import sys
 import time
@@ -40,6 +41,8 @@ def _client(transport: Optional[httpx.BaseTransport] = None) -> httpx.Client:
             f"PICOPAAS_TOKEN is not set. Create an API key at {_base_url()}/keys and run: "
             "export PICOPAAS_TOKEN=pp_sk_..."
         )
+    if not re.fullmatch(r"[!-~]+([ \t]+[!-~]+)*", token):  # httpx would refuse it with an error that shows the key
+        raise CliError("PICOPAAS_TOKEN has a space, a line break or another character that an API key can't have. Set it again.")
     return httpx.Client(
         base_url=_base_url(),
         headers={"Authorization": f"Bearer {token}"},
@@ -341,9 +344,9 @@ def cmd_logs(c, args) -> None:
         print(f"note: {len(r['pods'])} pods; pick one with --pod ({', '.join(r['pods'])}).", file=sys.stderr)
 
 
-def _argv(raw: List[str]) -> List[str]:
-    """The command after `--` (argparse leaves the separator in a REMAINDER)."""
-    argv = list(raw)
+def _argv(raw: Optional[List[str]]) -> List[str]:
+    """The user's command, without a leading `--` (older versions of argparse leave it in)."""
+    argv = list(raw or [])
     if argv and argv[0] == "--":
         argv = argv[1:]
     if not argv:
@@ -1006,6 +1009,12 @@ def cmd_kaisen_resume(c, args) -> None:
     print(f"Started a run on build {r['name']}; status {_word(r['status'])}.")
 
 
+def _add_command(p: argparse.ArgumentParser) -> None:
+    """The user's command: from the first word that isn't one of our options, or from `--`, everything is its own."""
+    # REMAINDER would also take our options between the app's name and the command.
+    p.add_argument("cmd", nargs=argparse.PARSER, help="-- followed by the command and its arguments").required = False
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="picopaas",
@@ -1058,7 +1067,7 @@ def build_parser() -> argparse.ArgumentParser:
     rn = sub.add_parser("run", help="run a command once in an app's environment and print its output (picopaas run APP -- CMD...)")
     rn.add_argument("name", help="the app's name")
     rn.add_argument("--timeout", type=int, default=None, metavar="SECONDS", help="stop the command after this long (default and maximum set by the platform)")
-    rn.add_argument("cmd", nargs=argparse.REMAINDER, help="-- followed by the command and its arguments")
+    _add_command(rn)
     rn.set_defaults(fn=cmd_run)
     cr = sub.add_parser("cron", help="scheduled jobs of an app (schedules are UTC)")
     csub = cr.add_subparsers(dest="cron_command", required=True)
@@ -1069,7 +1078,8 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("name", help="the app's name")
     ca.add_argument("job", help="job name (lowercase letters, digits, hyphens)")
     ca.add_argument("schedule", help='five-field cron schedule in quotes, for example "0 3 * * *"')
-    ca.add_argument("cmd", nargs=argparse.REMAINDER, help="-- followed by the command and its arguments")
+    ca.add_argument("--project", default=argparse.SUPPRESS, metavar="SLUG", help="work inside this project (slug, name or id)")
+    _add_command(ca)
     ca.set_defaults(fn=cmd_cron_add)
     cd = csub.add_parser("rm", help="remove a scheduled job")
     cd.add_argument("name", help="the app's name")

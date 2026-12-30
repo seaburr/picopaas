@@ -49,3 +49,4 @@ frontend/playwright-report/
 frontend/e2e/.tmp*/
 .garage-dev/
 .postgres-dev/
+/server/.build/

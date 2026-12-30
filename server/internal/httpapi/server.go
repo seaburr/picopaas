@@ -1,0 +1,394 @@
+// Package httpapi is the platform's HTTP API: the request pipeline, the guards and the routes. Port of app/main.py,
+// app/dependencies.py and app/routers/. docs/design/go-rewrite.md lists what is ported and what isn't.
+package httpapi
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"runtime/debug"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/seaburr/picopaas/server/internal/config"
+	"github.com/seaburr/picopaas/server/internal/domains"
+	"github.com/seaburr/picopaas/server/internal/fernet"
+	"github.com/seaburr/picopaas/server/internal/pyjson"
+	"github.com/seaburr/picopaas/server/internal/pyval"
+	"github.com/seaburr/picopaas/server/internal/ratelimit"
+	"github.com/seaburr/picopaas/server/internal/resources"
+	"github.com/seaburr/picopaas/server/internal/security"
+	"github.com/seaburr/picopaas/server/internal/settings"
+	"github.com/seaburr/picopaas/server/internal/store"
+)
+
+// Server answers the API.
+type Server struct {
+	cfg       *config.Config
+	db        *store.DB
+	set       *settings.Settings
+	limit     *ratelimit.Limiter
+	static    *os.Root // the built frontend; nil when it hasn't been built
+	rules     *resources.Rules
+	secrets   *fernet.Box
+	dns       domains.Lookup
+	dummyHash string // compared against when a login names no account, so timing doesn't reveal which emails exist
+
+	mu        sync.Mutex
+	suspended map[string]hostState
+}
+
+// New builds the server. static may be nil.
+func New(cfg *config.Config, db *store.DB, static *os.Root) (*Server, error) {
+	h, err := security.HashPassword("not-a-real-account-password")
+	if err != nil {
+		return nil, err
+	}
+	box, err := fernet.New(cfg.FernetKey, cfg.FernetOld...)
+	if err != nil {
+		return nil, err
+	}
+	set := settings.New(db, cfg)
+	return &Server{cfg: cfg, db: db, set: set, limit: ratelimit.New(db, cfg), static: static, rules: &resources.Rules{Config: cfg, Settings: set},
+		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, dummyHash: h, suspended: map[string]hostState{}}, nil
+}
+
+// request is one API call on its way through a guard into a handler.
+type request struct {
+	*http.Request
+	header   http.Header // response headers
+	body     any         // parsed JSON
+	sent     bool        // there was a body
+	blank    bool        // the body was only whitespace
+	params   map[string]string
+	user     *store.User
+	viaKey   bool // authenticated by an API key, not a web login
+	keyID    int64
+	scope    string // "full" or "read"
+	disabled bool   // the bearer is a key an admin disabled
+}
+
+// response is a handler's answer: a JSON value, or no body when the status has none.
+type response struct {
+	status int
+	value  any
+	raw    []byte                // already encoded JSON, used instead of value
+	stream func(io.Writer) error // writes a long body in pieces; the handler has set the headers
+}
+
+// Error is an HTTPException: {"detail": ...} with a status.
+type Error struct {
+	Status int
+	Detail string
+	List   []pyjson.Obj // sent as the detail instead, when set
+	Header map[string]string
+}
+
+func (e *Error) Error() string { return e.Detail }
+
+// noContent is a 204 labeled as JSON, the way FastAPI builds one from a handler that returns nothing.
+func (r *request) noContent() (*response, error) {
+	r.header.Set("Content-Type", "application/json")
+	return &response{status: 204}, nil
+}
+
+func fail(status int, detail string) error { return &Error{Status: status, Detail: detail} }
+
+type route struct {
+	method, path string
+	guard        guard
+	json         bool // has a JSON body
+	handle       func(*Server, *request) (*response, error)
+}
+
+// routes is the ported part of the route table. TestRoutesMatchReference checks every entry and guard against the
+// Python server's own table, so a route the reference doesn't have can't be added here.
+var routes = []route{
+	{"POST", "/auth/register", public, true, (*Server).register},
+	{"POST", "/auth/login", public, true, (*Server).login},
+	{"POST", "/auth/logout", public, false, (*Server).logout},
+	{"GET", "/auth/me", currentUser, false, (*Server).me},
+	{"PATCH", "/auth/me", currentUser, true, (*Server).updateMe},
+	{"POST", "/auth/change-password", currentUser, true, (*Server).changePassword},
+	{"POST", "/api/keys", sessionAuth, true, (*Server).createKey},
+	{"GET", "/api/keys", activeUser, false, (*Server).listKeys},
+	{"DELETE", "/api/keys/{key_id}", sessionAuth, false, (*Server).revokeKey},
+	{"POST", "/projects", activeUser, true, (*Server).createProject},
+	{"GET", "/projects", activeUser, false, (*Server).listProjects},
+	{"GET", "/projects/{project_id}", activeUser, false, (*Server).getProject},
+	{"PATCH", "/projects/{project_id}", activeUser, true, (*Server).renameProject},
+	{"DELETE", "/projects/{project_id}", activeUser, false, (*Server).deleteProject},
+	{"GET", "/projects/{project_id}/members", activeUser, false, (*Server).listMembers},
+	{"PATCH", "/projects/{project_id}/members/{user_id}", sessionUser, true, (*Server).changeRole},
+	{"DELETE", "/projects/{project_id}/members/{user_id}", sessionUser, false, (*Server).removeMember},
+	{"POST", "/projects/{project_id}/leave", sessionUser, false, (*Server).leaveProject},
+	{"POST", "/projects/{project_id}/invites", sessionUser, true, (*Server).createInvite},
+	{"GET", "/projects/{project_id}/invites", activeUser, false, (*Server).listInvites},
+	{"DELETE", "/projects/{project_id}/invites/{invite_id}", sessionUser, false, (*Server).revokeInvite},
+	{"POST", "/invites/{token}/accept", sessionUser, false, (*Server).acceptInvite},
+	{"GET", "/bootstrap", currentUser, false, (*Server).bootstrap},
+	{"GET", "/api/banner", public, false, (*Server).getBanner},
+	{"GET", "/admin/users", adminSession, false, (*Server).listUsers},
+	{"PATCH", "/admin/users/{user_id}", adminAction, true, (*Server).patchUser},
+	{"DELETE", "/admin/users/{user_id}", adminAction, false, onUser((*Server).deleteUser)},
+	{"POST", "/admin/users/{user_id}/approve", adminAction, false, onUser((*Server).approveUser)},
+	{"POST", "/admin/users/{user_id}/reject", adminAction, false, onUser((*Server).rejectUser)},
+	{"POST", "/admin/users/{user_id}/suspend", adminStop, true, (*Server).suspendUser},
+	{"POST", "/admin/users/{user_id}/unsuspend", adminAction, false, onUser((*Server).unsuspendUser)},
+	{"POST", "/admin/users/{user_id}/suspend-all", adminStop, true, (*Server).suspendAll},
+	{"POST", "/admin/users/{user_id}/restore-all", adminAction, false, onUser((*Server).restoreAll)},
+	{"POST", "/admin/users/{user_id}/promote", adminAction, false, onUser((*Server).promoteUser)},
+	{"POST", "/admin/users/{user_id}/demote", adminAction, false, onUser((*Server).demoteUser)},
+	{"POST", "/admin/users/{user_id}/reset-password", adminAction, false, onUser((*Server).resetPassword)},
+	{"GET", "/admin/users/{user_id}/api-keys", platformAdmin, false, onUser((*Server).listUserKeys)},
+	{"DELETE", "/admin/users/{user_id}/api-keys/{key_id}", platformAdmin, false, (*Server).revokeUserKey},
+	{"POST", "/admin/users/{user_id}/api-keys/{key_id}/disable", adminStop, true, (*Server).disableUserKey},
+	{"POST", "/admin/users/{user_id}/api-keys/{key_id}/enable", adminAction, false, (*Server).enableUserKey},
+	{"GET", "/admin/projects", adminSession, false, (*Server).adminListProjects},
+	{"PATCH", "/admin/projects/{project_id}", adminAction, true, (*Server).patchProject},
+	{"GET", "/admin/projects/{project_id}/features", platformAdmin, false, (*Server).getFeatures},
+	{"PUT", "/admin/projects/{project_id}/features", adminAction, true, (*Server).putFeatures},
+	{"POST", "/admin/projects/{project_id}/suspend", adminStop, true, (*Server).suspendProject},
+	{"POST", "/admin/projects/{project_id}/unsuspend", adminAction, false, (*Server).unsuspendProject},
+	{"GET", "/admin/suspensions", adminSession, false, (*Server).listSuspensions},
+	{"GET", "/admin/audit", adminSession, false, (*Server).listAudit},
+	{"GET", "/admin/audit/export", adminSession, false, (*Server).exportAudit},
+	{"GET", "/admin/banner", platformAdmin, false, (*Server).getBanner},
+	{"PUT", "/admin/banner", adminAction, true, (*Server).putBanner},
+	{"GET", "/admin/settings", adminSession, false, (*Server).getSettings},
+	{"PUT", "/admin/settings", adminAction, true, (*Server).putSettings},
+	{"GET", "/apps", activeUser, false, (*Server).listApps},
+	{"GET", "/apps/{app_id}", activeUser, false, onApp((*Server).getApp)},
+	{"DELETE", "/apps/{app_id}", activeUser, false, onApp((*Server).deleteApp)},
+	{"POST", "/apps/{app_id}/move", activeUser, true, (*Server).moveApp},
+	{"PUT", "/apps/{app_id}/domain", activeUser, true, (*Server).setDomain},
+	{"POST", "/apps/{app_id}/domain/verify", activeUser, false, (*Server).verifyDomain},
+	{"DELETE", "/apps/{app_id}/domain", activeUser, false, (*Server).clearDomain},
+	{"GET", "/templates", activeUser, false, (*Server).listTemplates},
+	{"GET", "/admin/apps", platformAdmin, false, (*Server).adminListApps},
+	{"DELETE", "/admin/apps/{app_id}", adminAction, false, onAnyApp((*Server).adminDeleteApp)},
+	{"POST", "/admin/apps/{app_id}/suspend", adminStop, true, (*Server).suspendApp},
+	{"POST", "/admin/apps/{app_id}/unsuspend", adminAction, false, onAnyApp((*Server).unsuspendApp)},
+	{"PUT", "/admin/apps/{app_id}/platform-host", adminAction, true, (*Server).setPlatformHost},
+	{"DELETE", "/admin/apps/{app_id}/platform-host", adminAction, false, onAnyApp((*Server).clearPlatformHost)},
+	{"PUT", "/admin/apps/{app_id}/replicas", adminAction, true, (*Server).setReplicas},
+	{"PATCH", "/admin/apps/{app_id}/resources", adminAction, true, (*Server).patchResources},
+	{"POST", "/root/admin-reset", rootKey, false, (*Server).adminReset},
+	{"GET", "/healthz", public, false, func(*Server, *request) (*response, error) {
+		return &response{status: 200, value: pyjson.Obj{{K: "status", V: "ok"}}}, nil
+	}},
+}
+
+func match(pattern, path string) (map[string]string, bool) {
+	var params map[string]string
+	for {
+		p, prest, pmore := strings.Cut(pattern, "/")
+		s, srest, smore := strings.Cut(path, "/")
+		if pmore != smore {
+			return nil, false
+		}
+		if strings.HasPrefix(p, "{") {
+			if s == "" {
+				return nil, false
+			}
+			if params == nil {
+				params = map[string]string{}
+			}
+			params[strings.Trim(p, "{}")] = s
+		} else if p != s {
+			return nil, false
+		}
+		if !pmore {
+			return params, true
+		}
+		pattern, path = prest, srest
+	}
+}
+
+// dispatch finds the route like Starlette: the first path match with the right method wins; a path that matches only
+// with another method is a 405; the SPA catch-all takes the other GETs.
+func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
+	allow := ""
+	for i := range routes {
+		rt := &routes[i]
+		params, ok := match(rt.path, r.URL.Path)
+		if !ok {
+			continue
+		}
+		if rt.method == r.Method {
+			s.serve(w, r, rt, params)
+			return
+		}
+		if allow == "" {
+			allow = rt.method
+		}
+	}
+	if s.static != nil && strings.HasPrefix(r.URL.Path, "/static/") {
+		s.serveStatic(w, r)
+		return
+	}
+	if r.Method != http.MethodGet {
+		if allow == "" {
+			allow = http.MethodGet // the catch-all
+		}
+		s.writeError(w, &Error{Status: 405, Detail: "Method Not Allowed", Header: map[string]string{"Allow": allow}})
+		return
+	}
+	s.fallback(w, r)
+}
+
+// serve runs one route in FastAPI's order: parse the JSON, then the guard, then the handler (which validates fields).
+func (s *Server) serve(w http.ResponseWriter, r *http.Request, rt *route, params map[string]string) {
+	req := &request{Request: r, header: w.Header(), params: params}
+	if rt.json {
+		if err := req.readJSON(); err != nil {
+			s.writeError(w, err)
+			return
+		}
+	}
+	if err := s.authorize(req, rt.guard); err != nil {
+		s.writeError(w, err)
+		return
+	}
+	resp, err := rt.handle(s, req)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.write(w, resp)
+}
+
+func (r *request) readJSON() error {
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		return fail(400, "There was an error parsing the body")
+	}
+	if len(data) == 0 {
+		return nil
+	}
+	r.sent, r.blank = true, len(bytes.TrimSpace(data)) == 0
+	media, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
+	media = strings.ToLower(strings.TrimSpace(media))
+	if media != "application/json" && !(strings.HasPrefix(media, "application/") && strings.HasSuffix(media, "+json")) {
+		r.body = string(data) // not declared as JSON: validated as plain text, which no model accepts
+		return nil
+	}
+	if r.body, err = pyjson.Unmarshal(data); err == nil {
+		return nil
+	}
+	var se *pyjson.SyntaxError
+	if errors.As(err, &se) {
+		return pyval.Errors{{Type: "json_invalid", Loc: []any{"body", se.Pos}, Msg: "JSON decode error", Input: pyjson.Obj{},
+			Ctx: pyjson.Obj{{K: "error", V: se.Msg}}}}
+	}
+	return fail(400, "There was an error parsing the body")
+}
+
+func (s *Server) write(w http.ResponseWriter, resp *response) {
+	if resp.stream != nil {
+		w.WriteHeader(resp.status)
+		if err := resp.stream(w); err != nil { // too late for a status: cut the connection, so it can't pass for a complete download
+			slog.Error("a download failed", "err", err)
+			panic(http.ErrAbortHandler)
+		}
+		return
+	}
+	body := resp.raw
+	if body == nil && resp.value != nil {
+		var err error
+		if body, err = pyjson.Marshal(resp.value, pyjson.Response); err != nil {
+			s.writeError(w, err)
+			return
+		}
+	}
+	if body != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	}
+	w.WriteHeader(resp.status)
+	_, _ = w.Write(body)
+}
+
+// writeError maps an error to its response. Anything unexpected is logged and answered with a bare 500.
+func (s *Server) writeError(w http.ResponseWriter, err error) {
+	var he *Error
+	var ve pyval.Errors
+	var de *ratelimit.Denied
+	switch {
+	case errors.As(err, &he):
+		for k, v := range he.Header {
+			w.Header().Set(k, v)
+		}
+		var detail any = he.Detail
+		if he.List != nil {
+			detail = he.List
+		}
+		s.write(w, &response{status: he.Status, value: pyjson.Obj{{K: "detail", V: detail}}})
+	case errors.As(err, &de):
+		w.Header().Set("Retry-After", strconv.Itoa(de.Wait))
+		s.write(w, &response{status: 429, value: pyjson.Obj{{K: "detail", V: de.Detail}}})
+	case errors.As(err, &ve):
+		// The errors echo the input, and NaN or Infinity in it has no JSON form. Python answers that with a 500.
+		body, err := pyjson.Marshal(pyjson.Obj{{K: "detail", V: ve.Detail()}}, pyjson.Response)
+		if err != nil {
+			s.writeError(w, fail(400, "There was an error parsing the body"))
+			return
+		}
+		s.write(w, &response{status: 422, raw: body})
+	case store.IsBadText(err):
+		s.write(w, &response{status: 422, value: pyjson.Obj{{K: "detail", V: "The text contains characters that can't be stored."}}})
+	default:
+		slog.Error("request failed", "err", err)
+		internalError(w)
+	}
+}
+
+func internalError(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(500)
+	_, _ = io.WriteString(w, "Internal Server Error")
+}
+
+// clientIP is the rightmost X-Forwarded-For entry: the one our own proxy wrote, so a client can't choose it.
+func clientIP(r *http.Request) string {
+	parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		if p := strings.TrimSpace(parts[i]); p != "" {
+			return store.Cut(p, 64)
+		}
+	}
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return h
+	}
+	return "unknown"
+}
+
+// cookie returns the last cookie of that name, as Starlette's parser does.
+func cookie(r *http.Request, name string) string {
+	out := ""
+	for _, c := range r.CookiesNamed(name) {
+		out = c.Value
+	}
+	return out
+}
+
+func recovered(w http.ResponseWriter) {
+	if v := recover(); v != nil {
+		if v == http.ErrAbortHandler {
+			panic(v)
+		}
+		slog.Error("panic in a request", "panic", v, "stack", string(debug.Stack()))
+		internalError(w)
+	}
+}
+
+type hostState struct {
+	at        time.Time
+	suspended bool
+}

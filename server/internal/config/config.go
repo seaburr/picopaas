@@ -1,0 +1,223 @@
+// Package config reads the process environment. Names and defaults are those of app/config.py; only what the ported
+// routes use is here, and the rest arrives with the code that needs it.
+package config
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+const (
+	devSecretKey = "dev-insecure-secret-key-do-not-use-outside-dev"
+
+	LoginEmailMaxFails = 10
+	LoginWindow        = 15 * 60
+	RegisterWindow     = 60 * 60
+	KeyMinuteWindow    = 60
+	KeyHourWindow      = 60 * 60
+	InvalidKeyRetain   = 60 * 60
+	InviteAcceptWindow = 60 * 60
+	RootKeyWindow      = 15 * 60
+	RootKeyMin         = 32
+
+	InviteTTLDays = 7
+
+	BannerTitleMax = 80
+	BannerTextMax  = 255
+
+	DefaultCPURequestM  = 64
+	DefaultMemRequestMi = 128
+	CPUMinM, MemMinMi   = 10, 32
+	OwnerCPUMinM        = 50
+	OwnerMemMinMi       = 64
+	OwnerEphemeralMinMi = 64
+	OwnerStorageMinMB   = 1
+	VolumeDefaultGi     = 1
+	VolumeDefaultMount  = "/data"
+
+	OwnerVolumeMemMinMi, OwnerVolumeEphemeralMinMi = 128, 128
+	OverrideEphemeralMinMi                         = 64
+	OverrideVolumeMinGi                            = 1
+
+	StaticAssetMaxAge = 31536000
+	StaticOtherMaxAge = 3600
+)
+
+// Config is the server's configuration.
+type Config struct {
+	Environment   string
+	Dev           bool
+	CloudProvider string
+	DatabaseURL   string
+	FernetKey     string
+	FernetOld     []string
+	SecretKey     string
+
+	AppDomain, PlatformHost, ApexHost string
+	LegacyHosts                       []string
+
+	CustomDomains                bool
+	CNAMETarget, ChallengeLabel  string
+	DBConnections, PGConnections int
+
+	DBPoolSize, DBMaxOverflow, DBPoolRecycle int
+
+	RateLimit                                    bool
+	LoginIPMaxFails, RegisterIPMax               int
+	KeyRatePerMinute, KeyRatePerHour             int
+	InvalidKeyIPPerMinute, InvalidKeyIPPerHour   int
+	MaxActiveAPIKeys                             int
+	MaxAppsPerUser, AdminDefaultAppLimit         int
+	MaxAppsPerAdmin, AdminKeyStopsPerHour        int
+	CPULimitM, MemLimitMi, EphemeralMi           int
+	EgressMbit, MaxReplicas                      int
+	ImageBytes, DBQuotaBytes, StorageQuotaBytes  int
+	VolumesEnabled                               bool
+	VolumeMaxGi, OverrideVolumeMaxGi, VolumesMax int
+	BackupDefaultOn                              bool
+	BackupPerApp, BackupTotal, BackupOverride    int
+	BackupExportsPerHour                         int
+	KaisenEnabled, KaisenUploads, KaisenWebBlock bool
+	PublicPagesIndexable, HolidaySnow            bool
+	ProjectAppLimit, MaxProjectsPerUser          int
+	MaxProjectMembers, MaxPendingInvites         int
+	InviteAcceptMax, RootKeyMaxFails             int
+	NotifyThrottleMinutes                        int
+	RootKey                                      string
+	StorageConfigured                            bool
+	StorageProviderErr                           error
+}
+
+// CookieName: the __Host- prefix stops sibling tenant subdomains from planting a session cookie.
+func (c *Config) CookieName() string {
+	if c.Dev {
+		return "session"
+	}
+	return "__Host-session"
+}
+
+// Load reads the configuration with getenv (os.Getenv outside tests).
+func Load(getenv func(string) string) (*Config, error) {
+	var bad error
+	str := func(k, def string) string {
+		if v := getenv(k); v != "" {
+			return v
+		}
+		return def
+	}
+	num := func(k string, def int) int {
+		v := getenv(k)
+		if v == "" {
+			return def
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil && bad == nil {
+			bad = fmt.Errorf("%s must be a whole number (got %q)", k, v)
+		}
+		return n
+	}
+	on := func(k, def string) bool { return str(k, def) == "1" }
+	list := func(k string) (out []string) {
+		for p := range strings.SplitSeq(getenv(k), ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+
+	c := &Config{
+		Environment:   str("ENVIRONMENT", "dev"),
+		CloudProvider: strings.ToLower(strings.TrimSpace(str("CLOUD_PROVIDER", "digitalocean"))),
+		DatabaseURL:   str("DATABASE_URL", "sqlite:///./data/picopaas.db"),
+		FernetOld:     list("FERNET_KEYS_PREVIOUS"),
+		AppDomain:     str("APP_DOMAIN", "picopaas.xyz"),
+		PlatformHost:  strings.ToLower(str("PLATFORM_HOST", "platform.picopaas.xyz")),
+		ApexHost:      strings.ToLower(str("APEX_HOST", "picopaas.xyz")),
+
+		DBPoolSize: num("DB_POOL_SIZE", 5), DBMaxOverflow: num("DB_MAX_OVERFLOW", 5), DBPoolRecycle: num("DB_POOL_RECYCLE", 1800),
+
+		RateLimit:       str("RATE_LIMIT_ENABLED", "1") != "0",
+		LoginIPMaxFails: num("LOGIN_IP_MAX_FAILS", 30), RegisterIPMax: num("REGISTER_IP_MAX", 10),
+		KeyRatePerMinute: num("API_KEY_RATE_PER_MINUTE", 120), KeyRatePerHour: num("API_KEY_RATE_PER_HOUR", 3000),
+		InvalidKeyIPPerMinute: num("INVALID_API_KEY_IP_MAX_PER_MINUTE", 30), InvalidKeyIPPerHour: num("INVALID_API_KEY_IP_MAX_PER_HOUR", 300),
+		MaxActiveAPIKeys: num("MAX_ACTIVE_API_KEYS_PER_USER", 25),
+		MaxAppsPerUser:   num("MAX_APPS_PER_USER", 5), AdminDefaultAppLimit: num("ADMIN_DEFAULT_APP_LIMIT", 5),
+		MaxAppsPerAdmin: num("MAX_APPS_PER_ADMIN", 10), AdminKeyStopsPerHour: num("ADMIN_KEY_STOP_ACTIONS_PER_HOUR", 10),
+		CPULimitM: num("DEFAULT_CPU_LIMIT_M", 200), MemLimitMi: num("DEFAULT_MEM_LIMIT_MI", 384), EphemeralMi: num("EPHEMERAL_LIMIT_MI", 250),
+		EgressMbit: num("EGRESS_BANDWIDTH_MBIT", 20), MaxReplicas: num("MAX_REPLICAS", 3),
+		ImageBytes: num("MAX_IMAGE_SIZE_BYTES", 512<<20), DBQuotaBytes: num("DB_QUOTA_BYTES", 50<<20), StorageQuotaBytes: num("STORAGE_QUOTA_BYTES", 100<<20),
+		VolumesEnabled: on("VOLUMES_ENABLED", "0"),
+		VolumeMaxGi:    num("VOLUME_MAX_GI", 1), OverrideVolumeMaxGi: num("OVERRIDE_VOLUME_MAX_GI", 10), VolumesMax: num("VOLUMES_MAX_TOTAL", 10),
+		BackupDefaultOn: on("BACKUP_DEFAULT_ENABLED", "0"),
+		BackupPerApp:    num("BACKUP_MAX_BYTES_PER_APP", 2<<30), BackupTotal: num("BACKUP_MAX_BYTES_TOTAL", 100<<30),
+		BackupOverride: num("BACKUP_OVERRIDE_MAX_BYTES_PER_APP", 10<<30), BackupExportsPerHour: num("BACKUP_EXPORT_MAX_PER_HOUR", 3),
+		KaisenEnabled: on("KAISEN_ENABLED", "1"), KaisenUploads: on("KAISEN_UPLOADS_ENABLED", "1"),
+		KaisenWebBlock:       on("KAISEN_WEB_BLOCKED_WITH_APP_CREDENTIALS", "1"),
+		PublicPagesIndexable: on("PUBLIC_PAGES_INDEXABLE", "0"), HolidaySnow: on("HOLIDAY_SNOW", "1"),
+	}
+	c.ProjectAppLimit, c.MaxProjectsPerUser = num("PROJECT_DEFAULT_APP_LIMIT", 3), num("MAX_PROJECTS_PER_USER", 5)
+	c.MaxProjectMembers, c.MaxPendingInvites = num("MAX_PROJECT_MEMBERS", 10), num("MAX_PENDING_INVITES_PER_PROJECT", 20)
+	c.InviteAcceptMax, c.RootKeyMaxFails = num("INVITE_ACCEPT_MAX", 20), num("ROOT_KEY_MAX_FAILS", 5)
+	c.NotifyThrottleMinutes = num("NOTIFY_THROTTLE_MINUTES", 10)
+	c.RootKey = strings.TrimSpace(getenv("ROOT_MANAGEMENT_KEY"))
+	if c.RootKey != "" && len(c.RootKey) < RootKeyMin {
+		return nil, fmt.Errorf("ROOT_MANAGEMENT_KEY must be at least %d characters; unset it to turn the root route off", RootKeyMin)
+	}
+	c.CustomDomains = str("CUSTOM_DOMAINS_ENABLED", "1") != "0"
+	c.CNAMETarget, c.ChallengeLabel = str("CUSTOM_DOMAIN_CNAME_TARGET", "lb."+c.AppDomain), str("CUSTOM_DOMAIN_CHALLENGE_LABEL", "_picopaas-challenge")
+	c.DBConnections, c.PGConnections = num("MAX_DB_USER_CONNECTIONS", 10), num("PG_MAX_DB_USER_CONNECTIONS", 5)
+	c.VolumeMaxGi = min(c.VolumeMaxGi, c.OverrideVolumeMaxGi) // what users may ask for never exceeds what an admin may give
+	if bad != nil {
+		return nil, bad
+	}
+	c.Dev = c.Environment == "dev"
+	for _, h := range list("LEGACY_HOSTS") {
+		c.LegacyHosts = append(c.LegacyHosts, strings.ToLower(h))
+	}
+
+	// FERNET_KEY is the only required secret; SECRET_KEY is derived from it unless set.
+	c.FernetKey = getenv("FERNET_KEY")
+	switch {
+	case getenv("SECRET_KEY") != "":
+		c.SecretKey = getenv("SECRET_KEY")
+	case c.FernetKey != "":
+		c.SecretKey = DeriveSecretKey(c.FernetKey)
+	default:
+		c.SecretKey = devSecretKey
+	}
+	if c.FernetKey == "" {
+		if !c.Dev {
+			return nil, fmt.Errorf("FERNET_KEY must be set when ENVIRONMENT != 'dev' (current: %q)", c.Environment)
+		}
+		sum := sha256.Sum256([]byte(devSecretKey))
+		c.FernetKey = base64.URLEncoding.EncodeToString(sum[:])
+	}
+
+	keyID := str("OBJECT_STORE_ACCESS_KEY_ID", getenv("SPACES_ACCESS_KEY_ID")) != ""
+	secret := str("OBJECT_STORE_SECRET_ACCESS_KEY", getenv("SPACES_SECRET_ACCESS_KEY")) != ""
+	switch c.CloudProvider {
+	case "digitalocean":
+		c.StorageConfigured = getenv("DIGITALOCEAN_TOKEN") != "" && keyID && secret
+	case "generic":
+		c.StorageConfigured = getenv("GARAGE_ADMIN_URL") != "" && getenv("GARAGE_ADMIN_TOKEN") != "" &&
+			getenv("OBJECT_STORE_ENDPOINT") != "" && keyID && secret
+	case "aws", "gcp":
+		c.StorageProviderErr = fmt.Errorf("CLOUD_PROVIDER %s has no object store yet", c.CloudProvider)
+	default:
+		return nil, fmt.Errorf("CLOUD_PROVIDER must be one of digitalocean, aws, gcp, generic (got %q)", c.CloudProvider)
+	}
+	return c, nil
+}
+
+// DeriveSecretKey is the session and HMAC signing key derived from the platform key.
+func DeriveSecretKey(fernetKey string) string {
+	m := hmac.New(sha256.New, []byte(fernetKey))
+	m.Write([]byte("picopaas-jwt-signing-v1"))
+	return hex.EncodeToString(m.Sum(nil))
+}

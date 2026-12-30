@@ -1,0 +1,1942 @@
+[
+ {
+  "method": "GET",
+  "path": "/.well-known/security.txt",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/abuse/apps",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/abuse/apps/{app_id}",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/abuse/apps/{app_id}/acknowledge-all",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/abuse/summary",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/advice",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/apps",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/admin/apps/{app_id}",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/admin/apps/{app_id}/backup-exports/{export_id}",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/apps/{app_id}/backup-sets",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/apps/{app_id}/backup-sets/{set_id}/download",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 202
+ },
+ {
+  "method": "GET",
+  "path": "/admin/apps/{app_id}/backups",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/admin/apps/{app_id}/backups",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/admin/apps/{app_id}/platform-host",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/admin/apps/{app_id}/platform-host",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/admin/apps/{app_id}/replicas",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PATCH",
+  "path": "/admin/apps/{app_id}/resources",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/apps/{app_id}/suspend",
+  "guards": [
+   "get_current_user",
+   "require_admin_stop",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/apps/{app_id}/unsuspend",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/audit",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/audit/export",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/backups",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/backups/{run_id}/restore",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 202
+ },
+ {
+  "method": "GET",
+  "path": "/admin/banner",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/admin/banner",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/db-servers",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/db-servers",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 201
+ },
+ {
+  "method": "DELETE",
+  "path": "/admin/db-servers/{server_id}",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 204
+ },
+ {
+  "method": "PATCH",
+  "path": "/admin/db-servers/{server_id}",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/docs/admin-guide",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/health",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/health/backups",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/health/backups/platform-db/run",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 202
+ },
+ {
+  "method": "GET",
+  "path": "/admin/health/logs",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/health/logs/download",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/health/logs/pods",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/admin/kaisen/builds/{build_id}/uploads/{upload_id}",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/kaisen/uploads",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/kaisen/uploads/summary",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/platform-backups/exports/{export_id}",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/platform-backups/{run_id}/download",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 202
+ },
+ {
+  "method": "GET",
+  "path": "/admin/projects",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PATCH",
+  "path": "/admin/projects/{project_id}",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/projects/{project_id}/features",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/admin/projects/{project_id}/features",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/projects/{project_id}/kaisen-uploads",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/admin/projects/{project_id}/kaisen-uploads",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/projects/{project_id}/suspend",
+  "guards": [
+   "get_current_user",
+   "require_admin_stop",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/projects/{project_id}/unsuspend",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/security-alerts",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/security-alerts/summary",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/security-alerts/{alert_id}/acknowledge",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/settings",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/admin/settings",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/suspensions",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/users",
+  "guards": [
+   "get_current_user",
+   "require_admin_session",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/admin/users/{user_id}",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 204
+ },
+ {
+  "method": "PATCH",
+  "path": "/admin/users/{user_id}",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/admin/users/{user_id}/api-keys",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/admin/users/{user_id}/api-keys/{key_id}",
+  "guards": [
+   "get_current_user",
+   "require_platform_admin"
+  ],
+  "status": 204
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/api-keys/{key_id}/disable",
+  "guards": [
+   "get_current_user",
+   "require_admin_stop",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/api-keys/{key_id}/enable",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/approve",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/demote",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/promote",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/reject",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 204
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/reset-password",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/restore-all",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/suspend",
+  "guards": [
+   "get_current_user",
+   "require_admin_stop",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/suspend-all",
+  "guards": [
+   "get_current_user",
+   "require_admin_stop",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/admin/users/{user_id}/unsuspend",
+  "guards": [
+   "get_current_user",
+   "require_admin_action",
+   "require_platform_admin"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/api/banner",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/api/keys",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/api/keys",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_auth"
+  ],
+  "status": 201
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/keys/{key_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_auth"
+  ],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/apps",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 201
+ },
+ {
+  "method": "POST",
+  "path": "/apps/spec",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/apps/{app_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PATCH",
+  "path": "/apps/{app_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/advice",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/alerts/{kind}/dismiss",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/backups",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PATCH",
+  "path": "/apps/{app_id}/backups",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/backups",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 202
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/backups/exports",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/backups/exports/{export_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/apps/{app_id}/backups/sets/{set_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 202
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/backups/sets/{set_id}/download",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 202
+ },
+ {
+  "method": "DELETE",
+  "path": "/apps/{app_id}/backups/{run_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 202
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/backups/{run_id}/download",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 202
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/backups/{run_id}/restore",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 202
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/check-image",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/database/usage",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/apps/{app_id}/deploy-hook",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_auth"
+  ],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/deploy-hook",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/deploy-hook",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_auth"
+  ],
+  "status": 201
+ },
+ {
+  "method": "DELETE",
+  "path": "/apps/{app_id}/domain",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/apps/{app_id}/domain",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/domain/verify",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/events",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/apps/{app_id}/events/{event_id}/dismiss",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/events/{event_id}/dismiss",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/image-history",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/jobs",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/jobs",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 201
+ },
+ {
+  "method": "DELETE",
+  "path": "/apps/{app_id}/jobs/{job_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/jobs/{job_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PATCH",
+  "path": "/apps/{app_id}/jobs/{job_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/jobs/{job_id}/logs",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/logs",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/metrics-history",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/move",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/notifications",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/notifications",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 201
+ },
+ {
+  "method": "DELETE",
+  "path": "/apps/{app_id}/notifications/{channel_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 204
+ },
+ {
+  "method": "PATCH",
+  "path": "/apps/{app_id}/notifications/{channel_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/notifications/{channel_id}/test",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/pods/{pod}/events",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/restart",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/rollback",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/rotate-credentials",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/runs",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/runs",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 201
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/runs/{run_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/runs/{run_id}/logs",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/sleep",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/storage/delete",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/storage/presign",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/storage/usage",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/apps/{app_id}/wake",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/apps/{app_id}/wiring",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/auth/change-password",
+  "guards": [
+   "get_current_user"
+  ],
+  "status": 204
+ },
+ {
+  "method": "POST",
+  "path": "/auth/login",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/auth/logout",
+  "guards": [],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/auth/me",
+  "guards": [
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PATCH",
+  "path": "/auth/me",
+  "guards": [
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/auth/register",
+  "guards": [],
+  "status": 201
+ },
+ {
+  "method": "GET",
+  "path": "/bootstrap",
+  "guards": [
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/docs",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/docs-content/{key}",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/healthz",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/hooks/deploy",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/hooks/deploy/{token}",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/invites/{token}/accept",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 201
+ },
+ {
+  "method": "DELETE",
+  "path": "/kaisen/builds/{build_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/browser-errors",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/kaisen/builds/{build_id}/browser-errors",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/deploy",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/download",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/feedback",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/files/{path:path}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/fork",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 201
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/foundation-admin",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/inbox/{item_id}/answer",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/inbox/{item_id}/dismiss",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/kaisen/builds/{build_id}/instructions",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/output",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/kaisen/builds/{build_id}/output",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/output/test",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/push",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 202
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/push/{push_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/run",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/runs/{run_id}/diff",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/runs/{run_id}/interrupt",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/runs/{run_id}/stop",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/secrets",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/kaisen/builds/{build_id}/secrets/{name}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/kaisen/builds/{build_id}/secrets/{name}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/snapshots",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/snapshots/{snapshot_id}/diff",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/snapshots/{snapshot_id}/restore",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/uploads",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/uploads",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 201
+ },
+ {
+  "method": "DELETE",
+  "path": "/kaisen/builds/{build_id}/uploads/{upload_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 204
+ },
+ {
+  "method": "PATCH",
+  "path": "/kaisen/builds/{build_id}/uploads/{upload_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/kaisen/builds/{build_id}/uploads/{upload_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/builds/{build_id}/uploads/{upload_id}/content",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/bundles/{token}.tar.gz",
+  "guards": [
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/improve-brief",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/kaisen/spend",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/metrics",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/openapi.json",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/projects",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/projects",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 201
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/{project_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/projects/{project_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/{project_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/projects/{project_id}/invites",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/projects/{project_id}/invites",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_user"
+  ],
+  "status": 201
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/{project_id}/invites/{invite_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_user"
+  ],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/projects/{project_id}/kaisen",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/projects/{project_id}/kaisen",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/projects/{project_id}/kaisen/members",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/projects/{project_id}/kaisen/members/{user_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/projects/{project_id}/kaisen/spend",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/projects/{project_id}/kaisen/test/{what}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/projects/{project_id}/leave",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_user"
+  ],
+  "status": 204
+ },
+ {
+  "method": "GET",
+  "path": "/projects/{project_id}/members",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/projects/{project_id}/members/{user_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_user"
+  ],
+  "status": 204
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/{project_id}/members/{user_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_session_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/redoc",
+  "guards": [],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/root/admin-reset",
+  "guards": [
+   "_require_root_key"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/templates",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/{full_path:path}",
+  "guards": [],
+  "status": 200
+ }
+]

@@ -19,6 +19,18 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
 
+  - package-ecosystem: gomod
+    directory: "/server"
+    schedule: { interval: weekly, day: monday }
+    groups:
+      go: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: gomod
+    directory: "/cli-go"
+    schedule: { interval: weekly, day: monday }
+    groups:
+      go: { patterns: ["*"], update-types: [minor, patch] }
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: weekly, day: monday }
@@ -29,6 +41,7 @@ updates:
     directories:
       - "/"
       - "/images/backup"
+      - "/server"
       # Kaisen preview runtime: a merged bump rebuilds the image, but live previews keep the digest pinned by
       # bootstrap.yml (KAISEN_RUNTIME_IMAGE) until Chas approves a re-pin (docs/KAISEN_OPS.md).
       - "/images/kaisen-runtime"

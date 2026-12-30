@@ -1,8 +1,45 @@
 # PicoPaaS CLI
 
-`cli/picopaas.py` deploys and manages apps from your terminal. It's a thin HTTP client for the platform API: it
+`picopaas` deploys and manages apps from your terminal. It's a thin HTTP client for the platform API: it
 talks only to PicoPaaS (`PICOPAAS_URL`) and never connects to your database server or blob storage bucket.
-It needs Python 3 and `httpx` (`pip install httpx`).
+It's a single file with nothing else to install.
+
+## Install
+
+**Account → API keys** links to the CLI that matches your platform's version. All versions are on the
+[releases page](https://github.com/seaburr/picopaas/releases). In a terminal, this gets the newest one on a Mac with Apple
+silicon:
+
+```bash
+curl -fL -o picopaas https://github.com/seaburr/picopaas/releases/latest/download/picopaas-macos-arm64
+chmod +x picopaas
+sudo mv picopaas /usr/local/bin/
+picopaas --version
+```
+
+For another system, change the end of the address:
+
+| System | File |
+|---|---|
+| macOS, Apple silicon | `picopaas-macos-arm64` |
+| macOS, Intel | `picopaas-macos-amd64` |
+| Linux, x86-64 | `picopaas-linux-amd64` |
+| Linux, ARM64 | `picopaas-linux-arm64` |
+| Windows, x86-64 | `picopaas-windows-amd64.exe` (rename it to `picopaas.exe` and put it in a folder on your `PATH`) |
+
+To check a download, compare its SHA-256 with the line in `SHA256SUMS` from the same release: `shasum -a 256 FILE` on macOS,
+`sha256sum FILE` on Linux, `Get-FileHash FILE` in PowerShell. With the GitHub CLI,
+`gh attestation verify FILE --repo seaburr/picopaas` also proves that it was built from this repository.
+
+### If macOS or Windows blocks it
+
+The files aren't signed with an Apple or Microsoft certificate, so your system may refuse a copy that you downloaded in a
+browser. Check its SHA-256 as above, then allow that one file:
+
+- On macOS, run `xattr -d com.apple.quarantine picopaas-macos-arm64`. You can also try to open it once, then go to
+  **System Settings → Privacy & Security** and choose **Open Anyway**. A copy downloaded with `curl` normally isn't blocked.
+- On Windows, run `Unblock-File picopaas-windows-amd64.exe` in PowerShell. If SmartScreen shows a warning, choose
+  **More info**, then **Run anyway**.
 
 ## Setup
 
@@ -10,7 +47,7 @@ Create a `pp_sk_` API key under **Account → API keys**, then:
 
 ```bash
 export PICOPAAS_TOKEN=pp_sk_...            # PICOPAAS_URL defaults to https://platform.picopaas.xyz
-python cli/picopaas.py apps
+picopaas apps
 ```
 
 `PICOPAAS_TOKEN` (required) is your API key; `PICOPAAS_URL` is optional. `--help` (also per command) lists flags. `-v` (before the command) adds HTTP status codes to error messages.
@@ -41,7 +78,7 @@ Commands take the app's `name`, not its id. A name you don't own prints `No app 
 ## apply
 
 ```bash
-python cli/picopaas.py apply -f app.yaml --secret API_TOKEN=s3cret
+picopaas apply -f app.yaml --secret API_TOKEN=s3cret
 ```
 
 Deploys your app (creating it, or updating your existing app with that `name`) and prints the result with a next step:
@@ -86,7 +123,8 @@ unless you set it. The full format is in [USER_GUIDE.md](USER_GUIDE.md), section
 ## projects and --project
 
 `projects` lists your projects (`SLUG NAME ROLE APPS MEMBERS`, apps as used/limit). Every command accepts `--project SLUG`
-(slug, name or id; `personal` = your personal project) or env `PICOPAAS_PROJECT`:
+(slug, name or id; `personal` = your personal project) or env `PICOPAAS_PROJECT`. With `cron`, `storage` and `backup`, put it
+before the subcommand, as in `picopaas storage --project acme upload my-app logo.png`:
 
 - `apply` deploys into that project (the spec's `project:` key does the same; a conflict is an error). With neither, the app goes into your personal project.
 - `apps` lists only that project's apps; other commands look the name up inside it.
@@ -219,12 +257,14 @@ when names clash across owners), **replacing** its database tables or bucket con
 
 `run NAME [--timeout SECONDS] -- COMMAND...` starts the command once in the app's environment (its image, env vars and secrets,
 same caps and network rules), waits for it and prints its output. The exit code is 0 only when the command succeeded; when it failed, `picopaas run` exits with the command's own exit code (1 if none was reported); a failure
-prints the reason on stderr (for example `DeadlineExceeded` when it ran past the time limit). Everything after `--` is the argument
+prints the reason on stderr (for example `DeadlineExceeded` when it ran past the time limit). Options such as `--timeout` and
+`--project` go before or after `NAME`, but before the command. Everything after `--` is the argument
 list and **replaces the image entrypoint**, so use `-- sh -c "..."` when you need a shell. One run at a time per app, 30 per day,
 only while the app is running. Output is shown when the run ends (last 1000 lines, 64 KiB, secrets masked).
 
 ```bash
 picopaas run myapp -- python manage.py migrate
+picopaas run myapp --timeout 60 -- sh -c "ls -la /data"
 ```
 
 ## cron

@@ -1211,7 +1211,7 @@ def patch_app_resources(app_id: int, payload: AppResourcesPatch, db: Session = D
     if "volume_size_gi" in payload.model_fields_set:
         volume_grown = _grow_volume(a, payload.volume_size_gi)
     new = {f: changes.get(f, getattr(a, f)) for f in resources.FIELDS}
-    eff = resources.effective(type("N", (), new))  # unclamped check below uses raw merged values
+    eff = resources.effective(type("N", (), new), db)  # unclamped check below uses raw merged values
     cpu_req = new["cpu_request_m"] or resources.DEFAULT_CPU_REQUEST_M
     mem_req = new["mem_request_mi"] or resources.DEFAULT_MEM_REQUEST_MI
     if cpu_req > eff["cpu_limit_m"]:

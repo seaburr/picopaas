@@ -84,6 +84,7 @@ def test_suspended_lookup_is_cached_then_expires(make_client, db_session, pages,
     monkeypatch.setattr(main.time, "monotonic", lambda: now[0])
     host = f"blog.{DOMAIN}"
     assert get(make_client, host).status_code == 503
+    assert row.status == "suspended"  # lifting a suspension starts from having seen it (K252)
     row.status = "running"
     db_session.commit()
     now[0] += main._SUSPENDED_TTL - 1

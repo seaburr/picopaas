@@ -1,0 +1,825 @@
+[
+ {
+  "id": "ghost",
+  "name": "Ghost (blog/CMS)",
+  "description": "Ghost is a publishing platform for blogs and newsletters.",
+  "image": "ghcr.io/seaburr/picopaas-example-ghost6:latest",
+  "port": 2368,
+  "wants_db": true,
+  "db_engine": "mysql",
+  "wants_storage": true,
+  "available": true,
+  "env": {
+   "DB_HOST": "${{ db.host }}",
+   "DB_PORT": "${{ db.port }}",
+   "DB_NAME": "${{ db.name }}",
+   "DB_USER": "${{ db.user }}",
+   "DB_PASSWORD": "${{ db.password }}",
+   "DB_CA_CERT": "${{ db.ca_cert }}",
+   "S3_ENDPOINT": "${{ storage.endpoint }}",
+   "S3_REGION": "${{ storage.region }}",
+   "S3_BUCKET": "${{ storage.bucket }}",
+   "S3_ACCESS_KEY": "${{ storage.access_key }}",
+   "S3_SECRET_KEY": "${{ storage.secret_key }}",
+   "SITE_URL": "${{ app.url }}"
+  },
+  "secrets": [],
+  "health_check": null,
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Upload a site icon in Ghost Admin (Settings > Design) right after the first start: without one, every page takes about 5 seconds. CPU-bound, so the first start is slow; bump CPU (up to 1000m) for sustained traffic. Sign-in verification email is off (SMTP is blocked).",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/ghost",
+  "upstream_docs_url": "https://ghost.org/docs/"
+ },
+ {
+  "id": "wordpress",
+  "name": "WordPress (nginx + PHP-FPM)",
+  "description": "WordPress is a widely used publishing platform for sites and blogs.",
+  "image": "ghcr.io/seaburr/picopaas-example-wordpress:latest",
+  "port": 8080,
+  "wants_db": true,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "WORDPRESS_DB_HOST": "${{ db.host }}",
+   "WORDPRESS_DB_PORT": "${{ db.port }}",
+   "WORDPRESS_DB_NAME": "${{ db.name }}",
+   "WORDPRESS_DB_USER": "${{ db.user }}",
+   "WORDPRESS_DB_PASSWORD": "${{ db.password }}",
+   "WORDPRESS_DB_TLS": "${{ db.tls }}",
+   "WP_URL": "${{ app.url }}",
+   "WP_TITLE": "My site",
+   "WP_ADMIN_USER": "admin",
+   "WP_ADMIN_EMAIL": "you@example.com",
+   "WP_PAGE_CACHE": "true"
+  },
+  "secrets": [
+   {
+    "key": "WORDPRESS_AUTH_KEY",
+    "hint": "Random string, generate with: openssl rand -base64 48 | tr -d '\\n'"
+   },
+   {
+    "key": "WORDPRESS_SECURE_AUTH_KEY",
+    "hint": "Random string, generate with: openssl rand -base64 48 | tr -d '\\n'"
+   },
+   {
+    "key": "WORDPRESS_LOGGED_IN_KEY",
+    "hint": "Random string, generate with: openssl rand -base64 48 | tr -d '\\n'"
+   },
+   {
+    "key": "WORDPRESS_NONCE_KEY",
+    "hint": "Random string, generate with: openssl rand -base64 48 | tr -d '\\n'"
+   },
+   {
+    "key": "WORDPRESS_AUTH_SALT",
+    "hint": "Random string, generate with: openssl rand -base64 48 | tr -d '\\n'"
+   },
+   {
+    "key": "WORDPRESS_SECURE_AUTH_SALT",
+    "hint": "Random string, generate with: openssl rand -base64 48 | tr -d '\\n'"
+   },
+   {
+    "key": "WORDPRESS_LOGGED_IN_SALT",
+    "hint": "Random string, generate with: openssl rand -base64 48 | tr -d '\\n'"
+   },
+   {
+    "key": "WORDPRESS_NONCE_SALT",
+    "hint": "Random string, generate with: openssl rand -base64 48 | tr -d '\\n'"
+   }
+  ],
+  "health_check": {
+   "path": "/healthz",
+   "timeout_seconds": 10
+  },
+  "volume": {
+   "size_gi": 1,
+   "mount_path": "/var/www/html",
+   "required": false
+  },
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Change WP_ADMIN_EMAIL to your address. Set all eight WORDPRESS_* secrets and keep them stable (the app refuses to start if any is missing). The admin password is generated on first boot and printed once in the app logs. Without a volume (instances with volumes off) it still runs, but uploads and plugins live on scratch disk and are lost on restart. Ask an admin for CPU 500m: the 200m default makes the installer and dashboard slow.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/wordpress",
+  "upstream_docs_url": "https://wordpress.org/documentation/"
+ },
+ {
+  "id": "directus",
+  "name": "Directus (headless CMS)",
+  "description": "Directus is a headless CMS and data platform with an instant API over your database.",
+  "image": "directus/directus:12.4.1",
+  "port": 8055,
+  "wants_db": true,
+  "db_engine": "mysql",
+  "wants_storage": true,
+  "available": true,
+  "env": {
+   "DB_CLIENT": "mysql",
+   "DB_HOST": "${{ db.host }}",
+   "DB_PORT": "${{ db.port }}",
+   "DB_DATABASE": "${{ db.name }}",
+   "DB_USER": "${{ db.user }}",
+   "DB_PASSWORD": "${{ db.password }}",
+   "DB_SSL__CA": "${{ db.ca_cert }}",
+   "DB_POOL__MIN": "0",
+   "DB_POOL__MAX": "5",
+   "ADMIN_EMAIL": "admin@example.com",
+   "STORAGE_LOCATIONS": "s3",
+   "STORAGE_S3_DRIVER": "s3",
+   "STORAGE_S3_KEY": "${{ storage.access_key }}",
+   "STORAGE_S3_SECRET": "${{ storage.secret_key }}",
+   "STORAGE_S3_BUCKET": "${{ storage.bucket }}",
+   "STORAGE_S3_REGION": "${{ storage.region }}",
+   "STORAGE_S3_ENDPOINT": "${{ storage.endpoint }}",
+   "PUBLIC_URL": "${{ app.url }}",
+   "TELEMETRY": "false",
+   "HOME": "/tmp",
+   "PM2_HOME": "/tmp/.pm2"
+  },
+  "secrets": [
+   {
+    "key": "KEY",
+    "hint": "Random string, generate with: openssl rand -hex 32. Keep it stable across deploys."
+   },
+   {
+    "key": "SECRET",
+    "hint": "Random string, generate with: openssl rand -hex 32. Keep it stable across deploys."
+   },
+   {
+    "key": "ADMIN_PASSWORD",
+    "hint": "Password for the first admin (ADMIN_EMAIL)."
+   }
+  ],
+  "health_check": null,
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Change ADMIN_EMAIL and set the three secrets. Expect about 90 s of downtime on every deploy or restart (no health check, so no restart loop).",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/directus",
+  "upstream_docs_url": "https://docs.directus.io/"
+ },
+ {
+  "id": "grafana",
+  "name": "Grafana on MySQL",
+  "description": "Grafana is a dashboard and visualization tool for metrics and logs.",
+  "image": "grafana/grafana:13.2.4",
+  "port": 3000,
+  "wants_db": true,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "GF_SERVER_HTTP_PORT": "3000",
+   "GF_SERVER_ROOT_URL": "${{ app.url }}",
+   "GF_DATABASE_TYPE": "mysql",
+   "GF_DATABASE_URL": "${{ db.url }}",
+   "GF_DATABASE_SSL_MODE": "skip-verify",
+   "GF_DATABASE_CA_CERT_PATH": "/etc/ssl/certs/ca-certificates.crt",
+   "GF_DATABASE_MAX_OPEN_CONN": "8",
+   "GF_DATABASE_MAX_IDLE_CONN": "2",
+   "GF_SECURITY_ADMIN_USER": "admin",
+   "GF_ANALYTICS_REPORTING_ENABLED": "false",
+   "GF_PLUGINS_PREINSTALL_DISABLED": "true",
+   "GF_ANALYTICS_CHECK_FOR_UPDATES": "false"
+  },
+  "secrets": [
+   {
+    "key": "GF_SECURITY_ADMIN_PASSWORD",
+    "hint": "Password for the admin user; pick a long one."
+   }
+  ],
+  "health_check": {
+   "path": "/api/health",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Set GF_SECURITY_ADMIN_PASSWORD, then sign in as admin. Outbound traffic is restricted, so only public data sources work.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/grafana",
+  "upstream_docs_url": "https://grafana.com/docs/grafana/latest/"
+ },
+ {
+  "id": "grafana-pg",
+  "name": "Grafana on PostgreSQL",
+  "description": "Grafana is a dashboard and visualization tool for metrics and logs.",
+  "image": "grafana/grafana:13.2.4",
+  "port": 3000,
+  "wants_db": true,
+  "db_engine": "pg",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "GF_SERVER_HTTP_PORT": "3000",
+   "GF_SERVER_ROOT_URL": "${{ app.url }}",
+   "GF_DATABASE_TYPE": "postgres",
+   "GF_DATABASE_URL": "${{ db.url }}",
+   "GF_DATABASE_SSL_MODE": "require",
+   "GF_DATABASE_MAX_OPEN_CONN": "8",
+   "GF_DATABASE_MAX_IDLE_CONN": "2",
+   "GF_SECURITY_ADMIN_USER": "admin",
+   "GF_ANALYTICS_REPORTING_ENABLED": "false",
+   "GF_PLUGINS_PREINSTALL_DISABLED": "true",
+   "GF_ANALYTICS_CHECK_FOR_UPDATES": "false"
+  },
+  "secrets": [
+   {
+    "key": "GF_SECURITY_ADMIN_PASSWORD",
+    "hint": "Password for the admin user; pick a long one."
+   }
+  ],
+  "health_check": {
+   "path": "/api/health",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Set GF_SECURITY_ADMIN_PASSWORD, then sign in as admin. Outbound traffic is restricted, so only public data sources work.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/grafana",
+  "upstream_docs_url": "https://grafana.com/docs/grafana/latest/"
+ },
+ {
+  "id": "n8n",
+  "name": "n8n (workflow automation)",
+  "description": "n8n is a workflow automation tool that connects apps and APIs.",
+  "image": "n8nio/n8n:2.41.7",
+  "port": 5678,
+  "wants_db": true,
+  "db_engine": "pg",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "DB_TYPE": "postgresdb",
+   "DB_POSTGRESDB_HOST": "${{ db.host }}",
+   "DB_POSTGRESDB_PORT": "${{ db.port }}",
+   "DB_POSTGRESDB_DATABASE": "${{ db.name }}",
+   "DB_POSTGRESDB_USER": "${{ db.user }}",
+   "DB_POSTGRESDB_PASSWORD": "${{ db.password }}",
+   "DB_POSTGRESDB_SSL_ENABLED": "true",
+   "DB_POSTGRESDB_SSL_CA": "${{ db.ca_cert }}",
+   "DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED": "true",
+   "DB_POSTGRESDB_POOL_SIZE": "2",
+   "N8N_PROTOCOL": "https",
+   "N8N_PORT": "5678",
+   "WEBHOOK_URL": "${{ app.url }}",
+   "N8N_EDITOR_BASE_URL": "${{ app.url }}",
+   "GENERIC_TIMEZONE": "UTC",
+   "N8N_USER_FOLDER": "/home/node",
+   "N8N_DEFAULT_BINARY_DATA_MODE": "filesystem",
+   "NODE_OPTIONS": "--max-old-space-size=384",
+   "EXECUTIONS_DATA_SAVE_ON_SUCCESS": "none",
+   "EXECUTIONS_DATA_MAX_AGE": "72",
+   "EXECUTIONS_DATA_PRUNE_MAX_COUNT": "1000",
+   "N8N_PROXY_HOPS": "1",
+   "N8N_COMMUNITY_PACKAGES_ENABLED": "false",
+   "N8N_RUNNERS_ENABLED": "false",
+   "N8N_DIAGNOSTICS_ENABLED": "false",
+   "N8N_VERSION_NOTIFICATIONS_ENABLED": "false",
+   "N8N_TEMPLATES_ENABLED": "false",
+   "NODES_INCLUDE": "[\"n8n-nodes-base.webhook\", \"n8n-nodes-base.manualTrigger\", \"n8n-nodes-base.set\", \"n8n-nodes-base.httpRequest\", \"n8n-nodes-base.scheduleTrigger\", \"n8n-nodes-base.noOp\", \"n8n-nodes-base.code\", \"n8n-nodes-base.if\", \"n8n-nodes-base.respondToWebhook\"]"
+  },
+  "secrets": [
+   {
+    "key": "N8N_ENCRYPTION_KEY",
+    "hint": "Random string, generate with: openssl rand -hex 32. Keep it stable: it decrypts the saved credentials."
+   }
+  ],
+  "health_check": {
+   "path": "/healthz",
+   "timeout_seconds": null
+  },
+  "volume": {
+   "size_gi": 1,
+   "mount_path": "/home/node",
+   "required": true
+  },
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Needs PostgreSQL, which an instance may have no capacity for, and a volume (mounted at /home/node: it holds n8n's config, binary data and UI cache). Ask an admin to raise memory to 512 MiB: n8n is OOM-killed at the 384 MiB default. First boot takes a few minutes. Set N8N_ENCRYPTION_KEY and never change it. NODES_INCLUDE loads only common nodes; drop it to load all. Success executions are not kept, to stay inside the database quota.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/n8n",
+  "upstream_docs_url": "https://docs.n8n.io/"
+ },
+ {
+  "id": "shlink",
+  "name": "Shlink (URL shortener)",
+  "description": "Shlink is a self-hosted URL shortener with a REST API.",
+  "image": "shlinkio/shlink:5.1.8",
+  "port": 8080,
+  "wants_db": true,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "DB_DRIVER": "mysql",
+   "DB_HOST": "${{ db.host }}",
+   "DB_PORT": "${{ db.port }}",
+   "DB_NAME": "${{ db.name }}",
+   "DB_USER": "${{ db.user }}",
+   "DB_PASSWORD": "${{ db.password }}",
+   "DB_USE_ENCRYPTION": "true",
+   "DEFAULT_DOMAIN": "short.example.com",
+   "IS_HTTPS_ENABLED": "true",
+   "WEB_WORKER_NUM": "4",
+   "TASK_WORKER_NUM": "4"
+  },
+  "secrets": [
+   {
+    "key": "INITIAL_API_KEY",
+    "hint": "Random string, generate with: openssl rand -hex 32. Send it in the X-Api-Key header of the REST API."
+   }
+  ],
+  "health_check": {
+   "path": "/rest/health",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Set DEFAULT_DOMAIN to the bare hostname your app is served on (no https://, no path); ${{ app.url }} cannot be used here. Create the app first, then edit the value to match its hostname (or your reserved subdomain).",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/shlink",
+  "upstream_docs_url": "https://shlink.io/documentation/"
+ },
+ {
+  "id": "miniflux",
+  "name": "Miniflux (RSS reader)",
+  "description": "Miniflux is a minimalist RSS and Atom feed reader.",
+  "image": "miniflux/miniflux:2.3.4",
+  "port": 8080,
+  "wants_db": true,
+  "db_engine": "pg",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "DATABASE_URL": "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?sslmode=verify-full&sslrootcert=${{ db.ca_file }}",
+   "DATABASE_MAX_CONNS": "3",
+   "DATABASE_MIN_CONNS": "1",
+   "RUN_MIGRATIONS": "1",
+   "CREATE_ADMIN": "1",
+   "ADMIN_USERNAME": "admin",
+   "BASE_URL": "${{ app.url }}",
+   "POLLING_FREQUENCY": "60",
+   "BATCH_SIZE": "25",
+   "WORKER_POOL_SIZE": "2",
+   "CLEANUP_ARCHIVE_READ_DAYS": "30",
+   "CLEANUP_ARCHIVE_UNREAD_DAYS": "60"
+  },
+  "secrets": [
+   {
+    "key": "ADMIN_PASSWORD",
+    "hint": "Password for the 'admin' user, created on first start. Change it later in Miniflux's Settings, not here."
+   }
+  ],
+  "health_check": {
+   "path": "/healthcheck",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Sign in as 'admin'. Article bodies are stored in the 50 MB database; the cleanup settings archive old entries. TLS to the database is CA-verified (verify-full against the platform CA file).",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/miniflux",
+  "upstream_docs_url": "https://miniflux.app/docs/"
+ },
+ {
+  "id": "forgejo",
+  "name": "Forgejo (git forge)",
+  "description": "Forgejo is a lightweight Git host with issues and pull requests.",
+  "image": "codeberg.org/forgejo/forgejo:17.0.1-rootless",
+  "port": 3000,
+  "wants_db": true,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "ROOT_URL": "${{ app.url }}",
+   "HTTP_PORT": "3000",
+   "DISABLE_SSH": "true",
+   "DB_TYPE": "mysql",
+   "DB_HOST": "${{ db.host }}:${{ db.port }}",
+   "DB_NAME": "${{ db.name }}",
+   "DB_USER": "${{ db.user }}",
+   "DB_PASSWD": "${{ db.password }}",
+   "FORGEJO__DATABASE__SSL_MODE": "true",
+   "SSL_CERT_FILE": "${{ db.ca_file }}",
+   "FORGEJO__DATABASE__MAX_OPEN_CONNS": "3",
+   "FORGEJO__DATABASE__MAX_IDLE_CONNS": "2",
+   "FORGEJO__SERVER__START_SSH_SERVER": "false",
+   "FORGEJO__SERVER__OFFLINE_MODE": "true",
+   "FORGEJO__MAILER__ENABLED": "false",
+   "FORGEJO__CRON_UPDATE_CHECKER__ENABLED": "false",
+   "FORGEJO__ACTIONS__ENABLED": "false",
+   "FORGEJO__SERVICE__DISABLE_REGISTRATION": "false"
+  },
+  "secrets": [
+   {
+    "key": "SECRET_KEY",
+    "hint": "Random string, generate with: openssl rand -hex 32. Also skips the install wizard."
+   }
+  ],
+  "health_check": {
+   "path": "/api/healthz",
+   "timeout_seconds": null
+  },
+  "volume": {
+   "size_gi": 1,
+   "mount_path": "/var/lib/gitea",
+   "required": true
+  },
+  "resources": null,
+  "allow_sensitive_paths": true,
+  "notes": "Register your account right after the first start: the first account becomes the admin. Then set FORGEJO__SERVICE__DISABLE_REGISTRATION to true. Git repos live on the volume, the rest in MySQL. No SSH and no email.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/forgejo",
+  "upstream_docs_url": "https://forgejo.org/docs/latest/"
+ },
+ {
+  "id": "memos",
+  "name": "Memos (notes)",
+  "description": "Memos is a lightweight note-taking and microblogging app.",
+  "image": "ghcr.io/seaburr/picopaas-example-memos:latest",
+  "port": 5230,
+  "wants_db": true,
+  "db_engine": "pg",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "MEMOS_PORT": "5230",
+   "MEMOS_DRIVER": "postgres",
+   "MEMOS_DSN": "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?sslmode=verify-full&sslrootcert=${{ db.ca_file }}",
+   "MEMOS_INSTANCE_URL": "${{ app.url }}"
+  },
+  "secrets": [],
+  "health_check": {
+   "path": "/healthz",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Create your account right after the first start: the first account becomes the admin. Then turn off sign-ups in Memos' settings. Attachments are stored in the 50 MB database unless you configure S3 storage.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/memos",
+  "upstream_docs_url": "https://usememos.com/docs"
+ },
+ {
+  "id": "vikunja",
+  "name": "Vikunja (tasks)",
+  "description": "Vikunja is a to-do and project manager.",
+  "image": "vikunja/vikunja:2.7.1",
+  "port": 3456,
+  "wants_db": true,
+  "db_engine": "pg",
+  "wants_storage": true,
+  "available": true,
+  "env": {
+   "HOME": "/tmp",
+   "VIKUNJA_SERVICE_PUBLICURL": "${{ app.url }}/",
+   "VIKUNJA_DATABASE_TYPE": "postgres",
+   "VIKUNJA_DATABASE_HOST": "${{ db.host }}:${{ db.port }}",
+   "VIKUNJA_DATABASE_DATABASE": "${{ db.name }}",
+   "VIKUNJA_DATABASE_USER": "${{ db.user }}",
+   "VIKUNJA_DATABASE_PASSWORD": "${{ db.password }}",
+   "VIKUNJA_DATABASE_SSLMODE": "verify-full",
+   "VIKUNJA_DATABASE_SSLROOTCERT": "${{ db.ca_file }}",
+   "VIKUNJA_DATABASE_MAXOPENCONNECTIONS": "3",
+   "VIKUNJA_DATABASE_MAXIDLECONNECTIONS": "2",
+   "VIKUNJA_FILES_TYPE": "s3",
+   "VIKUNJA_FILES_S3_ENDPOINT": "${{ storage.endpoint }}",
+   "VIKUNJA_FILES_S3_BUCKET": "${{ storage.bucket }}",
+   "VIKUNJA_FILES_S3_REGION": "${{ storage.region }}",
+   "VIKUNJA_FILES_S3_ACCESSKEY": "${{ storage.access_key }}",
+   "VIKUNJA_FILES_S3_SECRETKEY": "${{ storage.secret_key }}",
+   "VIKUNJA_FILES_S3_USEPATHSTYLE": "false",
+   "VIKUNJA_MAILER_ENABLED": "false"
+  },
+  "secrets": [
+   {
+    "key": "VIKUNJA_SERVICE_SECRET",
+    "hint": "Random string (JWT signing key), generate with: openssl rand -hex 32"
+   }
+  ],
+  "health_check": {
+   "path": "/api/v1/info",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Register your first user right after the first start, then add VIKUNJA_SERVICE_ENABLEREGISTRATION=false and redeploy so strangers cannot sign up (existing users keep working). No email, so password reset by mail is unavailable. TLS to the database is CA-verified.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/vikunja",
+  "upstream_docs_url": "https://vikunja.io/docs/"
+ },
+ {
+  "id": "umami",
+  "name": "Umami (web analytics)",
+  "description": "Umami is privacy-friendly website analytics.",
+  "image": "ghcr.io/umami-software/umami:postgresql-latest",
+  "port": 3000,
+  "wants_db": true,
+  "db_engine": "pg",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "HOME": "/tmp",
+   "HOSTNAME": "0.0.0.0",
+   "DATABASE_URL": "postgresql://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?sslmode=verify-full&sslrootcert=${{ db.ca_file }}",
+   "DISABLE_TELEMETRY": "1"
+  },
+  "secrets": [
+   {
+    "key": "APP_SECRET",
+    "hint": "Random string (salt for session hashing), generate with: openssl rand -hex 32"
+   }
+  ],
+  "health_check": {
+   "path": "/api/heartbeat",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "WARNING: the default login is admin / umami. Sign in and change that password immediately, the app is public. Umami stores one database row per event, so the 50 MB database fills up quickly on a busy site; use it for small sites only. Memory peaks near 330 MiB during the first-boot migrations (cap is 384 MiB) and settles around 165-255 MiB.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/umami",
+  "upstream_docs_url": "https://umami.is/docs"
+ },
+ {
+  "id": "ntfy",
+  "name": "ntfy (push notifications)",
+  "description": "ntfy sends push notifications to your devices over simple HTTP.",
+  "image": "ghcr.io/seaburr/picopaas-example-ntfy:latest",
+  "port": 8080,
+  "wants_db": true,
+  "db_engine": "pg",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "NTFY_LISTEN_HTTP": ":8080",
+   "NTFY_BASE_URL": "${{ app.url }}",
+   "NTFY_BEHIND_PROXY": "true",
+   "NTFY_DATABASE_URL": "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?sslmode=verify-full&sslrootcert=${{ db.ca_file }}&pool_max_conns=3",
+   "NTFY_AUTH_DEFAULT_ACCESS": "deny-all",
+   "NTFY_CACHE_DURATION": "12h"
+  },
+  "secrets": [
+   {
+    "key": "NTFY_AUTH_USERS",
+    "hint": "Comma-separated name:bcrypt-hash:role, e.g. tester:<hash>:admin. Make the hash with: docker run --rm -i binwiederhier/ntfy user hash (it prompts for the password). Bcrypt hashes contain $: single-quote the value in a shell or CLI."
+   }
+  ],
+  "health_check": {
+   "path": "/v1/health",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Access defaults to deny-all, so nothing works until NTFY_AUTH_USERS holds at least one user (an admin can then create more and grant topics). Do not set cache-file, auth-file or web-push-file: all state is in the database.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/ntfy",
+  "upstream_docs_url": "https://docs.ntfy.sh/"
+ },
+ {
+  "id": "it-tools",
+  "name": "IT-Tools (developer utilities)",
+  "description": "IT-Tools is a collection of handy developer utilities that run in your browser.",
+  "image": "ghcr.io/seaburr/picopaas-example-it-tools:latest",
+  "port": 8080,
+  "wants_db": false,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {},
+  "secrets": [],
+  "health_check": {
+   "path": "/",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": {
+   "cpu_limit_m": 100,
+   "mem_limit_mi": 96,
+   "ephemeral_limit_mi": 64,
+   "storage_quota_mb": null
+  },
+  "allow_sensitive_paths": false,
+  "notes": "Nothing to configure. Everything runs client-side in the browser, so the app only serves static files and uses very little memory.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/it-tools",
+  "upstream_docs_url": "https://it-tools.tech/"
+ },
+ {
+  "id": "excalidraw",
+  "name": "Excalidraw (whiteboard)",
+  "description": "Excalidraw is a virtual whiteboard for sketching diagrams.",
+  "image": "ghcr.io/seaburr/picopaas-example-excalidraw:latest",
+  "port": 8080,
+  "wants_db": false,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {},
+  "secrets": [],
+  "health_check": {
+   "path": "/",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": {
+   "cpu_limit_m": 100,
+   "mem_limit_mi": 96,
+   "ephemeral_limit_mi": 64,
+   "storage_quota_mb": null
+  },
+  "allow_sensitive_paths": false,
+  "notes": "Nothing to configure. Drawing works fully in the browser. Live collaboration and the library browser call external services, which may not work from here.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/excalidraw",
+  "upstream_docs_url": "https://docs.excalidraw.com/"
+ },
+ {
+  "id": "vaultwarden",
+  "name": "Vaultwarden (password manager)",
+  "description": "Vaultwarden is a Bitwarden-compatible password manager server.",
+  "image": "ghcr.io/seaburr/picopaas-example-vaultwarden:latest",
+  "port": 8080,
+  "wants_db": false,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "DOMAIN": "${{ app.url }}",
+   "ROCKET_PORT": "8080",
+   "SIGNUPS_ALLOWED": "true",
+   "INVITATIONS_ALLOWED": "false",
+   "SHOW_PASSWORD_HINT": "false"
+  },
+  "secrets": [],
+  "health_check": {
+   "path": "/alive",
+   "timeout_seconds": null
+  },
+  "volume": {
+   "size_gi": 1,
+   "mount_path": "/data",
+   "required": true
+  },
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Create your account right after the first start, then set SIGNUPS_ALLOWED to false. No email, so use an authenticator app for two-factor login. The /admin page is off.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/vaultwarden",
+  "upstream_docs_url": "https://github.com/dani-garcia/vaultwarden/wiki"
+ },
+ {
+  "id": "wikijs",
+  "name": "Wiki.js 2 (wiki)",
+  "description": "Wiki.js is a wiki with a Markdown editor and page history.",
+  "image": "requarks/wiki:2.5",
+  "port": 3000,
+  "wants_db": true,
+  "db_engine": "pg",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "DB_TYPE": "postgres",
+   "DB_HOST": "${{ db.host }}",
+   "DB_PORT": "${{ db.port }}",
+   "DB_NAME": "${{ db.name }}",
+   "DB_USER": "${{ db.user }}",
+   "DB_PASS": "${{ db.password }}",
+   "DB_SSL": "true",
+   "DB_SSL_CA": "${{ db.ca_cert_body }}",
+   "NODE_OPTIONS": "--max-old-space-size=300",
+   "HOME": "/tmp"
+  },
+  "secrets": [],
+  "health_check": null,
+  "volume": {
+   "size_gi": 1,
+   "mount_path": "/wiki/data",
+   "required": true
+  },
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Ask an admin to set this app's DB connections to 10, or saving pages fails (Wiki.js pools up to 10). Finish the setup page right after the first start: whoever completes it becomes the admin.",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/wikijs",
+  "upstream_docs_url": "https://docs.requarks.io/"
+ },
+ {
+  "id": "status",
+  "name": "Status page (Gatus)",
+  "description": "Gatus is an uptime dashboard that checks your endpoints on a schedule.",
+  "image": "ghcr.io/seaburr/picopaas-example-status:latest",
+  "port": 8080,
+  "wants_db": false,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {},
+  "secrets": [],
+  "health_check": null,
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "Fork examples/status and edit config.yaml with your own endpoints, then point the image at your build. History is in memory and resets on restart. It cannot probe this platform's own public URLs (load balancer hairpin).",
+  "docs_url": "https://github.com/seaburr/picopaas/tree/main/examples/status",
+  "upstream_docs_url": "https://github.com/TwiN/gatus#readme"
+ },
+ {
+  "id": "wakapi",
+  "name": "Wakapi (coding stats)",
+  "description": "Wakapi is a WakaTime-compatible server that tracks your coding time from your editor.",
+  "image": "ghcr.io/muety/wakapi:2.20.0",
+  "port": 3000,
+  "wants_db": true,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "WAKAPI_PUBLIC_URL": "${{ app.url }}",
+   "WAKAPI_INSECURE_COOKIES": "false",
+   "WAKAPI_DB_TYPE": "mysql",
+   "WAKAPI_DB_HOST": "${{ db.host }}",
+   "WAKAPI_DB_PORT": "${{ db.port }}",
+   "WAKAPI_DB_NAME": "${{ db.name }}",
+   "WAKAPI_DB_USER": "${{ db.user }}",
+   "WAKAPI_DB_PASSWORD": "${{ db.password }}",
+   "WAKAPI_DB_SSL": "true",
+   "SSL_CERT_FILE": "${{ db.ca_file }}",
+   "WAKAPI_ALLOW_SIGNUP": "true"
+  },
+  "secrets": [
+   {
+    "key": "WAKAPI_PASSWORD_SALT",
+    "hint": "Random string (salt for password hashes, keep it stable), generate with: openssl rand -hex 32"
+   }
+  ],
+  "health_check": {
+   "path": "/api/health",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "WARNING: signup is open on a public URL until you close it. Create your account right after the first start, then set WAKAPI_ALLOW_SIGNUP to false and redeploy (the image needs an account to exist first, so it can't start closed). Point the WakaTime plugin in your editor at this app's URL with your API key. TLS to the database is CA-verified (Wakapi turns TLS on; the platform CA file is added through SSL_CERT_FILE). Each heartbeat is a database row, so the 50 MB database suits one or two people. No email.",
+  "docs_url": null,
+  "upstream_docs_url": "https://wakapi.dev/"
+ },
+ {
+  "id": "pocket-id",
+  "name": "Pocket ID (passkey sign-in)",
+  "description": "Pocket ID is a small OpenID Connect provider that signs you in with passkeys instead of passwords.",
+  "image": "ghcr.io/pocket-id/pocket-id:v3.3.0",
+  "port": 1411,
+  "wants_db": true,
+  "db_engine": "pg",
+  "wants_storage": false,
+  "available": true,
+  "env": {
+   "HOME": "/tmp",
+   "APP_URL": "${{ app.url }}",
+   "TRUST_PROXY": "true",
+   "DB_CONNECTION_STRING": "postgres://${{ db.user }}:${{ db.password }}@${{ db.host }}:${{ db.port }}/${{ db.name }}?sslmode=verify-full&sslrootcert=${{ db.ca_file }}",
+   "FILE_BACKEND": "database",
+   "CACHE_PATH": "/tmp/cache",
+   "ANALYTICS_DISABLED": "true"
+  },
+  "secrets": [
+   {
+    "key": "ENCRYPTION_KEY",
+    "hint": "Random key that encrypts secrets in the database, keep it stable. Generate with: openssl rand -base64 32"
+   }
+  ],
+  "health_check": {
+   "path": "/healthz",
+   "timeout_seconds": null
+  },
+  "volume": null,
+  "resources": null,
+  "allow_sensitive_paths": false,
+  "notes": "WARNING: complete /setup immediately after deploy. Until someone creates the admin passkey, anyone who finds the URL can claim the instance (the image has no env setting for initial credentials). Passkeys need the https app URL, so set up a custom domain before relying on it. Keep ENCRYPTION_KEY: changing it locks you out of stored secrets. PostgreSQL only: Pocket ID supports SQLite and PostgreSQL, not MySQL. Uploads (logos, profile pictures) live in the database. No email, so no one-time sign-in codes by mail.",
+  "docs_url": null,
+  "upstream_docs_url": "https://pocket-id.org/docs"
+ },
+ {
+  "id": "static-site",
+  "name": "Static website (nginx)",
+  "description": "A small nginx web server that serves a default page, as a starting point.",
+  "image": "nginx/nginx-unprivileged:alpine",
+  "port": 8080,
+  "wants_db": false,
+  "db_engine": "mysql",
+  "wants_storage": false,
+  "available": true,
+  "env": {},
+  "secrets": [],
+  "health_check": null,
+  "volume": null,
+  "resources": {
+   "cpu_limit_m": 100,
+   "mem_limit_mi": 64,
+   "ephemeral_limit_mi": 64,
+   "storage_quota_mb": null
+  },
+  "allow_sensitive_paths": false,
+  "notes": "Runs as non-root UID 101.",
+  "docs_url": null,
+  "upstream_docs_url": "https://nginx.org/en/docs/"
+ }
+]

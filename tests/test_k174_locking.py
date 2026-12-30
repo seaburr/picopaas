@@ -270,3 +270,35 @@ def test_lock_state_resets_without_the_guard_so_a_long_session_relocks(db_sessio
         assert len(after) == 1 and after[0].startswith("SELECT projects.id"), after
     finally:
         event.listen(Session, "do_orm_execute", db_locking._on_execute)
+
+
+@pytest.mark.mysql
+@pytest.mark.parametrize("waits", [True, False])
+def test_a_suspension_beats_a_status_written_from_an_older_snapshot(mysql_sessions, waits):
+    """K252: request 2 read the app before it was suspended, and writes its status after that (or while it happens)."""
+    S = mysql_sessions
+    seed = S()
+    u = _user(seed, "k252@example.com")
+    seed.flush()
+    app = models.App(owner_id=u.id, name="a1", hostname="a1.example.test", image="x/y:1", port=8080, status="deploying")
+    seed.add(app)
+    seed.commit()
+    aid = app.id
+    seed.close()
+    with S() as s1, S() as s2:  # closed on failure too: an open transaction would block the fixture's DROP DATABASE
+        stale = s2.get(models.App, aid)
+        assert stale.status == "deploying"
+
+        def second():
+            stale.status = "running"
+            s2.commit()
+            return s2.get(models.App, aid).status
+
+        s1.get(models.App, aid).status = "suspended"
+        s1.flush()
+        if waits:  # not committed yet: request 2 has to wait for it
+            got = _race(s1, second, lambda: None)
+        else:
+            s1.commit()
+            got = second()
+    assert got == "suspended"

@@ -110,3 +110,32 @@ Run when Chas hands over a review/feedback doc. The manager drives it; each phas
 
 Metrics to glance at after each wave: hot-endpoint p50/p95 vs the performance budgets, fix-after-fix commits (<15%), ledger overhead (<10% of tokens), frontend checked
 before merge, spend within cap or an approved request.
+
+## Releases and versions
+
+The platform image, the CLI and the UI share one version, and it goes up by itself. `scripts/version.sh` works it out from the
+commits on main since the `VERSION` file last changed:
+
+| Commit | From 0.2.3 to |
+|---|---|
+| `feat: ...` | 0.3.0 |
+| `fix: ...`, `perf: ...`, `refactor: ...`, `chore(deps): ...` and anything not listed here | 0.2.4 |
+| A breaking change: `feat!: ...`, or a `BREAKING CHANGE: ...` line in the message | 0.3.0; from 1.0.0 on, the next major version |
+| `docs`, `test`, `ci`, `style`, `chore` | No change, because we'd ship the same thing |
+
+So the commit type matters: it decides the version that people see. To set a version yourself, such as 1.0.0, write it to
+`VERSION` in a commit. Counting starts over from there.
+
+After each push to main where CI passes and the version is new, `.github/workflows/release.yml` does the rest from that
+commit:
+
+- It gives the platform image `ghcr.io/seaburr/picopaas` the tag `v<version>`, next to the commit tag it already has.
+- It builds the CLI for macOS, Linux and Windows, and publishes it with `SHA256SUMS` and a build attestation as the GitHub
+  release `v<version>`.
+
+A push with several commits makes one release, for the last of them. A version whose CI failed is never released. Both leave
+gaps in the numbers, which is fine.
+
+**Account → API keys** links to the CLI of the running version. For a few minutes after a deploy, those links can give a 404
+until the release is published. If the release job fails, run it again: publishing is its last step. The files aren't signed
+with an Apple or Microsoft certificate; `docs/CLI.md` tells users what to do about that.
