@@ -8,9 +8,11 @@ COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
 COPY VERSION /VERSION
+# What scripts/version.sh says (image.yml). A build without it shows the VERSION file's.
+ARG PICOPAAS_VERSION=
 # vite.config.ts outDir is "../static" (relative to /frontend), so this lands
 # the build at /static, picked up by `COPY --from=frontend-build /static` below.
-RUN npm run build
+RUN PICOPAAS_VERSION="$PICOPAAS_VERSION" npm run build
 
 # --- Stage 2: the API image ---
 FROM python:3.15-slim

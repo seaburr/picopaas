@@ -2,9 +2,9 @@ import { readFileSync } from 'fs'
 import { expect, test } from '@playwright/test'
 import { login, spillers } from './helpers'
 
-// The app offers the CLI of its own version: VERSION is also what the release workflow tags (release.yml).
+// The app offers the CLI of its own version. A build without PICOPAAS_VERSION, like the one tested here, has VERSION's.
 test('API keys link to the CLI of this version', async ({ page }) => {
-  const version = readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim()
+  const version = process.env.PICOPAAS_VERSION || readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim()
   const built = readFileSync(new URL('../../cli-go/release.sh', import.meta.url), 'utf8')
   await login(page)
   await page.goto('/account')

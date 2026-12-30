@@ -1,4 +1,4 @@
-// The CLI that belongs to this version of the platform: __VERSION__ is the repo's VERSION file (vite.config.ts), and
+// The CLI that belongs to this version of the platform: __VERSION__ is what scripts/version.sh says for this commit, and
 // .github/workflows/release.yml publishes the files under the same version. cli-go/release.sh names them.
 export const version = __VERSION__
 const base = `https://github.com/seaburr/picopaas/releases/download/v${version}`

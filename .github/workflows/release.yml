@@ -1,8 +1,8 @@
 name: release
 
-# One version for everything: the VERSION file. When a commit on main changes it and CI passes, this gives that commit's
-# platform image the tag v<version>, and publishes a GitHub release with the CLI built from the same commit. The app links to
-# the release of its own VERSION, so the two always match. To release, change VERSION; nothing else.
+# One version for everything: scripts/version.sh works it out from the commits. When CI passes on main and the version is new,
+# this gives that commit's platform image the tag v<version>, and publishes a GitHub release with the CLI built from the same
+# commit. The app links to the release of its own version, so the two always match.
 on:
   workflow_run:
     workflows: [CI]
@@ -30,20 +30,21 @@ jobs:
       id-token: write      # the build attestation
       attestations: write
       actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
+    env:  # no token here: only the two steps that call gh get one, not the build
       SHA: ${{ github.event.workflow_run.head_sha }}
       RUN_ID: ${{ github.event.workflow_run.id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0  # scripts/version.sh counts commits
           persist-credentials: false
       - name: Is there a new version, and did the CLI's tests run on this commit?
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          v=$(cat VERSION)
-          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must look like 1.2.3"; exit 1; }
+          v=$(scripts/version.sh)
           echo "version=$v" >> "$GITHUB_OUTPUT"
           if [ -n "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$v" --jq ".[] | select(.ref == \"refs/tags/v$v\") | .ref")" ]; then
             echo "v$v is already released"; echo "new=false" >> "$GITHUB_OUTPUT"; exit 0
@@ -94,5 +95,6 @@ jobs:
       - name: Publish the release  # last, so that a failed run can simply be run again
         if: steps.check.outputs.new == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.check.outputs.version }}
         run: gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "PicoPaaS $VERSION" --generate-notes
