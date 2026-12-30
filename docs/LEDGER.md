@@ -5,6 +5,7 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-30 [scm-security] BLOCKED, fix pushed with this line: CI 52830822405 on 9cfd287 `lint` red (shellcheck SC1091 and SC2329 on `server/test.sh`); every other job passed. No release from that commit.
 - 2026-12-30 [scm-security] START: push Go slice 5a and two Python fixes; verify CI, release, deploy and the migration.
 - 2026-12-30 [manager] HANDOFF scm-security: Go slice 5a, the reconciler with its clients (`server/internal/{reconciler,kube,manifests,dbadmin,objectstore,s3}`); it runs in the Go server with `RECONCILER_ENABLED=1`, still dev only. Python fixes found on the way (`fix:`): K255 (migration d2b7f0a4c9e6, two small tables), and a change of the platform key now also re-encrypts Kaisen's stored secrets and notification channels. Checks: both reconcilers agree on 480 random steps on each of SQLite, MySQL and PostgreSQL (`server/parity/reconcile.py`, now part of `run.sh`), parity 2220/2222/2222, Go coverage 96%, `test.sh` also uses real MySQL, strict PostgreSQL and Garage, and one run by hand on a real cluster (k3s, since removed). NEXT: slice 5b, the routes that use these clients.
 - 2026-12-30 [manager] START: Go slice 5 in two parts. 5a: the reconciler with its clients (Kubernetes, MySQL, PostgreSQL, Spaces, Garage). 5b: the routes that use them.

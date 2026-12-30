@@ -39,8 +39,10 @@ flags=("$@") pids=() failed=0
 run lite ./... & pids+=($!)
 TEST_DATABASE_URL=postgresql://postgres@$(docker port "$pg" 5432 | head -1)/postgres run pg "${db[@]}" & pids+=($!)
 TEST_DATABASE_URL=mysql+pymysql://root@$(docker port "$my" 3306 | head -1)/ run my "${db[@]}" & pids+=($!)
-( # shellcheck disable=SC1091
-  . "$POSTGRES_DEV_DIR/postgres.env"; . "$GARAGE_DEV_DIR/garage.env"
+( # shellcheck source=/dev/null
+  . "$POSTGRES_DEV_DIR/postgres.env"
+  # shellcheck source=/dev/null
+  . "$GARAGE_DEV_DIR/garage.env"
   export TEST_DATABASE_URL; TEST_DATABASE_URL=mysql+pymysql://root@$(docker port "$my" 3306 | head -1)/
   run live ./internal/dbadmin ./internal/objectstore ) & pids+=($!)
 for p in "${pids[@]}"; do wait "$p" || failed=1; done
@@ -49,4 +51,4 @@ go tool covdata textfmt -i="$work/lite,$work/pg,$work/my,$work/live" -o="$work/c
 total=$(go tool cover -func="$work/c.out" | awk '/^total:/ {print $3 + 0}')
 echo "coverage: $total% of internal/"
 awk -v t="$total" -v min="${MIN_COVERAGE:-96}" 'BEGIN {exit t < min}' || { echo "::error::Go coverage is below ${MIN_COVERAGE:-96}%"; failed=1; }
-exit "$failed"
+[ "$failed" = 0 ]
