@@ -7,6 +7,7 @@ WORKDIR /frontend
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
+COPY VERSION /VERSION
 # vite.config.ts outDir is "../static" (relative to /frontend), so this lands
 # the build at /static, picked up by `COPY --from=frontend-build /static` below.
 RUN npm run build
