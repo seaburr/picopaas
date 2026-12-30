@@ -314,6 +314,58 @@ func size(manifest pyjson.Obj) (total int64, err error) {
 	return total, nil
 }
 
+// Digest returns the digest of the image a reference names now: the manifest for our processors, as Inspect does.
+func (c *Client) Digest(ctx context.Context, ref string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, totalTimeout)
+	defer cancel()
+	host, repo, version, err := parse(ref)
+	if err != nil {
+		return "", err
+	}
+	token, err := c.token(ctx, host, repo)
+	if err != nil {
+		return "", err
+	}
+	doc, media, digest, err := c.manifest(ctx, "https://"+host+"/v2/"+repo, version, token)
+	if err != nil {
+		return "", err
+	}
+	if _, listed := doc.Get("manifests"); listed || isIndex(media) || isIndex(text(doc, "mediaType")) {
+		return amd64(doc)
+	}
+	return digest, nil
+}
+
+// split returns a reference's repository and its tag, or "" and a digest.
+func split(ref string) (repo, tag, digest string) {
+	repo, digest, pinned := strings.Cut(ref, "@")
+	if colon := strings.LastIndex(repo, ":"); colon > strings.LastIndex(repo, "/") {
+		repo, tag = repo[:colon], repo[colon+1:]
+	}
+	switch {
+	case pinned:
+		tag = ""
+	case tag == "":
+		tag = "latest"
+	}
+	return repo, tag, digest
+}
+
+// Tag is the tag a reference follows; "" when it names a digest.
+func Tag(ref string) string {
+	_, tag, _ := split(ref)
+	return tag
+}
+
+// Pin is the reference to run: the image with the digest that was checked, so that nobody can swap it.
+func Pin(ref, digest string) string {
+	repo, _, own := split(ref)
+	if digest == "" || digest == own {
+		return ref
+	}
+	return repo + "@" + digest
+}
+
 // Inspect reads an image's manifest and config.
 func (c *Client) Inspect(ctx context.Context, ref string) (Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, totalTimeout)

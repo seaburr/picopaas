@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/store"
@@ -136,5 +137,36 @@ func TestNamedLock(t *testing.T) {
 	b.Close()
 	if _, err := b.TryLock(ctx, name); err == nil {
 		t.Error("a lock from a closed database")
+	}
+}
+
+func TestPurgeAudit(t *testing.T) {
+	db := open(t, storetest.New(t))
+	limit := store.At(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+	var values []string
+	for i := range 5100 { // more than one batch, in no order, with newer rows between
+		at := "2026-05-31 23:59:59.000000" // as SQLAlchemy writes it to SQLite
+		if i%50 == 0 {
+			at = "2026-06-01 00:00:00.000000"
+		}
+		values = append(values, "('"+at+"', 'x')")
+	}
+	if _, err := db.RawForTests().Exec("INSERT INTO audit_log (at, action) VALUES " + strings.Join(values, ", ")); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{4998, 0} {
+		if n, err := db.PurgeAudit(ctx, limit); n != want || err != nil {
+			t.Errorf("deleted %d, want %d: %v", n, want, err)
+		}
+	}
+	for q, want := range map[string]int{"SELECT COUNT(*) FROM audit_log WHERE action = 'x'": 102, "SELECT COUNT(*) FROM audit_log WHERE action = 'audit.purge' AND actor_email = 'system' AND detail = 'cutoff=2026-06-01T00:00:00.000000 rows=4998'": 1} {
+		var n int
+		if err := db.RawForTests().QueryRow(q).Scan(&n); n != want || err != nil {
+			t.Errorf("%s: %d, want %d: %v", q, n, want, err)
+		}
+	}
+	db.Close()
+	if _, err := db.PurgeAudit(ctx, limit); err == nil {
+		t.Error("purged a closed database")
 	}
 }

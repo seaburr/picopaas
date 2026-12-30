@@ -32,6 +32,8 @@ type App struct {
 	Retryable                                             bool
 	SuspendedVia, SuspendedReason                         sql.NullString
 	SuspendedAt                                           Time
+	Render, RestartNonce                                  sql.NullString // Render is the hash of the manifests that are applied
+	DeployingSince                                        Time
 	Domain, DomainStatus, DomainToken, DomainError, Label sql.NullString // Label is the fixed platform subdomain
 	DomainVerified                                        Time
 	Replicas                                              int64
@@ -52,7 +54,7 @@ const appCols = "id, owner_id, project_id, kaisen_build_id, name, hostname, imag
 	"suspended_reason, suspended_at, custom_domain, custom_domain_status, custom_domain_token, custom_domain_error, platform_subdomain, " +
 	"custom_domain_verified_at, replicas, volume_size_gi, volume_used_bytes, volume_mount_path, volume_phase, created_at, cpu_request_m, cpu_limit_m, " +
 	"mem_request_mi, mem_limit_mi, ephemeral_limit_mi, egress_mbit, db_max_connections, db_quota_mb, storage_quota_mb, image_size_mb, " +
-	"owner_cpu_limit_m, owner_mem_limit_mi, owner_ephemeral_limit_mi, owner_storage_quota_mb"
+	"owner_cpu_limit_m, owner_mem_limit_mi, owner_ephemeral_limit_mi, owner_storage_quota_mb, rendered_hash, restart_nonce, deploying_since"
 
 func (a *App) fields() []any {
 	return []any{&a.ID, &a.OwnerID, &a.ProjectID, &a.BuildID, &a.Name, &a.Hostname, &a.Image, &a.Digest, &a.Rejected, &a.RunAs, &a.AutoUpdate, &a.ImageCheckedAt, &a.UpdateError,
@@ -61,7 +63,7 @@ func (a *App) fields() []any {
 		&a.SuspendedReason, &a.SuspendedAt, &a.Domain, &a.DomainStatus, &a.DomainToken, &a.DomainError, &a.Label,
 		&a.DomainVerified, &a.Replicas, &a.VolumeGi, &a.VolumeUsed, &a.VolumeMount, &a.VolumePhase, &a.CreatedAt, &a.CPURequestM, &a.CPULimitM,
 		&a.MemRequestMi, &a.MemLimitMi, &a.EphemeralMi, &a.EgressMbit, &a.DBConnections, &a.DBQuotaMB, &a.StorageQuotaMB, &a.ImageMB,
-		&a.OwnerCPUM, &a.OwnerMemMi, &a.OwnerEphemeralMi, &a.OwnerStorageMB}
+		&a.OwnerCPUM, &a.OwnerMemMi, &a.OwnerEphemeralMi, &a.OwnerStorageMB, &a.Render, &a.RestartNonce, &a.DeployingSince}
 }
 
 // MemberApps matches the apps a user may manage: those in their live projects, and old apps without a project that they
@@ -71,7 +73,12 @@ const MemberApps = "(project_id IN (SELECT m.project_id FROM project_members m J
 
 // Apps lists the live apps that match a condition; it may end with an order.
 func Apps(ctx context.Context, q Q, where literal, args ...any) ([]*App, error) {
-	return List(ctx, q, (*App).fields, "SELECT "+appCols+" FROM apps WHERE deleted_at IS NULL AND "+where, args...)
+	return AnyApps(ctx, q, "deleted_at IS NULL AND "+where, args...)
+}
+
+// AnyApps is Apps with the deleted ones.
+func AnyApps(ctx context.Context, q Q, where literal, args ...any) ([]*App, error) {
+	return List(ctx, q, (*App).fields, "SELECT "+appCols+" FROM apps WHERE "+where, args...)
 }
 
 // FindApp returns the live app that matches a condition, or nil.
@@ -227,14 +234,22 @@ func RestoreApp(ctx context.Context, q Q, id int64) error {
 	return err
 }
 
-const eventsKept = 20
+const eventsKept = 20 // for each app
 
-// AddEvent records something that happened to an app and drops all but its newest events. key makes a repeat of the same
-// occurrence fail.
-func AddEvent(ctx context.Context, tx *Tx, appID int64, at Time, kind, message, key string) error {
+// notices maps an event to the notification its owner can ask for.
+var notices = map[string]string{"crashed": "crash", "disk": "crash", "evicted": "crash", "oom": "oom", "rollback": "rollback", "backup_failed": "backup_failed"}
+
+// AddEvent records something that happened to an app, notifies its owner and drops all but the newest events. key makes a
+// repeat of the same occurrence fail.
+func (db *DB) AddEvent(ctx context.Context, tx *Tx, appID int64, at Time, kind, message, key string) error {
 	if _, err := tx.ExecContext(ctx, "INSERT INTO app_events (app_id, at, kind, message, dedupe_key) VALUES (?, ?, ?, ?, ?)",
-		appID, at, kind, Cut(message, 255), key); err != nil {
+		appID, at, kind, Cut(message, 255), Cut(key, 160)); err != nil {
 		return err
+	}
+	if n := notices[kind]; n != "" {
+		if err := db.Notify(ctx, tx, appID, n, message); err != nil {
+			return err
+		}
 	}
 	ids, err := List(ctx, tx, func(id *int64) []any { return []any{id} }, "SELECT id FROM app_events WHERE app_id = ? ORDER BY at DESC, id DESC", appID)
 	if err != nil || len(ids) <= eventsKept {
@@ -259,7 +274,7 @@ func (db *DB) SetReplicas(ctx context.Context, a *App, n int64) error {
 			return err
 		}
 		now := Now()
-		return AddEvent(ctx, tx, a.ID, now, "scaled", fmt.Sprintf("Scaled %d \u2192 %d replicas", a.Replicas, n), fmt.Sprintf("scaled-%d", now.UnixMilli()))
+		return db.AddEvent(ctx, tx, a.ID, now, "scaled", fmt.Sprintf("Scaled %d \u2192 %d replicas", a.Replicas, n), fmt.Sprintf("scaled-%d", now.UnixMilli()))
 	})
 }
 

@@ -11,10 +11,16 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/store"
+)
+
+var (
+	once  sync.Once
+	empty []byte // a SQLite file with the schema
 )
 
 // New returns the DATABASE_URL of a new database that is dropped when the test ends.
@@ -22,12 +28,21 @@ func New(t testing.TB) string {
 	t.Helper()
 	server := os.Getenv("TEST_DATABASE_URL")
 	if server == "" {
+		once.Do(func() { // building it takes much longer than copying it
+			path := filepath.Join(t.TempDir(), "empty.db")
+			db, err := sql.Open("sqlite", path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			load(t, db, "sqlite")
+			if empty, err = os.ReadFile(path); err != nil {
+				t.Fatal(err)
+			}
+		})
 		path := filepath.Join(t.TempDir(), "test.db")
-		db, err := sql.Open("sqlite", path)
-		if err != nil {
+		if err := os.WriteFile(path, empty, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		load(t, db, "sqlite")
 		return "sqlite:///" + path
 	}
 	u, err := url.Parse(server)

@@ -21,6 +21,7 @@ type talk struct {
 	Needs     string                        // the Authorization header that the registry wants
 	Open      []string                      // addresses that must not get it
 	Want      *Info
+	Digest    string // what the short lookup finds, "" = an error
 }
 
 func (k *talk) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -74,6 +75,34 @@ func TestInspectMatchesPython(t *testing.T) {
 			t.Errorf("%s: %+v, want an error", k.Name, got)
 		case k.Want != nil && (err != nil || got != *k.Want):
 			t.Errorf("%s: %+v, %v, want %+v", k.Name, got, err, *k.Want)
+		}
+	}
+}
+
+func TestDigestMatchesPython(t *testing.T) {
+	found := 0
+	for _, k := range talks(t) {
+		got, err := k.client().Digest(context.Background(), k.Ref)
+		if got != k.Digest || (err != nil) != (k.Digest == "") {
+			t.Errorf("%s: %q, %v, want %q", k.Name, got, err, k.Digest)
+		}
+		if got != "" {
+			found++
+		}
+	}
+	if found < 20 {
+		t.Error("only", found, "conversations end with a digest")
+	}
+}
+
+func TestPin(t *testing.T) {
+	for _, x := range [][4]string{{"me/app:v1", "sha256:a", "me/app@sha256:a", "v1"}, {"me/app", "sha256:a", "me/app@sha256:a", "latest"}, {"me/app:v1", "", "me/app:v1", "v1"},
+		{"host:5000/app", "sha256:a", "host:5000/app@sha256:a", "latest"}, {"me/app@sha256:a", "sha256:a", "me/app@sha256:a", ""}, {"me/app@sha256:a", "sha256:b", "me/app@sha256:b", ""}} {
+		if got := Pin(x[0], x[1]); got != x[2] {
+			t.Errorf("%s at %q: %s, want %s", x[0], x[1], got, x[2])
+		}
+		if got := Tag(x[0]); got != x[3] {
+			t.Errorf("the tag of %s: %q, want %q", x[0], got, x[3])
 		}
 	}
 }

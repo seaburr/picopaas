@@ -15,8 +15,12 @@ import hmac
 import ipaddress
 import json
 import os
+import random
+import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ.setdefault("ENVIRONMENT", "dev")
 os.environ.setdefault("DATABASE_URL", "sqlite://")
@@ -29,9 +33,12 @@ from pydantic import EmailStr, TypeAdapter, ValidationError  # noqa: E402
 from sqlalchemy.dialects import mysql, postgresql, sqlite  # noqa: E402
 from sqlalchemy.schema import CreateIndex, CreateTable  # noqa: E402
 
-from app import cloudflare_ips, config, env_refs, health_path, naming, notifications, platform_settings, schemas, security, spec, volumes  # noqa: E402
+from app import (  # noqa: E402
+    cloudflare_ips, config, env_refs, health_path, k8s_manifests, naming, notifications, platform_settings, reconciler, schemas, security, spec, volumes,
+)
 from app.db import Base  # noqa: E402
 from app.main import app as api  # noqa: E402
+from app.providers import kube as kube_client  # noqa: E402
 from app.providers import registry as registry_client  # noqa: E402
 from app.providers.registry import RegistryClient, RegistryError  # noqa: E402
 from app.routers.templates import CATALOG  # noqa: E402
@@ -318,16 +325,233 @@ def registries():
                 return httpx.Response(404)
             return httpx.Response(a[0], headers=a[1] if len(a) > 1 else {}, content=a[2] if len(a) > 2 else b"")
         try:
+            digest = RegistryClient(httpx.Client(transport=httpx.MockTransport(handler))).resolve_digest(image)
+        except RegistryError:
+            digest = ""
+        try:
             info = RegistryClient(httpx.Client(transport=httpx.MockTransport(handler))).inspect(image)
             want = {"size": info.size_bytes, "user": info.user, "digest": info.digest}
         except RegistryError:
             want = None
         body = {u: [a[0], a[1] if len(a) > 1 else {}, (a[2] if len(a) > 2 else b"").decode() if len(a) < 3 or len(a[2]) < 1 << 20 else f"PAD {len(a[2])}"] for u, a in answers.items() if u.startswith("http")}
-        out.append({"name": name, "ref": image, "answers": body, "needs": needs or "", "open": open_, "want": want})
+        out.append({"name": name, "ref": image, "answers": body, "needs": needs or "", "open": open_, "want": want, "digest": digest})
+    return out
+
+
+CLUSTERS = [
+    {},
+    {"MYSQL_EGRESS_CIDR": "10.116.0.0/20", "APP_DOMAIN": "apps.example.com", "INGRESS_CLASS": "other", "INGRESS_NAMESPACE": "edge", "CUSTOM_DOMAIN_ISSUER": "le",
+     "VOLUME_STORAGE_CLASS": "gp3", "JOB_DEADLINE_SECONDS": "90", "TENANT_EXTRA_PRIVATE_CIDRS": "100.70.0.0/16, 10.0.0.0/8,100.70.0.0/16", "TENANT_EXTRA_RESERVED_CIDRS": "203.0.113.0/24"},
+    {"MYSQL_EGRESS_CIDR": "10.116.0.7", "PG_EGRESS_CIDR": "10.117.0.0/20", "SECRET_KEY": "golden"},
+    {"MYSQL_EGRESS_MODE": "in-cluster", "PG_EGRESS_MODE": "in-cluster", "OBJECT_STORE_EGRESS_MODE": "in-cluster"},
+    {"MYSQL_EGRESS_MODE": "in-cluster", "MYSQL_EGRESS_NAMESPACE": "data", "MYSQL_EGRESS_POD_LABELS": "app=mysql, example.com/tier=db", "OBJECT_STORE_EGRESS_MODE": "in-cluster",
+     "OBJECT_STORE_EGRESS_NAMESPACE": "store", "OBJECT_STORE_EGRESS_POD_LABELS": "a=b"},
+]
+
+
+def manifests():
+    """Apps rendered with the settings of this process. The apps are random but the same every time."""
+    r = random.Random(5)
+    maybe = lambda v, odds=0.4: v if r.random() < odds else None  # noqa: E731
+    out = []
+    for i in range(120):
+        lim = {"cpu_limit_m": r.choice((50, 200, 1000)), "mem_limit_mi": r.choice((64, 384, 2048)), "ephemeral_limit_mi": r.choice((64, 250, 1000)), "egress_mbit": r.choice((1, 20, 160))}
+        lim |= {"cpu_request_m": min(64, lim["cpu_limit_m"]), "mem_request_mi": min(128, lim["mem_limit_mi"])}
+        db = maybe({"engine": r.choice(("mysql", "pg")), "port": r.choice((3306, 25060)), "ca": r.choice(("", "-----BEGIN CERTIFICATE-----\nnot one\n"))}, 0.6)
+        ips = lambda: r.sample(["10.0.0.9", "10.0.0.10", "10.0.0.9", "192.168.1.1"], r.randrange(4))  # noqa: E731
+        ends = {k: maybe({"ips": ips(), "port": r.choice((443, 443, 3900))}) for k in ("storage", "backup")}
+        a = {
+            "id": r.choice((1, 7, 12345)), "hostname": "brave-otter-12", "label": maybe("shop"), "custom": maybe("www.example.org"), "image": "docker.io/a/b@sha256:" + "0f" * 32,
+            "image_ref": r.choice(("a/b:1", "docker.io/a/b@sha256:" + "0f" * 32)), "port": r.choice((8080, 1024, 65535)), "replicas": r.choice((0, 1, 1, 2, 3)), "limits": lim, "run_as": maybe(r.choice((1, 10001))),
+            "nonce": maybe("n1"), "health": maybe({"path": r.choice(("/healthz", "/a?b=<c>&d")), "timeout": r.choice((None, 1, 12, 90))}), "sensitive": r.random() < 0.3, "suspended": r.random() < 0.2,
+            "volume": maybe({"size": r.choice((1, 10)), "mount": "/data"}), "db": db, "job": r.random() < 0.3, **ends,
+            "used": maybe({"cpu_limit_m": r.randrange(4000), "mem_limit_mi": r.randrange(5000), "ephemeral_limit_mi": r.randrange(3000), "pods": r.randrange(6)}),
+            "env": dict(r.sample([("PORT", "9"), ("A", ""), ("B_1", "<&>\u2028 \u00e9\U0001f600"), ("_C", "a\n\t\"\\\x01\x7f"), ("DATABASE_URL", "mysql://u:p@h:1/n"), ("Z", "x" * 300)], r.randrange(7))),
+        }
+        peer = reconciler._object_store_peer()
+        for e in ends.values():
+            if e and peer:
+                e["ips"] = []
+        st, bk, h = a["storage"], a["backup"], a["health"]
+        settings = {"mysql_cidr": config.MYSQL_EGRESS_CIDR or None, "mysql_egress_mode": config.MYSQL_EGRESS_MODE, "pg_cidr": config.PG_EGRESS_CIDR or None, "pg_egress_mode": config.PG_EGRESS_MODE}
+        doc = k8s_manifests.flatten_manifests(k8s_manifests.render_app_manifests(
+            a["id"], a["hostname"], a["image"], a["port"], a["env"], reconciler._mysql_cidr(settings, db["engine"] if db else "mysql"), replicas=a["replicas"], health_check_enabled=bool(h),
+            health_check_path=h["path"] if h else "/healthz", health_check_timeout_seconds=h["timeout"] if h else None, mysql_port=db["port"] if db else None, db_peer=reconciler._db_peer(db["engine"]) if db else None,
+            db_ca_pem=(db["ca"] or None) if db else None, storage_ips=st["ips"] if st else [], storage_port=st["port"] if st else 443, storage_peer=peer if st else None, resources=lim, include_ingress=not a["suspended"],
+            run_as_uid=a["run_as"], restart_nonce=a["nonce"], used_limits=a["used"], image_ref=a["image_ref"], custom_host=a["custom"], platform_subdomain=a["label"],
+            volume={"size_gi": a["volume"]["size"], "mount_path": a["volume"]["mount"]} if a["volume"] else None, allow_sensitive_paths=a["sensitive"], job_pod=a["job"],
+            volume_backup={"pod": k8s_manifests.backup_pod_resources(lim), "ips": bk["ips"], "port": bk["port"], **({"peer": peer} if peer else {})} if bk else None))
+        jobs = []
+        for kind, ref, wait in (("cron", 3, None), ("run", 4, 1200)):
+            pod = k8s_manifests.job_pod_template(a["id"], a["image"], lim, ["sh", "-c", "echo <1>"], kind, ref, port=a["port"], user_env=a["env"], run_as_uid=a["run_as"], db_ca=bool(db and db["ca"]))
+            jobs.append(k8s_manifests.cronjob_manifest(a["id"], ref, "Nightly \u00e9", "5 4 * * *", pod, suspend=a["suspended"], deadline_seconds=wait) if kind == "cron" else k8s_manifests.run_job_manifest(a["id"], ref, pod, wait))
+        mac = lambda d: hmac.new(config.SECRET_KEY.encode(), json.dumps(d, sort_keys=True, default=str).encode(), hashlib.sha256).hexdigest()  # noqa: E731
+        out.append({"app": a, "hash": mac(doc), "jobs": mac(jobs), **({"doc": [doc, jobs]} if i < 3 else {})})
+    return out
+
+
+def some(r):
+    """What clusters are made of. Every call draws from r."""
+    maybe = lambda v, odds=0.4: v if r.random() < odds else None  # noqa: E731
+    slim = lambda d: {k: v for k, v in d.items() if v is not None}  # noqa: E731
+    when = lambda: r.choice(("2026-01-0%dT00:00:0%dZ" % (r.randrange(1, 4), r.randrange(3)), "2098-01-01T00:00:00Z"))  # noqa: E731
+    old = lambda: "2026-01-0%dT00:00:0%dZ" % (r.randrange(1, 4), r.randrange(3))  # noqa: E731
+
+    def ended():
+        return slim({"exitCode": maybe(r.choice((0, 1, 137)), 0.9), "reason": maybe(r.choice(("OOMKilled", "Error", "Completed")), 0.8), "finishedAt": maybe(when(), 0.9)})
+
+    def container(name):
+        state = r.choice(({}, {"running": {"startedAt": when()}}, {"terminated": ended()}, {"waiting": slim({"reason": r.choice(("ImagePullBackOff", "ErrImagePull", "CrashLoopBackOff", "CreateContainerConfigError", "ContainerCreating")),
+                          "message": maybe("container has runAsNonRoot and image will run as root")})}))
+        return slim({"name": name, "ready": r.random() < 0.6, "restartCount": r.choice((0, 0, 1, 3)), "state": maybe(state, 0.95), "lastState": maybe({"terminated": ended()})})
+
+    def pod(ns, name, i):
+        evicted = r.random() < 0.15
+        labels = slim({"pod-template-hash": maybe(r.choice("ab"), 0.7), "picopaas.io/backup": maybe("1", 0.05), "picopaas.io/job": maybe("run", 0.2), "job-name": maybe(r.choice(("j0", "j1", "j2")), 0.4)})
+        amounts = lambda: slim({"cpu": maybe(r.choice(("250m", "1", "0.5", "1500n", "2500u")), 0.8), "memory": maybe(r.choice(("384Mi", "1Gi", "1000000", "123456Ki", "1e9", "128M")), 0.8), "ephemeral-storage": maybe("250Mi")})  # noqa: E731
+        return {"metadata": slim({"name": name, "namespace": ns, "uid": maybe(f"u{i}", 0.9), "creationTimestamp": when(), "deletionTimestamp": maybe(when(), 0.15), "labels": labels}),
+                "spec": slim({"nodeName": maybe(r.choice(("n1", "n2")), 0.9), "containers": [{"name": n, "resources": slim({"requests": maybe(amounts()), "limits": maybe(amounts(), 0.8)})} for n in ("app", "side")[:r.choice((1, 1, 2))]]}),
+                "status": slim({"phase": "Failed" if evicted else r.choice(("Running", "Running", "Pending", "Succeeded", "Failed")), "startTime": maybe(when(), 0.9), "reason": "Evicted" if evicted else None,
+                                "message": maybe("Pod ephemeral local storage usage exceeds the limit", 0.5) if evicted else None,
+                                "conditions": [{"type": t, "status": r.choice(("True", "False")), "lastTransitionTime": old()} for t in ("Ready", "DisruptionTarget") if r.random() < 0.8],
+                                "containerStatuses": maybe([container(n) for n in ("app", "side")[:r.choice((1, 1, 2))]], 0.9)})}
+
+    def deployment(ns):
+        return {"metadata": {"name": ns, "generation": r.choice((1, 1, 2))}, "spec": slim({"replicas": maybe(r.choice((0, 1, 2)), 0.9)}),
+                "status": slim({"observedGeneration": maybe(1, 0.9), "replicas": maybe(r.choice((1, 1, 2)), 0.9), "updatedReplicas": maybe(r.choice((1, 1, 2)), 0.9), "readyReplicas": maybe(r.choice((0, 1)), 0.9),
+                                "conditions": maybe([{"type": "ReplicaFailure", "status": r.choice(("True", "False")), "message": r.choice(("exceeded quota: app-quota", "no"))}], 0.2)})}
+
+    return SimpleNamespace(maybe=maybe, slim=slim, when=when, old=old, pod=pod, deployment=deployment)
+
+
+def clusters():
+    """Random clusters and what Python's client makes of them. Their times are long ago or far ahead, so the answers stay the same."""
+    import kubernetes
+    from kubernetes.dynamic.exceptions import NotFoundError
+
+    r = random.Random(6)
+    s = some(r)
+    maybe, slim, when, pod = s.maybe, s.slim, s.when, s.pod
+    out = []
+    for i in range(90):
+        ns, objects, logs, deleted = "app-1", {}, {}, []
+        put = lambda path, o: objects.__setitem__(path, o)  # noqa: E731
+        for n in range(r.randrange(6)):
+            put(f"/api/v1/namespaces/{ns}/pods/p{n}", pod(ns, f"p{n}", n))
+            for prev in ("true", "false"):
+                if r.random() < 0.7:
+                    logs[f"{ns}/p{n}/app/{prev}"] = r.choice(("", "one\ntwo\n", "a\r\nb\rc\x0bd\x1ce\u2028f\x85", "x" * 2100 + "\n\n\u00e9\n", "".join(f"{k}\n" for k in range(70))))
+        for other in ("app-2", "picopaas-system", "kube-system", "default", "traefik"):
+            if r.random() < 0.5:
+                put(f"/api/v1/namespaces/{other}/pods/q", pod(other, "q", 9))
+        for n in range(r.randrange(4)):
+            put(f"/apis/batch/v1/namespaces/{ns}/jobs/j{n}", {"metadata": {"name": f"j{n}", "creationTimestamp": when(), "labels": {"picopaas.io/job": r.choice(("cron", "run")), "picopaas.io/job-id": r.choice(("4", "5", "x"))}},
+                "status": slim({"startTime": maybe(when()), "completionTime": maybe(when()), "active": maybe(1), "succeeded": maybe(1, 0.2),
+                                "conditions": maybe([slim({"type": r.choice(("Failed", "Failed", "Complete", "Suspended")), "status": r.choice(("True", "True", "False")), "reason": maybe("DeadlineExceeded"), "lastTransitionTime": when()})], 0.8)})})
+            put(f"/apis/batch/v1/namespaces/{ns}/cronjobs/c{n}", {"metadata": {"name": f"c{n}", "labels": {"picopaas.io/job": "cron", "picopaas.io/job-id": str(n)}}, "spec": slim({"suspend": maybe(r.random() < 0.5)})})
+        if r.random() < 0.8:
+            put(f"/apis/apps/v1/namespaces/{ns}/deployments/{ns}", s.deployment(ns))
+        for n in range(r.randrange(4)):
+            put(f"/api/v1/namespaces/{ns}/events/e{n}", {"metadata": {"name": f"e{n}", "creationTimestamp": (made := when()), "creation_timestamp": made}, "involvedObject": {"name": r.choice(("p0", "p1"))}, **slim({"lastTimestamp": maybe(when()), "eventTime": maybe("2026-01-01T00:00:00.000000Z"),
+                "type": maybe("Warning"), "reason": maybe("BackOff"), "count": maybe(3), "message": maybe("m\u00e9")})})
+        for n in ("n1", "n2"):
+            size = {"cpu": "4", "memory": "8129076Ki", "pods": "110", "ephemeral-storage": "20466256Ki"}
+            put(f"/api/v1/nodes/{n}", {"metadata": {"name": n}, "status": {"capacity": size, "allocatable": r.choice(({"cpu": "3900m", "memory": "6Gi"}, {**size, "pods": "50"})),
+                "conditions": [{"type": t, "status": r.choice(("True", "False"))} for t in ("Ready", "DiskPressure", "MemoryPressure") if r.random() < 0.8]}})
+        if r.random() < 0.6:
+            put("/apis/metrics.k8s.io/v1beta1/nodes/n1", {"metadata": {"name": "n1"}, "usage": {"cpu": r.choice(("1500500n", "12345678n", "2500000n")), "memory": "1234567Ki"}})
+            put(f"/apis/metrics.k8s.io/v1beta1/namespaces/{ns}/pods/p0", {"metadata": {"name": "p0", "namespace": ns}, "containers": [{"usage": {"cpu": "3500000n", "memory": "100Mi"}}, {"usage": {"cpu": "1", "memory": "1Ki"}}]})
+        if r.random() < 0.5:
+            put(f"/api/v1/namespaces/{ns}/persistentvolumeclaims/v", {"metadata": {"name": "v"}, "status": slim({"phase": maybe("Bound", 0.8)})})
+        put(f"/api/v1/namespaces/{ns}", {"metadata": {"name": ns, "labels": {"picopaas.io/app-id": "1"}}})
+
+        def chosen(o, label):
+            k, eq, v = (label or "").partition("=")
+            have = o["metadata"].get("labels") or {}
+            return not k or (k in have and (not eq or have[k] == v))
+
+        def items(plural, namespace=None, label=None):
+            return [o for p, o in sorted(objects.items()) if p.split("/")[-2] == plural and "metrics" not in p and (namespace is None or f"/namespaces/{namespace}/" in p) and chosen(o, label)]
+
+        class Resource:
+            def __init__(self, kind):
+                self.plural = kind.lower() + "s"
+
+            def get(self, name=None, namespace=None, label_selector=None):
+                found = items(self.plural, namespace, label_selector)
+                if name is None:
+                    return {"items": found}
+                for o in found:
+                    if o["metadata"]["name"] == name:
+                        return o
+                raise NotFoundError(SimpleNamespace(status=404, reason="", body="", headers={}))
+
+            def delete(self, name, namespace=None):
+                deleted.append(f"{namespace}/{name}")
+
+        def read_log(name, namespace, container, tail_lines, previous=False, **_):
+            text = logs[f"{namespace}/{name}/{container}/{str(previous).lower()}"]
+            return "".join(text.splitlines(keepends=True)[-tail_lines:]) if text.count("\n") > 5 else text
+
+        def use(plural):
+            found = [o for p, o in sorted(objects.items()) if "metrics" in p and p.split("/")[-2] == plural]
+            if not found:
+                raise RuntimeError
+            return {"items": found}
+        core = SimpleNamespace(read_namespaced_pod_log=read_log, list_namespaced_event=lambda namespace, field_selector: SimpleNamespace(items=items("events", namespace)),
+                               list_node=lambda: SimpleNamespace(items=items("nodes")), list_pod_for_all_namespaces=lambda: SimpleNamespace(items=items("pods")))
+        k = kube_client.KubeClientProvider(SimpleNamespace(resources=SimpleNamespace(get=lambda api_version, kind: Resource(kind))), core)
+        kube_client._load_config = lambda: None
+        kubernetes.client.CoreV1Api = lambda: core
+        kubernetes.client.CustomObjectsApi = lambda: SimpleNamespace(list_cluster_custom_object=lambda g, v, plural: use(plural))
+
+        def asked(f, *a):
+            try:
+                return f(*a)
+            except LookupError:
+                return "unknown"
+        info = lambda p: [p.name, p.phase, p.rollout, p.created_at, p.started_at, p.ready, p.current, p.terminating]  # noqa: E731
+        def picked(x):
+            return x if x == "unknown" else {"pod": x.pod, "lines": x.lines, "note": x.note, "pods": x.pods, "sections": [[s.pod, s.lines, s.note, s.restarts] for s in x.sections]}
+        snap = k.cluster_snapshot()
+        lost = lambda evs: {n: got for n, e in evs.items() if (got := [[v["key"], v["kind"], v["at"], v["exit_code"] or 0] for v in e])}  # noqa: E731
+        want = {"status": k.get_status(ns), "used": k.get_used_limits(ns), "hint": k.pending_hint(ns), "restarts": lost(k.app_pod_events()), "infos": [info(p) for p in k.pod_infos(ns)], "logs": picked(asked(k.pod_logs, ns, 60)),
+                "log": picked(asked(k.pod_logs, ns, 60, "p1")), "events": asked(k.pod_events, ns, "p0"), "cron": k.list_cronjobs(ns), "jobs": k.list_jobs(ns), "job log": asked(k.job_logs, ns, "j1", 60), "platform": k.platform_pods(),
+                "volume": k.volume_phase(ns, "v"), "snapshot": {**snap, "errors": len(snap["errors"])}, "namespaces": sorted(k.list_app_namespaces()), "finished": k.delete_finished_pods(timedelta(hours=1)), "deleted": deleted}
+
+        def clock(d):
+            d = d.replace(tzinfo=d.tzinfo or timezone.utc)
+            return "now" if abs(datetime.now(timezone.utc) - d) < timedelta(hours=1) else int(d.timestamp())
+        out.append({"objects": objects, "logs": logs, "want": json.loads(json.dumps(want, default=clock))})
+    return out
+
+
+def presigned():
+    """URLs that boto3 signs for one object, at a fixed time."""
+    import botocore.auth
+    from app.providers.digitalocean.spaces import SpacesStore
+    from app.providers.generic.garage import GarageStore
+
+    at = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    botocore.auth.get_current_datetime = lambda remove_tzinfo=True: at.replace(tzinfo=None) if remove_tzinfo else at
+    spaces = SpacesStore(region="atl1", do_token="t", access_key="KEYID", secret_key="not-the-password")
+    garage = [GarageStore(admin_url="http://a", admin_token="t", endpoint=e, region="garage", access_key="KEYID", secret_key="not-the-password") for e in ("http://garage.store:3900/", "https://s3.example.com:443")]
+    out = []
+    for store in (spaces, *garage):
+        store._find_bucket = lambda app_id: "pp-1-abc123"
+        for key in ("a.txt", "a/b c/d+e&f=g?h#i%20~-_.!*'()", "\u00e9\U0001f600", "/lead//double/", "a/../b", " ", "$@:,;[]{}|\\^`\"<>"):
+            for method, size in (("GET", None), ("PUT", 5)):
+                out.append({"endpoint": store.endpoint, "region": store.region, "path": store is not spaces, "key": key, "method": method, "size": size or 0, "url": store.presign(1, method, key, 300, size)["url"]})
     return out
 
 
 def main():
+    if "--clusters" in sys.argv:
+        print(json.dumps(clusters()))
+        return
+    if "--manifests" in sys.argv:
+        print(json.dumps(manifests()))
+        return
     if "--crypto" in sys.argv:
         print(json.dumps(crypto()))
         return
@@ -350,6 +574,10 @@ def main():
     dump("addresses.json", addresses())
     registry_client._check_public_host = lambda host: None  # its names are made up, and nothing here may ask the network
     dump("registries.json", registries())
+    clean = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME")} | {"ENVIRONMENT": "dev", "DATABASE_URL": "sqlite://"}
+    (OUT / "clusters.json").write_text(json.dumps(clusters()) + "\n", encoding="utf-8")
+    dump("presigned.json", presigned())
+    dump("manifests.json", [{"env": e, "cases": json.loads(subprocess.run([sys.executable, __file__, "--manifests"], env=clean | e, check=True, capture_output=True).stdout)} for e in CLUSTERS])
     (ROOT / "server" / "internal" / "settings" / "registry.json").write_text(json.dumps(registry(), indent=1) + "\n", encoding="utf-8")
     (ROOT / "server" / "internal" / "domains" / "cloudflare.txt").write_text("\n".join(cloudflare_ips.CLOUDFLARE_IPV4 + cloudflare_ips.CLOUDFLARE_IPV6) + "\n", encoding="utf-8")
     for name in ("adjectives", "animals"):

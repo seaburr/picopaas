@@ -157,3 +157,30 @@ func TestTLS(t *testing.T) {
 		t.Error("connected")
 	}
 }
+
+// A column that this list misses can't be read any more once the platform's old key is gone.
+func TestEverySecretIsReencrypted(t *testing.T) {
+	schema, err := os.ReadFile("../../testdata/schema.sqlite.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, s := range secrets {
+		f := strings.Fields(string(s[0]))
+		listed[f[4]+"."+f[2]] = true
+	}
+	table, found := "", 0
+	for line := range strings.Lines(string(schema)) {
+		f := strings.Fields(line)
+		if len(f) > 2 && f[0] == "CREATE" && f[1] == "TABLE" {
+			table = f[2]
+		} else if len(f) > 1 && (strings.HasSuffix(f[0], "_enc") || strings.HasSuffix(f[0], "_encrypted")) {
+			if found++; !listed[table+"."+f[0]] {
+				t.Error("missing:", table+"."+f[0])
+			}
+		}
+	}
+	if found != len(secrets) {
+		t.Errorf("the schema has %d encrypted columns, the list %d", found, len(secrets))
+	}
+}

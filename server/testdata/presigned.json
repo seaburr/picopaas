@@ -1,0 +1,380 @@
+[
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "a.txt",
+  "method": "GET",
+  "size": 0,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/a.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=dcb7e200e9fec4777a14097487bc978b671f3a08191392fe211dec7e3eefbf40"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "a.txt",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/a.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=844e4c1c769bc2f1c2cd21ddd3f710995936e42649a5be0ecf5a54772be00a9a"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "a/b c/d+e&f=g?h#i%20~-_.!*'()",
+  "method": "GET",
+  "size": 0,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/a/b%20c/d%2Be%26f%3Dg%3Fh%23i%2520~-_.%21%2A%27%28%29?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=a05ebd9bc82043f8d42663e591c17f84938b5e4f9c66b91b63b0aba0c5c7670e"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "a/b c/d+e&f=g?h#i%20~-_.!*'()",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/a/b%20c/d%2Be%26f%3Dg%3Fh%23i%2520~-_.%21%2A%27%28%29?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=490da675920c291c6ba652da70f9f9bc0f68e6f00fa120247f7bf8d04d00c257"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "\u00e9\ud83d\ude00",
+  "method": "GET",
+  "size": 0,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/%C3%A9%F0%9F%98%80?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=db2b7129e0a6d7ec95a24e940ba7e7a13bc84a1c35e606dbb50b9225f676b4b7"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "\u00e9\ud83d\ude00",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/%C3%A9%F0%9F%98%80?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=369060299d7b655fb714a64d928dde59778923f1d41c7c93378e8251bdc97941"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "/lead//double/",
+  "method": "GET",
+  "size": 0,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com//lead//double/?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=7a2e9622f337e712dba9fa79412cf883867aae20556c2253510fd9c34daefb28"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "/lead//double/",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com//lead//double/?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=60d2fc23303b548e9c755ffa2b53cea7127ab62fe0da551b9819e656274a35bf"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "a/../b",
+  "method": "GET",
+  "size": 0,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/a/../b?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=42b5988c6d888c22c051b0550519bb04e9d39dfa5f847f9ee8358ba4f9f4933f"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "a/../b",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/a/../b?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=37e0af54b26a7df5db23566347dccaf2af2b7f1b96f7b047c3f3756def7c1f4b"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": " ",
+  "method": "GET",
+  "size": 0,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/%20?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=951aeeafe1192aa80314572afd672646e9d7210d7ed90a35b68df3f2ce277197"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": " ",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/%20?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=8979bc003cd31879b97d6ce3552b03c1d83d438fedac65af882c3e1ef0206903"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "$@:,;[]{}|\\^`\"<>",
+  "method": "GET",
+  "size": 0,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/%24%40%3A%2C%3B%5B%5D%7B%7D%7C%5C%5E%60%22%3C%3E?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=609925200899a6064e859c4161baaa9b88b9fac61b660b45e38ec94115317b3a"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "$@:,;[]{}|\\^`\"<>",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/%24%40%3A%2C%3B%5B%5D%7B%7D%7C%5C%5E%60%22%3C%3E?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=b51d1c0513387ca4d0e7239524ce2fa91eb04dfbd4e67dfff8a7cf215b304305"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "a.txt",
+  "method": "GET",
+  "size": 0,
+  "url": "http://garage.store:3900/pp-1-abc123/a.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=feb41ec1b1dc9a2e716b06b1f279c270d29589cf73124d0af5e3db0c1b33434c"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "a.txt",
+  "method": "PUT",
+  "size": 5,
+  "url": "http://garage.store:3900/pp-1-abc123/a.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=f04accc455c33534b95ca284a4f1fbb55973fe0cede96f0451335aa99f544b81"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "a/b c/d+e&f=g?h#i%20~-_.!*'()",
+  "method": "GET",
+  "size": 0,
+  "url": "http://garage.store:3900/pp-1-abc123/a/b%20c/d%2Be%26f%3Dg%3Fh%23i%2520~-_.%21%2A%27%28%29?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=aa7a98ab166a06a07510dced8b6f02a4d0cd879274acce30e329b2cdf946cf7b"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "a/b c/d+e&f=g?h#i%20~-_.!*'()",
+  "method": "PUT",
+  "size": 5,
+  "url": "http://garage.store:3900/pp-1-abc123/a/b%20c/d%2Be%26f%3Dg%3Fh%23i%2520~-_.%21%2A%27%28%29?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=b2907e2d401e26e7191ffbbbd32ad95ea2beed2fc73f87084f42d954b41ebd14"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "\u00e9\ud83d\ude00",
+  "method": "GET",
+  "size": 0,
+  "url": "http://garage.store:3900/pp-1-abc123/%C3%A9%F0%9F%98%80?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=7618632c21be3d99a7cc5c3df65606b01d35732ccaab3687a66fb673789d2c29"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "\u00e9\ud83d\ude00",
+  "method": "PUT",
+  "size": 5,
+  "url": "http://garage.store:3900/pp-1-abc123/%C3%A9%F0%9F%98%80?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=7627c4ac29c403d6dbac80da5d751331c11cc1f1426bb776973e36a6047af50e"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "/lead//double/",
+  "method": "GET",
+  "size": 0,
+  "url": "http://garage.store:3900/pp-1-abc123//lead//double/?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=8cdc6064b1c7e7f69fc25ae1f16aee8dad5946e17ef87660fe1782ee24cc8500"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "/lead//double/",
+  "method": "PUT",
+  "size": 5,
+  "url": "http://garage.store:3900/pp-1-abc123//lead//double/?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=c95bad97017783c813e350f098ff1bad09aa73d2bc677c579cc47658fa44f67e"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "a/../b",
+  "method": "GET",
+  "size": 0,
+  "url": "http://garage.store:3900/pp-1-abc123/a/../b?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=fbf7b5b7334c3bc557a8819973809c36904d00aba0a4d75654154adc5ca5cef9"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "a/../b",
+  "method": "PUT",
+  "size": 5,
+  "url": "http://garage.store:3900/pp-1-abc123/a/../b?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=1d95482f07388f4c01d30da1e186a835e216d574c8c996ec76b4c74858fdafa7"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": " ",
+  "method": "GET",
+  "size": 0,
+  "url": "http://garage.store:3900/pp-1-abc123/%20?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=3c747109b957864eba3d8dd843ca2391709f6dd43f3bcd367f3b1717529e561c"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": " ",
+  "method": "PUT",
+  "size": 5,
+  "url": "http://garage.store:3900/pp-1-abc123/%20?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=606c956cf27f1c5297a6a056bf5b2286aef953e4f4847a40e4ccdbd8011751a9"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "$@:,;[]{}|\\^`\"<>",
+  "method": "GET",
+  "size": 0,
+  "url": "http://garage.store:3900/pp-1-abc123/%24%40%3A%2C%3B%5B%5D%7B%7D%7C%5C%5E%60%22%3C%3E?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=a4010575d7b02676486180a02a96c74c3378287bdd747833de55b666465b5590"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "$@:,;[]{}|\\^`\"<>",
+  "method": "PUT",
+  "size": 5,
+  "url": "http://garage.store:3900/pp-1-abc123/%24%40%3A%2C%3B%5B%5D%7B%7D%7C%5C%5E%60%22%3C%3E?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=3c03012baf4f6cc297b864998ec533369076c037915400e6a16dd7d39f944143"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "a.txt",
+  "method": "GET",
+  "size": 0,
+  "url": "https://s3.example.com:443/pp-1-abc123/a.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=ae3135a6d0688cace99dc4a3f2d0a547e54ea51bb2fbd10deb438107d37b224e"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "a.txt",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://s3.example.com:443/pp-1-abc123/a.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=1f225358544a59bfea012414c8c7ed92e773680b48342f7ec5fdd65ef64d8d47"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "a/b c/d+e&f=g?h#i%20~-_.!*'()",
+  "method": "GET",
+  "size": 0,
+  "url": "https://s3.example.com:443/pp-1-abc123/a/b%20c/d%2Be%26f%3Dg%3Fh%23i%2520~-_.%21%2A%27%28%29?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=64772a90e5029917bce2de541f6f02331cb7ec5e0fb02123b0ab061437578805"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "a/b c/d+e&f=g?h#i%20~-_.!*'()",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://s3.example.com:443/pp-1-abc123/a/b%20c/d%2Be%26f%3Dg%3Fh%23i%2520~-_.%21%2A%27%28%29?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=9e676d1a29e25ea47e5f1bcce4faa0fad4770a563072f35803b141b6468cbe0d"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "\u00e9\ud83d\ude00",
+  "method": "GET",
+  "size": 0,
+  "url": "https://s3.example.com:443/pp-1-abc123/%C3%A9%F0%9F%98%80?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=5ad8d853ee1cd87e6ae42f88f53da9b573a0c0878c29b38a84981f29d228df80"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "\u00e9\ud83d\ude00",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://s3.example.com:443/pp-1-abc123/%C3%A9%F0%9F%98%80?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=e32d44187881de2057f93e5bb0c89435064a0f1927e22cde3e6218f0e5758ba3"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "/lead//double/",
+  "method": "GET",
+  "size": 0,
+  "url": "https://s3.example.com:443/pp-1-abc123//lead//double/?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=8536376f5a51b38410cea0e1a13b9acbbe9bf300634db09795ea396a35599264"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "/lead//double/",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://s3.example.com:443/pp-1-abc123//lead//double/?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=f6ff932eb67c9acf5f8c55ee55893cceee8bfe0a3dcbc044575f2e0b71e2499a"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "a/../b",
+  "method": "GET",
+  "size": 0,
+  "url": "https://s3.example.com:443/pp-1-abc123/a/../b?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=fc7597760c54675a3c3d96385384f7d67e0246118177264bb902ec49761048cd"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "a/../b",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://s3.example.com:443/pp-1-abc123/a/../b?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=b1104c4627afa64e00704c325e40f29b629931b524657835a156e01c597f8336"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": " ",
+  "method": "GET",
+  "size": 0,
+  "url": "https://s3.example.com:443/pp-1-abc123/%20?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=6e0bc035982e7d6a948539736b5b8622cc94dcdb6997a95205cf7fcd4c6d1aa2"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": " ",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://s3.example.com:443/pp-1-abc123/%20?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=6de19b4352289bf2fdffdde223f1cf76de657f324642e1a7fffda56d2c09aab4"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "$@:,;[]{}|\\^`\"<>",
+  "method": "GET",
+  "size": 0,
+  "url": "https://s3.example.com:443/pp-1-abc123/%24%40%3A%2C%3B%5B%5D%7B%7D%7C%5C%5E%60%22%3C%3E?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=85d6201d41509cb08ddece17ce819072e941c1d4842b38346e9855a6e10cd5f8"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "$@:,;[]{}|\\^`\"<>",
+  "method": "PUT",
+  "size": 5,
+  "url": "https://s3.example.com:443/pp-1-abc123/%24%40%3A%2C%3B%5B%5D%7B%7D%7C%5C%5E%60%22%3C%3E?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=4a2c0818af8a180a4fbb415b4e74c315c87963e5eb4346f8a19e929a2fdff3fc"
+ }
+]

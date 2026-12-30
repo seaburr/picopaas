@@ -30,7 +30,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "spaces around it",
@@ -63,7 +64,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "by digest",
@@ -96,7 +98,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "no such tag",
@@ -125,7 +128,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no such host",
@@ -154,7 +158,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "hub: nginx",
@@ -197,7 +202,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "hub: nginx:1.25",
@@ -240,7 +246,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "hub: docker.io/nginx",
@@ -283,7 +290,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "hub: index.docker.io/library/nginx",
@@ -326,7 +334,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "hub: me/app",
@@ -369,7 +378,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "hub: docker.io/me/app:latest",
@@ -412,7 +422,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "hub: registry.hub.docker.com/nginx",
@@ -455,7 +466,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "hub: localhost/nginx",
@@ -494,7 +506,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: ''",
@@ -523,7 +536,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: ':'",
@@ -552,7 +566,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: '@'",
@@ -581,7 +596,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: 'reg.example.com/a/b:'",
@@ -610,7 +626,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: 'reg.example.com/a/b@'",
@@ -639,7 +656,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: 'reg.example.com/a/b@sha256:abc'",
@@ -668,7 +686,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: 'reg.example.com/'",
@@ -697,7 +716,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: 'reg.example.com/a/../b:1'",
@@ -726,7 +746,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: 'reg.example.com/a/b:1?x=1'",
@@ -755,7 +776,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: 'reg.example.com/a/b:1#x'",
@@ -784,7 +806,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: 'reg.example.com/a b:1'",
@@ -813,7 +836,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no reference: 'reg.example.com/a/b:\u00e9'",
@@ -842,7 +866,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "token",
@@ -882,7 +907,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "access_token",
@@ -922,7 +948,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "token refused",
@@ -958,7 +985,8 @@
   },
   "needs": "Bearer t0k",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "token is no JSON",
@@ -994,7 +1022,8 @@
   },
   "needs": "Bearer t0k",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "token of another shape",
@@ -1030,7 +1059,8 @@
   },
   "needs": "Bearer t0k",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "no realm",
@@ -1061,7 +1091,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "plain realm",
@@ -1092,7 +1123,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "registry is down",
@@ -1121,7 +1153,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "manifest is private",
@@ -1150,7 +1183,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "manifest fails",
@@ -1179,7 +1213,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "config is missing",
@@ -1208,7 +1243,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "config is another",
@@ -1237,7 +1273,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "header agrees",
@@ -1272,7 +1309,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "header disagrees",
@@ -1303,7 +1341,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "not what was asked for",
@@ -1337,7 +1376,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "index",
@@ -1377,7 +1417,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "index, by digest",
@@ -1422,7 +1463,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "index by its fields",
@@ -1462,7 +1504,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "index by its fields, by digest",
@@ -1507,7 +1550,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "index by mediaType",
@@ -1547,7 +1591,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "index by mediaType, by digest",
@@ -1592,7 +1637,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "index without amd64",
@@ -1632,7 +1678,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "index without amd64, by digest",
@@ -1677,7 +1724,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "only attestations",
@@ -1717,7 +1765,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "only attestations, by digest",
@@ -1762,7 +1811,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "another name for amd64",
@@ -1802,7 +1852,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "another name for amd64, by digest",
@@ -1847,7 +1898,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "empty index",
@@ -1883,7 +1935,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "empty index, by digest",
@@ -1924,7 +1977,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "index of nothing",
@@ -1960,7 +2014,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "index of nothing, by digest",
@@ -2001,7 +2056,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "index without a list",
@@ -2037,7 +2093,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "index without a list, by digest",
@@ -2078,7 +2135,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "entry without platform",
@@ -2118,7 +2176,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "entry without platform, by digest",
@@ -2163,7 +2222,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "entry without digest",
@@ -2199,7 +2259,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "entry without digest, by digest",
@@ -2240,7 +2301,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "entry is no object",
@@ -2276,7 +2338,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "entry is no object, by digest",
@@ -2317,7 +2380,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "an index in an index",
@@ -2346,7 +2410,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "layers: [{\"size\":0}]",
@@ -2375,7 +2440,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:8380df63acda0b3ddfc93016586a381126f439ba96fe6c7d31af588b583314bb"
  },
  {
   "name": "layers: [{}]",
@@ -2404,7 +2470,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:0cf810783f01fe1e30fe17bc1a7edc1c6e3667030c0f6673ab41e2486e8ff310"
  },
  {
   "name": "layers: []",
@@ -2437,7 +2504,8 @@
    "size": 0,
    "user": "10001",
    "digest": "sha256:ff5f2754fb0c7085d8265ae3c7e68b1bffa5b356d4bc39e8897bf71ebb6d1673"
-  }
+  },
+  "digest": "sha256:ff5f2754fb0c7085d8265ae3c7e68b1bffa5b356d4bc39e8897bf71ebb6d1673"
  },
  {
   "name": "layers: [{\"size\":-5}]",
@@ -2466,7 +2534,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:07f4007af08ddacb2889b6df718199f28dc73c16d3ed01292f432abcead7b5a3"
  },
  {
   "name": "layers: [{\"size\":9000000000},{\"size\":-8999999999}]",
@@ -2495,7 +2564,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:fe199cf8bdce012eae041e7fa3536feee8cab68fd5f99d2ed048b46e1619f5b0"
  },
  {
   "name": "layers: [{\"size\":\"5\"}]",
@@ -2524,7 +2594,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:a0b15329b99073878d11940d4e438ddc5103734593c36049821fd4daf16f7321"
  },
  {
   "name": "layers: [{\"size\":5.0}]",
@@ -2553,7 +2624,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:95985df5ded590cc3a7925a4a44447f660759a457720f6700521e50828e4d53b"
  },
  {
   "name": "layers: [{\"size\":true}]",
@@ -2582,7 +2654,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:510b1d570abe085cc3b6edf665eb61c471f7dc4b766da4199b0abdeef76c6bf2"
  },
  {
   "name": "layers: [{\"size\":null}]",
@@ -2611,7 +2684,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:6054a36b0b24531660c8aa1b75fef2360358e97199f0ae01d9c3fb2965ffb347"
  },
  {
   "name": "layers: [5]",
@@ -2640,7 +2714,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:7bb9ac38813cb266ae01bc05691fbbcc3c175740a45b2227b7966223424e8265"
  },
  {
   "name": "layers: 5",
@@ -2669,7 +2744,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:de86eba7de687320e13fc3fe77d7d3b918b9298679d1b58aa9ca5fce45adf763"
  },
  {
   "name": "layers: null",
@@ -2698,7 +2774,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:911b09b9ab6734b77e1740ad074acecdd0e47dab77b2f0fa80fc1d0b18d54575"
  },
  {
   "name": "layers: [{\"size\":5,\"Size\":9}]",
@@ -2727,7 +2804,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "layers: [{\"\u017fize\":9,\"size\":5}]",
@@ -2756,7 +2834,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "layers: [{\"size\":5}],\"Layers\":[]",
@@ -2785,7 +2864,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "layers: [{\"size\":5}],\"layers\":[]",
@@ -2814,7 +2894,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "layers: [{\"size\":5}],\"CONFIG\":{}",
@@ -2843,7 +2924,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "layers: [{\"size\":5}],\"manifests\":[]",
@@ -2872,7 +2954,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "layers: [{\"size\":5}],\"annotations\":{\"T\":\"a\",\"t\":\"b\"}",
@@ -2905,7 +2988,8 @@
    "size": 5,
    "user": "10001",
    "digest": "sha256:6a446b172956966619ff4a29b4411c000ad82a4eb4b766003b8ad3759dcb33d4"
-  }
+  },
+  "digest": "sha256:6a446b172956966619ff4a29b4411c000ad82a4eb4b766003b8ad3759dcb33d4"
  },
  {
   "name": "manifest: []",
@@ -2934,7 +3018,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "manifest: 5",
@@ -2963,7 +3048,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "manifest: null",
@@ -2992,7 +3078,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "manifest: ",
@@ -3021,7 +3108,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "manifest: x",
@@ -3050,7 +3138,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "manifest: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
@@ -3079,7 +3168,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  },
  {
   "name": "manifest: {\"layers\":[]}",
@@ -3108,7 +3198,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:c824a9aa7d2e3471306648c6d4baa1abbcb97ff0276181ab4722ca27127cdba0"
  },
  {
   "name": "manifest: {\"config\":5,\"layers\":[]}",
@@ -3137,7 +3228,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:ca09714c7553c8ab17de42417d23c09eb3fdfb5db5c18de25b85da544b1c802e"
  },
  {
   "name": "manifest: {\"config\":{\"digest\":\"sha256:x\"},\"layers\":[]}",
@@ -3166,7 +3258,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:34cd7722930bde4ef0fb973a5998d73630173373a42365ab39d3c9a7e1902d53"
  },
  {
   "name": "manifest: {\"config\":{\"digest\":\"/../x\"},\"layers\":[]}",
@@ -3195,7 +3288,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:90b7459b08279e20ec8cd52f78efbcd705e02f84860f082d5bc46f438590cf5d"
  },
  {
   "name": "manifest: {\"config\":{\"digest\":5},\"layers\":[]}",
@@ -3224,7 +3318,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:12755954fa00f6b7c8b792eabefd24d9f76ee0c6212158b22d8a1cc2e618b995"
  },
  {
   "name": "manifest: {\"config\":{\"digest\":\"CFG\"}}",
@@ -3253,7 +3348,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:3e85617fa2e0e36ac11768f9e442d339c8123ff77982d58ac3cabb1c8e17a195"
  },
  {
   "name": "user: {}",
@@ -3291,7 +3387,8 @@
    "size": 1,
    "user": "",
    "digest": "sha256:d86ddbddb028ab3dcd2865a22432a3cabac9158238bbda20714cacc075422c06"
-  }
+  },
+  "digest": "sha256:d86ddbddb028ab3dcd2865a22432a3cabac9158238bbda20714cacc075422c06"
  },
  {
   "name": "user: None",
@@ -3329,7 +3426,8 @@
    "size": 1,
    "user": "",
    "digest": "sha256:586536e358fb07a26a6a36362f36fac0c65e957d3967e09cf5fe22a0d3f22bf1"
-  }
+  },
+  "digest": "sha256:586536e358fb07a26a6a36362f36fac0c65e957d3967e09cf5fe22a0d3f22bf1"
  },
  {
   "name": "user: Ellipsis",
@@ -3367,7 +3465,8 @@
    "size": 1,
    "user": "",
    "digest": "sha256:81d5cd5fde9897bb2858e4da22084d564f88a97a86bcaf4f82a1eef6f1ea20e4"
-  }
+  },
+  "digest": "sha256:81d5cd5fde9897bb2858e4da22084d564f88a97a86bcaf4f82a1eef6f1ea20e4"
  },
  {
   "name": "user: {'User': None}",
@@ -3405,7 +3504,8 @@
    "size": 1,
    "user": "",
    "digest": "sha256:82ca49ee8681cceda8ec921d1b3d1977f034634ea4dcef819b1b551487720f68"
-  }
+  },
+  "digest": "sha256:82ca49ee8681cceda8ec921d1b3d1977f034634ea4dcef819b1b551487720f68"
  },
  {
   "name": "user: {'User': ''}",
@@ -3443,7 +3543,8 @@
    "size": 1,
    "user": "",
    "digest": "sha256:20324106cdc2f7a95e22928c9b741b2f6f65c9efdc80a269dfb10c066a24a27f"
-  }
+  },
+  "digest": "sha256:20324106cdc2f7a95e22928c9b741b2f6f65c9efdc80a269dfb10c066a24a27f"
  },
  {
   "name": "user: {'User': 5}",
@@ -3477,7 +3578,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:e59650ffc86c109003a76bb5bc27bab87eeb4117da80b844559377925d612be9"
  },
  {
   "name": "user: {'User': 'root'}",
@@ -3515,7 +3617,8 @@
    "size": 1,
    "user": "root",
    "digest": "sha256:6f24c6e146e9c6d294e0a0480211d971cfef9f6f6fa741a53c3fba9797da5af9"
-  }
+  },
+  "digest": "sha256:6f24c6e146e9c6d294e0a0480211d971cfef9f6f6fa741a53c3fba9797da5af9"
  },
  {
   "name": "user: {'User': ' 0:0'}",
@@ -3553,7 +3656,8 @@
    "size": 1,
    "user": " 0:0",
    "digest": "sha256:dc77bc82eebfad0f84285ac3c7dac155ad2d421651a247fa9ef361ad2dd0e686"
-  }
+  },
+  "digest": "sha256:dc77bc82eebfad0f84285ac3c7dac155ad2d421651a247fa9ef361ad2dd0e686"
  },
  {
   "name": "user: {'User': 'app:app'}",
@@ -3591,7 +3695,8 @@
    "size": 1,
    "user": "app:app",
    "digest": "sha256:68c10af44849e1a9838accd833f6d8c6618e15aac0fa7a5273e896532785fee2"
-  }
+  },
+  "digest": "sha256:68c10af44849e1a9838accd833f6d8c6618e15aac0fa7a5273e896532785fee2"
  },
  {
   "name": "user: {'user': '10001'}",
@@ -3629,7 +3734,8 @@
    "size": 1,
    "user": "",
    "digest": "sha256:ec2500f748f40bf3dfbe2ed171baf1eff282d811d1f3c501f9b79b422d664ce3"
-  }
+  },
+  "digest": "sha256:ec2500f748f40bf3dfbe2ed171baf1eff282d811d1f3c501f9b79b422d664ce3"
  },
  {
   "name": "user: {'User': '1', 'user': '0'}",
@@ -3663,7 +3769,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:5155d137f84f685720b977477d0b9a1dc2b808fc7b1ebd129007b5bce04cba0b"
  },
  {
   "name": "user: 5",
@@ -3697,7 +3804,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:82643f95e4c13c6c0a8d2fc5e839c40b6cc2b958cdc259f9c11812ec8023fd98"
  },
  {
   "name": "redirect",
@@ -3746,7 +3854,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "redirect on the same host",
@@ -3793,7 +3902,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "five redirects",
@@ -3868,7 +3978,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "six redirects",
@@ -3946,7 +4057,8 @@
   },
   "needs": "Bearer t0k",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "redirect to http",
@@ -3989,7 +4101,8 @@
   },
   "needs": "Bearer t0k",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "redirect to a file",
@@ -4027,7 +4140,8 @@
   },
   "needs": "Bearer t0k",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "redirect away and back",
@@ -4084,7 +4198,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "relative redirect",
@@ -4124,7 +4239,8 @@
    "size": 30,
    "user": "10001",
    "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
-  }
+  },
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "redirect to nowhere",
@@ -4153,7 +4269,8 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": "sha256:3d9da434d4df735b93b7f43f5215948c4245868ec30603c4c184a71709cd3be6"
  },
  {
   "name": "too large",
@@ -4182,6 +4299,7 @@
   },
   "needs": "",
   "open": [],
-  "want": null
+  "want": null,
+  "digest": ""
  }
 ]

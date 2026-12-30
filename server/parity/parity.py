@@ -968,6 +968,10 @@ def rows(side, table):
     with side.db.connect() as c:
         out = [{k: (("<time>" if hasattr(v, "year") or re.match(r"\d{4}-\d\d-\d\d \d\d:", str(v)) else mask(v) if isinstance(v, str) else v) if k not in SECRET else "<secret>")
                 for k, v in r._mapping.items()} for r in c.execute(sa.select(sa.Table(table, sa.MetaData(), autoload_with=side.db)))]
+    for r in out:
+        if r.get("kind") == "admin_key_stop" and side.db.dialect.name == "mysql":
+            # MySQL rounds last_seen to a whole second, and an alert that isn't newer than that doesn't count: timing, on both
+            r.update(count="<timing>", message="<timing>", evidence="<timing>")
     return sorted((json.dumps(r, default=str, sort_keys=True) for r in out if not str(r.get("key", "")).startswith("invalid-api-key:")))
 
 

@@ -73,7 +73,10 @@ func TestQueriesAreConstant(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		inStore := filepath.Base(filepath.Dir(path)) == "store"
+		inStore, inAdmin := filepath.Base(filepath.Dir(path)) == "store", filepath.Base(filepath.Dir(path)) == "dbadmin"
+		if inAdmin {
+			passwordsOnly(t, fset, f)
+		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -86,7 +89,7 @@ func TestQueriesAreConstant(t *testing.T) {
 				}
 			case *ast.SelectorExpr:
 				pkg, _ := fn.X.(*ast.Ident)
-				if fn.Sel.Name == "RawForTests" || pkg != nil && pkg.Name == "sql" && strings.HasPrefix(fn.Sel.Name, "Open") && !inStore {
+				if fn.Sel.Name == "RawForTests" || pkg != nil && pkg.Name == "sql" && strings.HasPrefix(fn.Sel.Name, "Open") && !inStore && !inAdmin {
 					t.Errorf("%s goes around the query type", fset.Position(call.Pos()))
 				}
 			}
@@ -99,6 +102,34 @@ func TestQueriesAreConstant(t *testing.T) {
 	}
 	if conversions != 2 {
 		t.Errorf("%d conversions to literal in the store package, want the 2 in In and CountBy", conversions)
+	}
+}
+
+// passwordsOnly checks package dbadmin. It manages users and databases, whose names can't be parameters of a statement, so
+// it writes them into the text. They come from an app's number. The only text its callers can give it is a password, and
+// TestHostilePasswords in that package covers those.
+func passwordsOnly(t *testing.T, fset *token.FileSet, f *ast.File) {
+	for _, d := range f.Decls {
+		g, ok := d.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, s := range g.Specs {
+			spec, ok := s.(*ast.TypeSpec)
+			if !ok || spec.Name.Name != "Admin" {
+				continue
+			}
+			for _, m := range spec.Type.(*ast.InterfaceType).Methods.List {
+				for _, p := range m.Type.(*ast.FuncType).Params.List {
+					kind, ok := p.Type.(*ast.Ident)
+					for _, name := range p.Names {
+						if ok && kind.Name != "int64" && kind.Name != "bool" && !(kind.Name == "string" && name.Name == "password") {
+							t.Errorf("%s: %s %s could end up in a statement", fset.Position(p.Pos()), name.Name, kind.Name)
+						}
+					}
+				}
+			}
+		}
 	}
 }
 

@@ -90,6 +90,8 @@ type Config struct {
 	OwnerChangesPerHour                          int
 	NotifyThrottleMinutes                        int
 	RootKey                                      string
+	Cluster                                      Cluster
+	Work                                         Work
 	StorageConfigured                            bool
 	StorageProviderErr                           error
 }
@@ -175,6 +177,13 @@ func Load(getenv func(string) string) (*Config, error) {
 	c.CNAMETarget, c.ChallengeLabel = str("CUSTOM_DOMAIN_CNAME_TARGET", "lb."+c.AppDomain), str("CUSTOM_DOMAIN_CHALLENGE_LABEL", "_picopaas-challenge")
 	c.DBConnections, c.PGConnections = num("MAX_DB_USER_CONNECTIONS", 10), num("PG_MAX_DB_USER_CONNECTIONS", 5)
 	c.VolumeMaxGi = min(c.VolumeMaxGi, c.OverrideVolumeMaxGi) // what users may ask for never exceeds what an admin may give
+	var err error
+	if c.Cluster, err = loadCluster(str, num, list); err != nil {
+		return nil, err
+	}
+	if c.Work, err = loadWork(c.CloudProvider, str, num); err != nil {
+		return nil, err
+	}
 	if bad != nil {
 		return nil, bad
 	}
@@ -201,14 +210,9 @@ func Load(getenv func(string) string) (*Config, error) {
 		c.FernetKey = base64.URLEncoding.EncodeToString(sum[:])
 	}
 
-	keyID := str("OBJECT_STORE_ACCESS_KEY_ID", getenv("SPACES_ACCESS_KEY_ID")) != ""
-	secret := str("OBJECT_STORE_SECRET_ACCESS_KEY", getenv("SPACES_SECRET_ACCESS_KEY")) != ""
 	switch c.CloudProvider {
-	case "digitalocean":
-		c.StorageConfigured = getenv("DIGITALOCEAN_TOKEN") != "" && keyID && secret
-	case "generic":
-		c.StorageConfigured = getenv("GARAGE_ADMIN_URL") != "" && getenv("GARAGE_ADMIN_TOKEN") != "" &&
-			getenv("OBJECT_STORE_ENDPOINT") != "" && keyID && secret
+	case "digitalocean", "generic":
+		c.StorageConfigured = c.Work.Storage.complete(c.CloudProvider)
 	case "aws", "gcp":
 		c.StorageProviderErr = fmt.Errorf("CLOUD_PROVIDER %s has no object store yet", c.CloudProvider)
 	default:

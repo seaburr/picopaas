@@ -14,7 +14,11 @@ import (
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/config"
+	"github.com/seaburr/picopaas/server/internal/fernet"
 	"github.com/seaburr/picopaas/server/internal/httpapi"
+	"github.com/seaburr/picopaas/server/internal/netsafe"
+	"github.com/seaburr/picopaas/server/internal/reconciler"
+	"github.com/seaburr/picopaas/server/internal/registry"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
 
@@ -52,6 +56,14 @@ func run(addr, static string) error {
 	if err != nil {
 		return err
 	}
+	if cfg.Work.Reconciler {
+		wait, err := work(ctx, cfg, db)
+		if err != nil {
+			return err
+		}
+		defer wait() // before the database is closed
+		defer stop()
+	}
 	srv := &http.Server{Addr: addr, Handler: api, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()
@@ -64,4 +76,23 @@ func run(addr, static string) error {
 	quit, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(quit)
+}
+
+// work starts the reconciler, which runs until ctx ends; wait returns when it has finished what it was doing.
+func work(ctx context.Context, cfg *config.Config, db *store.DB) (wait func(), err error) {
+	box, err := fernet.New(cfg.FernetKey, cfg.FernetOld...)
+	if err != nil {
+		return nil, err
+	}
+	deps, err := reconciler.Services(cfg, os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	deps.Images = registry.NewClient(&netsafe.Dialer{})
+	r := reconciler.New(cfg, db, box, deps)
+	if err := r.Prepare(ctx, os.Getenv); err != nil {
+		return nil, err
+	}
+	slog.Info("the reconciler is running")
+	return r.Start(ctx), nil
 }

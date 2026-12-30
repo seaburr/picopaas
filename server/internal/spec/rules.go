@@ -81,6 +81,25 @@ func EnvValue(value string, db, storage bool) error {
 	return nil
 }
 
+// Resolve replaces the references in an env var's value. What it puts in isn't looked at again.
+func Resolve(value string, known map[string]string) (string, error) {
+	if !strings.Contains(value, "${{") {
+		return value, nil
+	}
+	if m := refRE.FindStringSubmatchIndex(pyval.Strip(value)); m != nil && m[0] == 0 && m[1] == len(pyval.Strip(value)) {
+		value = pyval.Strip(value) // nothing but a reference: the space around it isn't meant
+	}
+	var err error
+	out := refRE.ReplaceAllStringFunc(value, func(m string) string {
+		v, ok := known[refRE.FindStringSubmatch(m)[1]]
+		if !ok {
+			err = Error("The value has a reference to something the app doesn't have.")
+		}
+		return v
+	})
+	return out, err
+}
+
 // CheckHealthPath checks the path of an app's HTTP health check.
 func CheckHealthPath(p string) error {
 	if p == "" {
