@@ -1,3 +1,5 @@
+tests/test_admin_abuse.py
+tests/test_admin_health_diag.py
 tests/test_admin_limits.py
 tests/test_admin_ops_features.py
 tests/test_admin_settings_defaults.py
@@ -36,7 +38,9 @@ tests/test_cron_jobs.py
 tests/test_custom_domains.py
 tests/test_custom_domains_more.py
 tests/test_db_ca_cert.py
+tests/test_db_flavor.py
 tests/test_db_scaling.py
+tests/test_db_server_check.py
 tests/test_deploy_hook.py
 tests/test_egress_bandwidth.py
 tests/test_env_refs.py
@@ -97,6 +101,7 @@ tests/test_rotation_repair.py
 tests/test_sec_2026_11_10.py
 tests/test_sec_artex.py
 tests/test_sec_cookie_prefix.py
+tests/test_security_alerts.py
 tests/test_sensitive_paths.py
 tests/test_sleep_wake.py
 tests/test_spa_navigation.py

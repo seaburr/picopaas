@@ -70,6 +70,8 @@ var bodies = map[string]string{
 	"PATCH /apps/{app_id}/notifications/{channel_id}": `{"name":"other","url":"https://hooks.example.com/y","events":["oom"],"enabled":true}`,
 	"POST /hooks/deploy/{token}":                      `{"tag":"2"}`,
 	"POST /hooks/deploy":                              `{"digest":"sha256:x"}`,
+	"POST /admin/db-servers":                          `{"name":"new","host":"db2","port":3307,"engine":"mysql","flavor":"self-managed","admin_user":"root","admin_password":"not-the-password","max_databases":5,"ca_cert":""}`,
+	"PATCH /admin/db-servers/{server_id}":             `{"status":"active","flavor":"self-managed","max_databases":9,"admin_password":"not-the-password-2","ca_cert":null}`,
 	"PATCH /admin/apps/{app_id}/resources":            `{"cpu_limit_m":300,"mem_limit_mi":400,"egress_mbit":null}`,
 }
 
@@ -84,9 +86,18 @@ var queries = map[string][]string{
 	"GET /apps/{app_id}/pods/{pod}/events":    {"format"},
 	"GET /apps/{app_id}/jobs/{job_id}/logs":   {"tail"},
 	"GET /apps/{app_id}/runs/{run_id}/logs":   {"tail"},
+	"GET /admin/security-alerts":              {"status"},
+	"GET /admin/abuse/apps":                   {"status"},
+	"GET /admin/health/logs":                  {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
+	"GET /admin/health/logs/download":         {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
 }
 
-var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": hookToken, "{job_id}": "1", "{run_id}": "1", "{channel_id}": "2", "{event_id}": "1", "{kind}": "event", "{pod}": "web"}
+const oneLog = "namespace=traefik&pod=t-0&container=traefik"
+
+// needed are the query parameters without which a route does nothing. A later one of the same name counts.
+var needed = map[string]string{"GET /admin/health/logs": oneLog + "&", "GET /admin/health/logs/download": oneLog + "&"}
+
+var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": hookToken, "{job_id}": "1", "{run_id}": "1", "{channel_id}": "2", "{event_id}": "1", "{kind}": "event", "{pod}": "web", "{alert_id}": "1", "{server_id}": "1"}
 
 func fillPath(path string) string {
 	for k, v := range ids {
@@ -172,6 +183,7 @@ func newAttack(t testing.TB) *attack {
 	c.exec("UPDATE users SET status = 'active'")
 	c.oversight()
 	c.deployed()
+	c.flagged()
 	c.exec("INSERT INTO project_members (project_id, user_id, role, added_at) VALUES (50, 1, 'owner', '2026-01-01 00:00:00')")
 	c.exec("UPDATE projects SET app_limit = 90 WHERE id = 50")
 	a.want = a.state()
@@ -272,7 +284,7 @@ func attackRoutes(t *testing.T, routes []route) {
 			}
 			for _, q := range queries[route] {
 				a.ready()
-				a.send(name+" as "+q, r.method, fillPath(r.path)+"?"+q+"="+escape(p), body, as...)
+				a.send(name+" as "+q, r.method, fillPath(r.path)+"?"+needed[route]+q+"="+escape(p), body, as...)
 			}
 			if body != "" {
 				for _, b := range attacked(t, body, p) {

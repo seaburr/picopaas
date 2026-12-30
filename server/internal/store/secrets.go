@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 )
 
@@ -66,8 +67,8 @@ func (db *DB) SyncDBServer(ctx context.Context, s DBServer, flavor bool, same fu
 				return err
 			}
 		}
-		_, err := db.ExecContext(ctx, "INSERT INTO db_servers (name, engine, host, port, admin_user, admin_password_encrypted, max_databases, status, ca_cert, flavor, created_at) "+
-			"VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)", s.Name, s.Engine, s.Host, s.Port, s.User, s.Token, s.Room, s.CA, s.Flavor, Now())
+		s.Status = "active"
+		_, err := db.AddDBServer(ctx, &s)
 		if err == nil {
 			slog.Info("added the platform's database server", "name", s.Name)
 		} else if IsIntegrity(err) { // another replica did
@@ -96,4 +97,46 @@ func (db *DB) SyncDBServer(ctx context.Context, s DBServer, flavor bool, same fu
 		slog.Info("updated the platform's database server", "name", s.Name)
 	}
 	return err
+}
+
+// AddDBServer returns the new server's id. A name that is taken is an error that IsIntegrity knows.
+func (db *DB) AddDBServer(ctx context.Context, s *DBServer) (int64, error) {
+	return db.Insert(ctx, db, "INSERT INTO db_servers (name, engine, host, port, admin_user, admin_password_encrypted, max_databases, status, ca_cert, flavor, created_at) "+
+		"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", s.Name, s.Engine, s.Host, s.Port, s.User, s.Token, s.Room, s.Status, s.CA, s.Flavor, Now())
+}
+
+// ServerChange has what to change of a database server; nil stays as it is.
+type ServerChange struct {
+	Status, Flavor, Token *string
+	Room                  *int64
+	CA                    *sql.NullString
+}
+
+func (db *DB) ChangeDBServer(ctx context.Context, id int64, c ServerChange) error {
+	return db.Tx(ctx, func(tx *Tx) (err error) {
+		set := func(change bool, query literal, value any) {
+			if change && err == nil {
+				_, err = tx.ExecContext(ctx, query, value, id)
+			}
+		}
+		set(c.Status != nil, "UPDATE db_servers SET status = ? WHERE id = ?", c.Status)
+		set(c.Flavor != nil, "UPDATE db_servers SET flavor = ? WHERE id = ?", c.Flavor)
+		set(c.Token != nil, "UPDATE db_servers SET admin_password_encrypted = ? WHERE id = ?", c.Token)
+		set(c.Room != nil, "UPDATE db_servers SET max_databases = ? WHERE id = ?", c.Room)
+		if c.CA != nil {
+			set(true, "UPDATE db_servers SET ca_cert = ? WHERE id = ?", *c.CA)
+		}
+		return err
+	})
+}
+
+// DeleteDBServer forgets a server, unless there are databases on it: then it returns how many.
+func (db *DB) DeleteDBServer(ctx context.Context, id int64) (databases int, err error) {
+	return databases, db.Tx(ctx, func(tx *Tx) error {
+		if databases, err = Count(ctx, tx, "SELECT COUNT(*) FROM app_databases WHERE db_server_id = ?", id); err != nil || databases > 0 {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM db_servers WHERE id = ?", id)
+		return err
+	})
 }

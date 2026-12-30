@@ -8,7 +8,7 @@ seconds=${1:-20} parallel=${JOBS:-3}
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 targets=() pids=() failed=0
 while read -r file name; do targets+=("$(dirname "$file") $name"); done < <(grep -roE --include='*_test.go' '^func Fuzz[A-Za-z]+' internal | sed 's/:func / /')
-[ "${#targets[@]}" -ge 16 ] || { echo "only ${#targets[@]} fuzz targets found"; exit 1; }
+[ "${#targets[@]}" -ge 17 ] || { echo "only ${#targets[@]} fuzz targets found"; exit 1; }
 n=0
 for t in "${targets[@]}"; do
   read -r dir name <<<"$t"

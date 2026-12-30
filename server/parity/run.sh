@@ -23,13 +23,13 @@ if [ "${1:-}" = mysql ]; then
   db=$(port)
   docker run -d --name "$box" -e MYSQL_ALLOW_EMPTY_PASSWORD=1 -p "127.0.0.1:$db:3306" mysql:8.4 >/dev/null
   for _ in $(seq 90); do docker exec "$box" mysql -h127.0.0.1 -uroot -e 'select 1' >/dev/null 2>&1 && break; sleep 1; done
-  docker exec "$box" mysql -h127.0.0.1 -uroot -e 'create database py; create database go; create database py2; create database go2'
+  docker exec "$box" mysql -h127.0.0.1 -uroot -e 'create database py; create database go; create database py2; create database go2; create database py3; create database go3'
   base="mysql+pymysql://root@127.0.0.1:$db/" end=
 elif [ "${1:-}" = postgres ]; then
   db=$(port)
   docker run -d --name "$box" -e POSTGRES_HOST_AUTH_METHOD=trust -p "127.0.0.1:$db:5432" postgres:17 >/dev/null
   for _ in $(seq 90); do docker exec "$box" pg_isready -h127.0.0.1 -q && break; sleep 1; done
-  for d in py go py2 go2; do docker exec "$box" createdb -U postgres "$d"; done
+  for d in py go py2 go2 py3 go3; do docker exec "$box" createdb -U postgres "$d"; done
   base="postgresql+psycopg://postgres@127.0.0.1:$db/" end=
 else
   base="sqlite:///$work/" end=.db
@@ -42,7 +42,7 @@ if [ "${1:-}" = postgres ]; then
   for u in "$py_url" "$go_url"; do tables "$u"; done
 fi
 for u in "$py_url" "$go_url"; do DATABASE_URL=$u .venv/bin/alembic "${upgrade[@]}" >"$work/alembic.log" 2>&1 || { tail -20 "$work/alembic.log"; exit 1; }; done
-(cd server && go build -tags parity -o "$work/api" ./cmd/api && go build -o "$work/cluster" ./parity/cluster && go test -c -o "$work/reconcile" ./internal/reconciler)
+(cd server && go build -tags parity -o "$work/api" ./cmd/api && go build -o "$work/cluster" ./parity/cluster && go test -c -o "$work/reconcile" ./internal/reconciler && go test -c -o "$work/alerts" ./internal/alerts)
 
 # The reconcilers, on databases of their own, while the servers are compared
 {
@@ -50,6 +50,10 @@ for u in "$py_url" "$go_url"; do DATABASE_URL=$u .venv/bin/alembic "${upgrade[@]
     env BACKUPS_ENABLED=1 BACKUP_KEY_SCOPED=1 BACKUP_BUCKET=b BACKUP_REGION=nyc3 BACKUP_ACCESS_KEY_ID=k BACKUP_SECRET_ACCESS_KEY=not-the-password PG_EGRESS_CIDR=10.9.0.0/16 \
       .venv/bin/python -W ignore server/parity/reconcile.py "${base}py2$end" "${base}go2$end" "$work/reconcile" "${ROUNDS:-60}"
 } >"$work/reconcile.log" 2>&1 & reconcile=$!; pids+=("$reconcile")
+{
+  tables "${base}py3$end" && tables "${base}go3$end" &&
+    .venv/bin/python -W ignore server/parity/alerts.py "${base}py3$end" "${base}go3$end" "$work/alerts" "${ROUNDS:-60}"
+} >"$work/alerts.log" 2>&1 & alerts=$!; pids+=("$alerts")
 
 p=$(port) g=$(port) pk=$(port) gk=$(port)
 # a cluster for each, with the same in it. Python's client takes its address from a file
@@ -61,5 +65,7 @@ KUBE_API_URL=$GO_CLUSTER DATABASE_URL=$go_url "$work/api" -addr "127.0.0.1:$g" >
 logs() { [ -z "${KEEP_LOGS:-}" ] || cp "$work"/*.log "$KEEP_LOGS"; for l in py go; do echo "--- $l log"; tail -5 "$work/$l.log"; done; exit 1; }
 for x in "$p" "$g"; do curl -s -o /dev/null --retry 40 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$x/healthz" || logs; done
 .venv/bin/python server/parity/parity.py "http://127.0.0.1:$p" "http://127.0.0.1:$g" "$py_url" "$go_url" || logs
-wait "$reconcile" || { tail -40 "$work/reconcile.log"; exit 1; }
-tail -1 "$work/reconcile.log" | cut -d';' -f1
+for l in reconcile alerts; do
+  wait "${!l}" || { tail -40 "$work/$l.log"; exit 1; }
+  tail -1 "$work/$l.log" | cut -d';' -f1
+done

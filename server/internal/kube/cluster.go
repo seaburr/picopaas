@@ -3,6 +3,7 @@ package kube
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -231,6 +232,16 @@ type Traffic struct{ In, Out int64 }
 type Kubelets struct {
 	Port int
 	HTTP *http.Client
+}
+
+// Kubelets returns how to ask the nodes of this cluster. Without check, their certificates aren't verified, for clusters where
+// the CA doesn't sign them.
+func (c *Client) Kubelets(check bool) Kubelets {
+	t := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: !check}
+	if own, ok := c.http.Transport.(*http.Transport); ok {
+		t.RootCAs = own.TLSClientConfig.RootCAs
+	}
+	return Kubelets{10250, &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{TLSClientConfig: t}}}
 }
 
 // NetworkTotals asks every node for the traffic of the apps on it, by namespace. One node that doesn't answer is an error:

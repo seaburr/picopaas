@@ -71,7 +71,7 @@ var sideTables = []string{"auth_throttle", "audit_log", "security_alerts"}
 func snapshot(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "kaisen_builds", "security_alerts", "notification_outbox", "notification_channels", "app_jobs", "app_runs"} {
+	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "kaisen_builds", "security_alerts", "notification_outbox", "notification_channels", "app_jobs", "app_runs", "db_servers"} {
 		rows, err := db.Query("SELECT * FROM " + table)
 		if err != nil {
 			t.Fatal(err)
@@ -231,6 +231,20 @@ func TestDatabaseFailures(t *testing.T) {
 		{"DELETE", "/admin/apps/50/platform-host", "", "admin", 200},
 		{"PUT", "/admin/apps/50/replicas", `{"replicas":2}`, "admin", 200},
 		{"PATCH", "/admin/apps/50/resources", `{"cpu_limit_m":300}`, "admin", 200},
+		{"GET", "/admin/security-alerts?status=all", "", "admin", 200},
+		{"GET", "/admin/security-alerts/summary", "", "admin", 200},
+		{"POST", "/admin/security-alerts/1/acknowledge", "", "admin", 200},
+		{"GET", "/admin/abuse/summary", "", "admin", 200},
+		{"GET", "/admin/abuse/apps", "", "admin", 200},
+		{"GET", "/admin/abuse/apps/50", "", "admin", 200},
+		{"POST", "/admin/abuse/apps/50/acknowledge-all", "", "admin", 200},
+		{"GET", "/admin/db-servers", "", "admin", 200},
+		{"POST", "/admin/db-servers", bodies["POST /admin/db-servers"], "admin", 201},
+		{"PATCH", "/admin/db-servers/1", bodies["PATCH /admin/db-servers/{server_id}"], "admin", 200},
+		{"DELETE", "/admin/db-servers/2", "", "admin", 204},
+		{"GET", "/admin/health/logs/pods", "", "admin", 200},
+		{"GET", "/admin/health/logs?" + oneLog, "", "admin", 200},
+		{"GET", "/admin/health/logs/download?" + oneLog, "", "admin", 200},
 	}
 	root := strings.Repeat("root-key-for-tests-", 2)
 	for _, call := range calls {
@@ -255,10 +269,12 @@ func TestDatabaseFailures(t *testing.T) {
 					map[bool]string{true: "member", false: "owner"}[call.body == `{"role":"owner"}`], store.Now())
 				c.exec("INSERT INTO project_invites (project_id, token_hash, role, invited_by, created_at, expires_at) VALUES (3, ?, 'member', 1, ?, '2099-01-01 00:00:00')",
 					tokenHash("open-invite"), store.Now())
-				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") || strings.HasPrefix(call.path, "/hooks") {
+				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") || strings.HasPrefix(call.path, "/hooks") || strings.HasPrefix(call.path, "/admin/security") || strings.HasPrefix(call.path, "/admin/db") ||
+					strings.HasPrefix(call.path, "/admin/health") {
 					c.oversight()
 					if call.path != "/apps/spec" { // a spec can't take a database away
 						c.deployed()
+						c.flagged()
 					}
 					c.exec("UPDATE projects SET app_limit = 9 WHERE id = 50")
 				}
@@ -374,6 +390,8 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"DELETE /admin/apps/50/platform-host":       {"apps"},
 		"PUT /admin/apps/50/replicas":               {"app_events", "apps"},
 		"PATCH /admin/apps/50/resources":            {"apps"},
+		"POST /admin/db-servers":                    {"db_servers"},
+		"PATCH /admin/db-servers/1":                 {"db_servers"},
 	}[method+" "+path]
 	var changed []string
 	for k := range after { // a table that was empty has no entry in before

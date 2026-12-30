@@ -27,7 +27,7 @@ type DBServer struct {
 	Name, Host, User string
 	Token, Engine    string
 	CA               sql.NullString
-	Flavor           string
+	Flavor, Status   string // active, draining or full: only an active one gets new databases
 }
 
 // Database is an app's database. Token is its encrypted password.
@@ -63,10 +63,10 @@ func (v *Version) fields() []any {
 
 const versionsOf = "SELECT id, app_id, digest, image_ref, run_as_uid, created_at FROM app_image_history WHERE "
 
-const serverCols = "s.id, s.port, s.max_databases, s.name, s.host, s.admin_user, s.admin_password_encrypted, s.engine, s.ca_cert, s.flavor"
+const serverCols = "s.id, s.port, s.max_databases, s.name, s.host, s.admin_user, s.admin_password_encrypted, s.engine, s.ca_cert, s.flavor, s.status"
 
 func (s *DBServer) fields() []any {
-	return []any{&s.ID, &s.Port, &s.Room, &s.Name, &s.Host, &s.User, &s.Token, &s.Engine, &s.CA, &s.Flavor}
+	return []any{&s.ID, &s.Port, &s.Room, &s.Name, &s.Host, &s.User, &s.Token, &s.Engine, &s.CA, &s.Flavor, &s.Status}
 }
 
 // DBServers lists the servers that match a condition on s.

@@ -756,7 +756,8 @@ func TestOneLeader(t *testing.T) {
 	defer other.Close()
 	var ran [2]atomic.Int64
 	count := func(i int) []job {
-		return []job{{"panics", 0, time.Millisecond, func(context.Context) error { panic("a bug") }}, {"fails", 0, time.Millisecond, func(context.Context) error { ran[i].Add(1); return errors.New("no") }}}
+		return []job{{name: "panics", every: time.Millisecond, run: func(context.Context) error { panic("a bug") }},
+			{name: "fails", every: time.Millisecond, run: func(context.Context) error { ran[i].Add(1); return errors.New("no") }}}
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	wait := start(ctx, &leader{db: p.db}, count(0))

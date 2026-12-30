@@ -54,6 +54,8 @@ PAGES, GZIP = "the public pages aren't ported yet", "compression isn't ported ye
 COMMIT = "patches SQLAlchemy; TestRotationThatCannotBeStored covers it"
 CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
 NOT_HERE = {
+    "test_patch_invalidates_health_cache": "reaches into Python's cache; TestDatabaseServers and TestServerHealth cover it",
+    "test_diag_log_read_exceptions_map_to_status[exc0-403]": "Go checks the namespace before it asks the cluster; TestPlatformLogs covers it",
     "test_db_rotation_commit_failure_leaves_mysql_untouched": COMMIT,
     "test_storage_rotation_commit_failure_discards_new_key": COMMIT,
     "test_storage_rotation_commit_and_discard_both_fail_old_key_still_valid": COMMIT,
@@ -149,7 +151,7 @@ def _ask(service, method, args):
     from app import dependencies
     from app.main import app
     from app.routers import apps
-    known = {"notifier": dependencies.get_notifier, "resolver": dependencies.get_notify_resolver, "kube": dependencies.get_kube, "registry": dependencies.get_registry, "store": apps.get_object_store}
+    known = {"notifier": dependencies.get_notifier, "resolver": dependencies.get_notify_resolver, "kube": dependencies.get_kube, "checker": dependencies.get_db_server_checker, "registry": dependencies.get_registry, "store": apps.get_object_store}
     of = known.get(service, apps.get_mysql_admin_factory)
     fake = app.dependency_overrides.get(of, _registry if service == "registry" else of)()
     if service in ("mysql", "pg"):
@@ -160,6 +162,8 @@ def _ask(service, method, args):
             return {"Listed": r["listed"], "Killed": r["killed"], "Failed": r["failed"], "ListFailed": r["list_error"], "Path": r.get("path", "")}
     if method == "resolve":
         return fake(args[0])
+    if service == "checker":
+        return fake.check(**args[0])
     if method == "post":
         return fake.post(args[0], args[1].encode(), args[2])
     if method == "delete_key":
@@ -174,6 +178,8 @@ def _ask(service, method, args):
         return r and {"CPUM": r.get("cpu_m", 0), "MemMi": r.get("mem_mi", 0), "EphemeralMi": r.get("ephemeral_mi", 0), "Pods": r.get("pods", 0)}
     if method == "pod_infos":
         return [_pod(i) for i in r]
+    if method == "platform_pods":
+        return [{k.capitalize(): v for k, v in p.items()} for p in r]
     if method == "pod_logs":
         return {"Pod": r.pod, "Lines": r.lines, "Note": r.note, "Pods": [_pod(i) for i in r.pod_info],
                 "Sections": [{"Pod": x.pod, "Lines": x.lines, "Note": x.note, "Restarts": x.restarts} for x in r.sections]}
@@ -185,7 +191,7 @@ def _ask(service, method, args):
         return {"Size": r["size_bytes"], "Objects": r["objects"], "Top": [{"Name": p["prefix"], "Size": p["size_bytes"], "Objects": p["objects"]} for p in r["top_prefixes"]]}
     if service == "store" and method in ("rotate_key", "set_read_only"):
         return _creds(r)
-    return r if method in ("job_logs", "resolve_digest", "db_size_bytes", "bucket_size_bytes", "delete_objects", "presign") else None
+    return r if method in ("job_logs", "platform_log", "resolve_digest", "db_size_bytes", "bucket_size_bytes", "delete_objects", "presign") else None
 
 
 class Fakes(BaseHTTPRequestHandler):
@@ -278,12 +284,15 @@ def db_session():
 @pytest.fixture()
 def make_client(db_session):
     from app.db import get_db
+    from app.dependencies import get_db_server_checker
     from app.main import app
+    from app.providers.fake import FakeDbServerChecker
     clients = []
 
     def _db():
         yield db_session
 
+    app.dependency_overrides[get_db_server_checker] = lambda: FakeDbServerChecker()
     app.dependency_overrides[get_db] = _db  # some helpers in conftest reach the session through this
 
     def make():
@@ -327,7 +336,7 @@ def monkeypatch(monkeypatch):
 @pytest.fixture(autouse=True)
 def _go_settings_cache(request):
     """Tests that write settings rows drop Python's cache; do the same for the Go server's."""
-    if why := NOT_HERE.get(request.node.name.split("[")[0]):
+    if why := NOT_HERE.get(request.node.name) or NOT_HERE.get(request.node.name.split("[")[0]):
         pytest.skip(f"go: {why}")
     real = platform_settings.invalidate
 

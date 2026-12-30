@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/seaburr/picopaas/server/internal/alerts"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
 
@@ -20,12 +21,17 @@ const (
 	noticesAfter = 40 * time.Second
 	noticesEvery = 20 * time.Second
 	noticesKept  = 7 * 24 * time.Hour
+
+	sampleAfter = 45 * time.Second
+	alertsAfter = 90 * time.Second
+	flowsAfter  = 2 * time.Minute
 )
 
 type job struct {
 	name         string
 	after, every time.Duration
 	run          func(context.Context) error
+	everywhere   bool // not only in the process that leads
 }
 
 // leader makes sure that only one process does this work.
@@ -60,19 +66,27 @@ func (l *leader) release() {
 // Start runs the background jobs until ctx ends, and returns a function that waits for them to finish.
 func (r *Reconciler) Start(ctx context.Context) (wait func()) {
 	w := &r.cfg.Work
-	jobs := []job{{"reconcile", passEvery, passEvery, r.Pass}, {"database limits", 0, w.DBQuotaEvery, r.CheckDatabases},
-		{"bucket limits", 0, w.StorageQuotaEvery, r.CheckBuckets}, {"images", imagesAfter, w.ImageWatchEvery, r.WatchImages},
-		{"notifications", noticesAfter, noticesEvery, r.Deliver}, {"old notifications", time.Hour, time.Hour, func(ctx context.Context) error {
-			return store.PurgeNotices(ctx, r.db, noticesKept)
-		}}}
+	jobs := []job{{name: "reconcile", after: passEvery, every: passEvery, run: r.Pass}, {name: "database limits", every: w.DBQuotaEvery, run: r.CheckDatabases},
+		{name: "bucket limits", every: w.StorageQuotaEvery, run: r.CheckBuckets}, {name: "images", after: imagesAfter, every: w.ImageWatchEvery, run: r.WatchImages},
+		{name: "notifications", after: noticesAfter, every: noticesEvery, run: r.Deliver},
+		{name: "old notifications", after: time.Hour, every: time.Hour, run: func(ctx context.Context) error { return store.PurgeNotices(ctx, r.db, noticesKept) }},
+		{name: "health", every: healthKept, everywhere: true, run: func(ctx context.Context) error { r.refresh(ctx); return nil }},
+		{name: "samples", after: sampleAfter, every: w.SampleEvery, run: r.Sample}, {name: "security alerts", after: alertsAfter, every: alerts.Every, run: r.Alerts}}
 	if w.AuditRetention > 0 {
-		jobs = append(jobs, job{"audit log", purgeAfter, purgeEvery, func(ctx context.Context) error {
+		jobs = append(jobs, job{name: "audit log", after: purgeAfter, every: purgeEvery, run: func(ctx context.Context) error {
 			n, err := r.db.PurgeAudit(ctx, store.At(time.Now().Add(-w.AuditRetention)))
 			slog.Info("purged the audit log", "rows", n)
 			return err
 		}})
 	}
-	return start(ctx, &leader{db: r.db}, jobs)
+	l := &leader{db: r.db}
+	if w.FlowRelay == "" {
+		return start(ctx, l, jobs)
+	}
+	var feed sync.WaitGroup
+	feed.Go(func() { r.flows.Run(ctx, l.leads) })
+	stopped := start(ctx, l, append(jobs, job{name: "network flows", after: flowsAfter, every: alerts.Every, run: r.checkFlows}))
+	return func() { feed.Wait(); stopped() }
 }
 
 func start(ctx context.Context, l *leader, jobs []job) (wait func()) {
@@ -87,7 +101,7 @@ func start(ctx context.Context, l *leader, jobs []job) (wait func()) {
 					return
 				case <-next.C:
 				}
-				if l.leads(ctx) {
+				if j.everywhere || l.leads(ctx) {
 					j.once(ctx)
 				}
 				next.Reset(j.every)

@@ -15,9 +15,11 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/seaburr/picopaas/server/internal/alerts"
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
 	"github.com/seaburr/picopaas/server/internal/fernet"
+	"github.com/seaburr/picopaas/server/internal/hubble"
 	"github.com/seaburr/picopaas/server/internal/kube"
 	"github.com/seaburr/picopaas/server/internal/manifests"
 	"github.com/seaburr/picopaas/server/internal/netsafe"
@@ -51,6 +53,7 @@ type JobCluster interface {
 type Deps struct {
 	Kube      *kube.Client
 	Jobs      JobCluster // nil = Kube
+	Snapshots Snapshots  // nil = Kube
 	Notify    notify.Client
 	Databases func(dbadmin.Server) dbadmin.Admin
 	Objects   objectstore.Store // nil when the platform has none
@@ -70,6 +73,11 @@ type Reconciler struct {
 	limits *resources.Rules
 	box    *fernet.Box
 	inside inside
+
+	health   health
+	kubelets kube.Kubelets
+	watch    *alerts.Watch
+	flows    *hubble.Feed
 }
 
 // New makes a Reconciler. Nothing runs until Start or Pass.
@@ -78,10 +86,19 @@ func New(cfg *config.Config, db *store.DB, box *fernet.Box, d Deps) *Reconciler 
 	if d.Jobs == nil {
 		d.Jobs = d.Kube
 	}
+	if d.Snapshots == nil {
+		d.Snapshots = d.Kube
+	}
 	if d.Notify == nil {
 		d.Notify = notify.New(netsafe.Dialer{})
 	}
 	r := &Reconciler{Deps: d, cfg: cfg, db: db, set: set, limits: &resources.Rules{Settings: set, Config: cfg}, box: box}
+	r.health.servers = map[int64]*ServerHealth{}
+	if d.Kube != nil {
+		r.kubelets = d.Kube.Kubelets(cfg.Work.KubeletTLS)
+	}
+	r.watch = &alerts.Watch{DB: db, Config: cfg, Limits: r.limits}
+	r.flows = &hubble.Feed{Counts: alerts.NewFlows(), Relay: hubble.New(cfg.Work.FlowRelay)}
 	r.inside = inside{resolve: d.Resolve, known: map[string]answer{}}
 	if d.Resolve == nil {
 		r.inside.resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
@@ -466,8 +483,6 @@ func (r *Reconciler) look(ctx context.Context, d *store.Deploy, jobs, force bool
 	return r.db.Running(ctx, d) // its digest may have become known only now
 }
 
-// connections sets the connection limit of an app's database user when it isn't what it should be: after the user was
-// created, and after the limit was changed.
 // SetConnections gives an app's database user the connection limit that the app has now.
 func (r *Reconciler) SetConnections(ctx context.Context, id int64) error {
 	d, err := r.load(ctx, id)
@@ -477,6 +492,8 @@ func (r *Reconciler) SetConnections(ctx context.Context, id int64) error {
 	return err
 }
 
+// connections sets the connection limit of an app's database user when it isn't what it should be: after the user was
+// created, and after the limit was changed.
 func (r *Reconciler) connections(ctx context.Context, d *store.Deploy) {
 	b, limit := d.Database, r.limits.Effective(ctx, d.App).DBConnections
 	if b == nil || !d.WantDB || b.Limit.Valid && b.Limit.Int64 == limit {

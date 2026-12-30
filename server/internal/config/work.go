@@ -20,8 +20,11 @@ type Work struct {
 	Storage                         Storage
 	DBQuotaEvery, StorageQuotaEvery time.Duration
 	ImageWatchEvery, AuditRetention time.Duration
-	Backups, VolumeBackups          bool   // set up, and allowed to put their key into apps' namespaces
-	BackupEndpoint                  string // URL
+	SampleEvery                     time.Duration // of what apps use
+	Traffic, KubeletTLS             bool          // measure what apps send and receive, and check the nodes' certificates for that
+	FlowRelay                       string        // address of the Hubble relay; "" = don't watch what apps connect to
+	Backups, VolumeBackups          bool          // set up, and allowed to put their key into apps' namespaces
+	BackupEndpoint                  string        // URL
 }
 
 // Storage says how to reach the object store: DigitalOcean with a region and a token, or Garage with the rest.
@@ -49,7 +52,11 @@ func loadWork(provider string, str func(k, def string) string, num func(string, 
 		DBQuotaEvery: seconds("DB_QUOTA_POLL_SECONDS", 60), StorageQuotaEvery: seconds("STORAGE_QUOTA_POLL_SECONDS", 300),
 		ImageWatchEvery: time.Duration(num("IMAGE_WATCH_MINUTES", 10)) * time.Minute,
 		AuditRetention:  time.Duration(num("AUDIT_RETENTION_DAYS", 90)) * 24 * time.Hour,
-		BackupEndpoint:  strings.TrimRight(str("BACKUP_ENDPOINT", ""), "/"),
+		SampleEvery:     seconds("METRICS_SAMPLE_SECONDS", 60), Traffic: str("ABUSE_TRAFFIC_ENABLED", "0") == "1", KubeletTLS: str("ABUSE_KUBELET_TLS_VERIFY", "1") != "0",
+		BackupEndpoint: strings.TrimRight(str("BACKUP_ENDPOINT", ""), "/"),
+	}
+	if str("ABUSE_FLOWS_ENABLED", "0") == "1" {
+		w.FlowRelay = str("ABUSE_FLOWS_RELAY_ADDR", "hubble-relay.kube-system.svc:80")
 	}
 	if provider == "generic" {
 		w.Storage.Region, w.Storage.AdminURL = str("OBJECT_STORE_REGION", "garage"), str("GARAGE_ADMIN_URL", "")
@@ -59,7 +66,8 @@ func loadWork(provider string, str func(k, def string) string, num func(string, 
 	if w.PGHardRatio, err = strconv.ParseFloat(strings.TrimSpace(raw), 64); err != nil || !(w.PGHardRatio >= 1) {
 		return w, fmt.Errorf("PG_HARD_CAP_RATIO must be a number of at least 1 (got %q)", raw)
 	}
-	for name, every := range map[string]time.Duration{"DB_QUOTA_POLL_SECONDS": w.DBQuotaEvery, "STORAGE_QUOTA_POLL_SECONDS": w.StorageQuotaEvery, "IMAGE_WATCH_MINUTES": w.ImageWatchEvery} {
+	for name, every := range map[string]time.Duration{"DB_QUOTA_POLL_SECONDS": w.DBQuotaEvery, "STORAGE_QUOTA_POLL_SECONDS": w.StorageQuotaEvery, "IMAGE_WATCH_MINUTES": w.ImageWatchEvery,
+		"METRICS_SAMPLE_SECONDS": w.SampleEvery} {
 		if every <= 0 {
 			return w, fmt.Errorf("%s must be at least 1", name)
 		}

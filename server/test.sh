@@ -28,7 +28,7 @@ for _ in $(seq 90); do
   sleep 1
 done
 pkgs=$(go list ./internal/... | grep -vE 'storetest|registrytest|kubetest|servicetest' | paste -sd, -)
-db=(./internal/httpapi ./internal/store ./internal/ratelimit ./internal/reconciler)
+db=(./internal/alerts ./internal/httpapi ./internal/store ./internal/ratelimit ./internal/reconciler)
 run() { # name, packages...
   local name=$1 code=0; shift
   go test -count=1 -cover -coverpkg="$pkgs" "${flags[@]+"${flags[@]}"}" "$@" -args -test.gocoverdir="$work/$name" >"$work/$name.txt" 2>&1 || code=$?

@@ -10,10 +10,15 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net"
 	"os"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
+
+	driver "github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -37,6 +42,8 @@ type Admin interface {
 	Freeze(ctx context.Context, app int64, password string, locked bool) (*Ended, error)
 	Unfreeze(ctx context.Context, app int64) error
 	Health(ctx context.Context) (*Health, error)
+	// Ping signs in. Why says in words what an error of it means.
+	Ping(ctx context.Context) error
 }
 
 // Ended says what became of an app's open sessions.
@@ -156,4 +163,41 @@ func signedBy(pem string) (func(tls.ConnectionState) error, error) {
 		_, err := s.PeerCertificates[0].Verify(o)
 		return err
 	}, nil
+}
+
+// Refusal is an error that people may read as it is.
+type Refusal string
+
+func (r Refusal) Error() string { return string(r) }
+
+// Why says what kept us from signing in to a server. It never repeats what the server or the driver said, because that can
+// have the password in it.
+func Why(err error) string {
+	if r, ok := errors.AsType[Refusal](err); ok {
+		return string(r)
+	}
+	if e, ok := errors.AsType[*driver.MySQLError](err); ok && e.Number == 1045 {
+		return "authentication failed"
+	}
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok && (e.Code == "28P01" || e.Code == "28000") {
+		return "authentication failed"
+	}
+	_, unverified := errors.AsType[*tls.CertificateVerificationError](err)
+	_, unknown := errors.AsType[x509.UnknownAuthorityError](err)
+	_, plain := errors.AsType[tls.RecordHeaderError](err)
+	_, alert := errors.AsType[tls.AlertError](err)
+	_, nowhere := errors.AsType[*net.DNSError](err)
+	wait, waited := errors.AsType[net.Error](err)
+	text := strings.ToLower(err.Error())
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || waited && wait.Timeout():
+		return "connection timed out"
+	case unverified || unknown || plain || alert || strings.Contains(text, "tls") || strings.Contains(text, "x509"):
+		return "TLS handshake failed (check the CA certificate and that the server requires TLS)"
+	case nowhere:
+		return "host name could not be resolved"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection refused"
+	}
+	return "connection failed"
 }

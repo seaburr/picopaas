@@ -94,7 +94,13 @@ func TestReplay(t *testing.T) {
 		}
 	}
 	fill := func(s string) string {
-		return variable.ReplaceAllStringFunc(s, func(m string) string { return vars[strings.Trim(m, "{}")] })
+		return variable.ReplaceAllStringFunc(s, func(m string) string {
+			name := strings.Trim(m, "{}")
+			if minutes, err := strconv.Atoi(strings.TrimPrefix(name, "ago")); err == nil && strings.HasPrefix(name, "ago") {
+				return time.Now().UTC().Add(-time.Duration(minutes) * time.Minute).Format(time.DateTime)
+			}
+			return vars[name]
+		})
 	}
 	for _, st := range steps {
 		if st.Method == "SQL" {

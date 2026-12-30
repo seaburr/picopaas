@@ -237,3 +237,7 @@ func (m *mysql) Health(ctx context.Context) (*Health, error) {
 		return c.QueryRowContext(ctx, "SELECT @@max_connections, (SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.TABLES)").Scan(&h.MaxConnections, &h.DataBytes)
 	})
 }
+
+func (m *mysql) Ping(ctx context.Context) error {
+	return m.admin(ctx, func(c *sql.Conn) error { return c.PingContext(ctx) })
+}

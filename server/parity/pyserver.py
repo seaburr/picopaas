@@ -5,9 +5,10 @@ import os
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-from app.dependencies import get_notifier, get_notify_resolver, get_registry
+from app.dependencies import get_db_server_checker, get_notifier, get_notify_resolver, get_registry
 from app.main import app
 from app.providers.base import MySQLAdminError, NotifyError, ObjectStoreError
+from app.providers.dbcheck import DbServerCheckError
 from app.providers.fake import FakeMySQLAdmin, FakeObjectStore, FakeRegistry
 from app.routers.apps import get_mysql_admin_factory, get_object_store
 
@@ -55,6 +56,12 @@ def post(url, body, headers):
     return status
 
 
+def check(*, host, port, user, **_):
+    if why := KNOWN["refused"].get(host):
+        raise DbServerCheckError(f"Couldn't connect to {host}:{port} as {user}: {why}")
+
+
+app.dependency_overrides[get_db_server_checker] = lambda: SimpleNamespace(check=check)
 app.dependency_overrides[get_notifier] = lambda: SimpleNamespace(post=post)
 app.dependency_overrides[get_notify_resolver] = lambda: lambda host: KNOWN["names"].get(host, [])
 app.dependency_overrides[get_registry] = registry

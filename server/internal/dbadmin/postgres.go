@@ -195,3 +195,7 @@ func (p *postgres) Health(ctx context.Context) (*Health, error) {
 	h.MostConnected = h.Connected
 	return h, err
 }
+
+func (p *postgres) Ping(ctx context.Context) error {
+	return p.admin(ctx, func(c *pgx.Conn) error { return c.Ping(ctx) })
+}

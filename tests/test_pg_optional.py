@@ -96,11 +96,11 @@ def test_me_and_templates_reflect_missing_pg(user, db_session):
 
 
 def test_delete_server_204_and_audit(user, db_session):
-    s = _server(db_session)
-    r = user.delete(f"/admin/db-servers/{s.id}")
+    sid = _server(db_session).id
+    r = user.delete(f"/admin/db-servers/{sid}")
     assert r.status_code == 204
     db_session.expire_all()
-    assert db_session.get(models.DbServer, s.id) is None
+    assert db_session.get(models.DbServer, sid) is None
     assert any(a["action"] == "db_server.delete" for a in user.get("/admin/audit").json())
     assert user.post("/apps", json=_app_body("pg")).status_code == 422
 
@@ -159,7 +159,7 @@ def test_spec_new_mysql_no_server_and_pg_no_db_ok(user):
 
 def test_delete_server_blocked_only_while_referenced(user, db_session):
     s = _server(db_session)
-    other = _server(db_session, name="pg2")
+    other = _server(db_session, name="pg2").id
     uid = db_session.query(models.User).one().id
     a = models.App(owner_id=uid, name="live", hostname="live-1", image="i", port=80, want_db=True, db_engine="pg")
     db_session.add(a)
@@ -168,8 +168,8 @@ def test_delete_server_blocked_only_while_referenced(user, db_session):
     db_session.commit()
     r = user.delete(f"/admin/db-servers/{s.id}")
     assert r.status_code == 409 and "1 app database" in r.json()["detail"]
-    assert user.delete(f"/admin/db-servers/{other.id}").status_code == 204  # unreferenced one is fine
-    assert user.delete(f"/admin/db-servers/{other.id}").status_code == 404
+    assert user.delete(f"/admin/db-servers/{other}").status_code == 204  # unreferenced one is fine
+    assert user.delete(f"/admin/db-servers/{other}").status_code == 404
 
 
 def test_delete_server_with_admin_api_key_and_user_key(make_client, user, db_session):

@@ -384,7 +384,7 @@ func (s *Server) keyStopGate(r *request) error {
 	if blocked {
 		msg = fmt.Sprintf("An admin API key tried to stop more than its hourly limit (%d stop actions in the last hour).", done+1)
 	}
-	if err := s.db.RaiseAlert(ctx, store.Alert{Kind: "admin_key_stop", Severity: "high", Key: fmt.Sprintf("admin_key_stop:%d", r.keyID), Message: msg,
+	if _, err := s.db.RaiseAlert(ctx, store.Alert{Kind: "admin_key_stop", Severity: "high", Key: fmt.Sprintf("admin_key_stop:%d", r.keyID), Message: msg,
 		SubjectType: "api_key", SubjectID: fmt.Sprint(r.keyID), First: now, Last: now,
 		Evidence: pyjson.Obj{{K: "stop_actions_last_hour", V: done + 1}, {K: "admin_id", V: r.user.ID}, {K: "blocked", V: blocked}}}); err != nil {
 		slog.Error("security alert failed", "kind", "admin_key_stop", "err", err) // never blocks the stop itself

@@ -3,6 +3,7 @@ package pyval
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -94,4 +95,19 @@ func mustJSON(t *testing.T, s string) any {
 		t.Fatal(err)
 	}
 	return v
+}
+
+// TestPositive: pydantic words "more than 0" in another way than a minimum.
+func TestPositive(t *testing.T) {
+	for raw, want := range map[string]string{"n=1": "", "n=0": "Input should be greater than 0", "n=-5": "Input should be greater than 0", "n=101": "Input should be less than or equal to 100"} {
+		m := Query(raw)
+		n, ok := m.Int("n", true, false, Positive, 100)
+		said := ""
+		if errs, _ := m.Done().(Errors); len(errs) == 1 {
+			said = fmt.Sprint(errs.Detail()[0])
+		}
+		if ok != (want == "") || ok && n != 1 || !strings.Contains(said, want) {
+			t.Errorf("%s: %d, %v, %s", raw, n, ok, said)
+		}
+	}
 }

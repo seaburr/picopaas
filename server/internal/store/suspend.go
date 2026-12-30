@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/pyjson"
@@ -159,13 +160,13 @@ var severity = map[string]int{"low": 0, "medium": 1, "high": 2}
 
 // RaiseAlert merges into the open alert with the same key, or opens one. Evidence that isn't newer than what the open or
 // an acknowledged alert has already seen changes nothing.
-func (db *DB) RaiseAlert(ctx context.Context, a Alert) error {
+func (db *DB) RaiseAlert(ctx context.Context, a Alert) (raised bool, err error) {
 	evidence, err := pyjson.Marshal(a.Evidence, pyjson.Default)
 	if err != nil {
-		return err
+		return false, err
 	}
 	msg, last := Cut(a.Message, 255), At(a.Last)
-	return db.Tx(ctx, func(tx *Tx) error {
+	err = db.Tx(ctx, func(tx *Tx) error {
 		type open struct {
 			id       int64
 			seen     Time
@@ -185,6 +186,7 @@ func (db *DB) RaiseAlert(ctx context.Context, a Alert) error {
 			if severity[a.Severity] > severity[sev] {
 				sev = a.Severity
 			}
+			raised = true
 			_, err := tx.ExecContext(ctx, "UPDATE security_alerts SET `count` = `count` + 1, last_seen = ?, message = ?, evidence = ?, severity = ? WHERE id = ?",
 				last, msg, string(evidence), sev, o.id)
 			return err
@@ -196,8 +198,18 @@ func (db *DB) RaiseAlert(ctx context.Context, a Alert) error {
 		if acked.Valid && !last.After(acked.Time) {
 			return nil
 		}
+		raised = true
 		_, err = tx.ExecContext(ctx, "INSERT INTO security_alerts (kind, severity, subject_type, subject_id, message, evidence, first_seen, last_seen, "+
 			"`count`, dedupe_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)", a.Kind, a.Severity, a.SubjectType, a.SubjectID, msg, string(evidence), At(a.First), last, a.Key)
 		return err
 	})
+	return raised && err == nil, err
+}
+
+// AckedKey is the key that an alert has once it is acknowledged.
+func AckedKey(a *SecurityAlert) string {
+	if strings.Contains(a.Key, "#ack") {
+		return a.Key
+	}
+	return Cut(fmt.Sprintf("%s#ack%d", a.Key, a.ID), 160)
 }

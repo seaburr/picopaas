@@ -32,6 +32,7 @@ type Services struct {
 	Files   map[string]map[string]int64 // of buckets, by app and name
 	Broken  []string                    // calls that fail, as "name app"
 	Names   map[string][]string         // addresses, by host
+	Refused map[string]string           // why a database server refuses us, by host
 	Answers map[string]int              // statuses of notification channels by path, instead of 200; below 100 nothing answers
 
 	Posted  []byte            `json:"-"` // the last message to a notification channel
@@ -128,11 +129,22 @@ func (c channels) Post(_ context.Context, address string, body []byte, headers m
 }
 
 // Databases is a server for them, whichever is asked for.
-func (s *Services) Databases(dbadmin.Server) dbadmin.Admin { return databases{s: s} }
+func (s *Services) Databases(on dbadmin.Server) dbadmin.Admin { return databases{s: s, on: on} }
 
 type databases struct {
 	dbadmin.Admin // for the calls that no request makes
 	s             *Services
+	on            dbadmin.Server
+}
+
+// Ping is noted as "ping", 0, the host and the password.
+func (d databases) Ping(context.Context) error {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	if why := d.s.Refused[d.on.Host]; why != "" {
+		return dbadmin.Refusal(why)
+	}
+	return d.s.change("ping", 0, d.on.Host, d.on.Password)
 }
 
 func (d databases) SetPassword(_ context.Context, app int64, _ string) error {

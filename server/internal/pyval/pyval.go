@@ -130,7 +130,11 @@ func (m *Model) get(field string, required bool) (any, bool) {
 	m.seen[field] = true
 	v, ok := m.in.Get(field)
 	if !ok && required {
-		m.fail(field, "missing", "Field required", m.in, nil)
+		var in any = m.in
+		if len(m.loc) > 0 && m.loc[0] == "query" {
+			in = nil
+		}
+		m.fail(field, "missing", "Field required", in, nil)
 	}
 	return v, ok
 }
@@ -229,6 +233,9 @@ func (m *Model) Bool(field string, required, nullable bool) (b, ok bool) {
 
 const badInt = "Input should be a valid integer, unable to parse string as an integer"
 
+// Positive is a lower limit for Int: more than 0, which pydantic words in its own way.
+const Positive = math.MinInt64 + 1
+
 // Int reads an integer from lo up to hi (hi 0 = no maximum) with pydantic's lax rules; ok is false when it is absent, null
 // (if nullable) or refused. A number beyond 64 bits comes back as the largest one.
 func (m *Model) Int(field string, required, nullable bool, lo, hi int64) (int64, bool) {
@@ -274,7 +281,10 @@ func (m *Model) Int(field string, required, nullable bool, lo, hi int64) (int64,
 		return 0, false
 	}
 	switch {
-	case n.Cmp(big.NewInt(lo)) < 0:
+	case lo == Positive && n.Sign() <= 0:
+		m.fail(field, "greater_than", "Input should be greater than 0", v, pyjson.Obj{{K: "gt", V: 0}})
+		return 0, false
+	case lo != Positive && n.Cmp(big.NewInt(lo)) < 0:
 		m.fail(field, "greater_than_equal", fmt.Sprintf("Input should be greater than or equal to %d", lo), v, pyjson.Obj{{K: "ge", V: lo}})
 		return 0, false
 	case hi != 0 && hi != math.MaxInt64 && n.Cmp(big.NewInt(hi)) > 0:

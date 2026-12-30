@@ -23,6 +23,8 @@ type Cluster interface {
 	PodInfos(ctx context.Context, namespace string) ([]kube.PodInfo, error)
 	PodLogs(ctx context.Context, namespace string, tail int, pod string) (*kube.Logs, error)
 	PodEvents(ctx context.Context, namespace, pod string) ([]kube.PodEvent, error)
+	PlatformPods(ctx context.Context) ([]kube.PlatformPod, error)
+	PlatformLog(ctx context.Context, namespace, pod, container string, o kube.LogOptions) ([]string, error)
 }
 
 const (

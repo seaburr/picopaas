@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -23,7 +24,7 @@ import (
 type Remote string
 
 func (r Remote) ask(ctx context.Context, service, method string, into any, args ...any) error {
-	body, err := json.Marshal(map[string]any{"service": service, "method": method, "args": args})
+	body, err := json.Marshal(map[string]any{"service": service, "method": method, "args": append([]any{}, args...)})
 	if err != nil {
 		return err
 	}
@@ -68,6 +69,18 @@ func (r Remote) PodLogs(ctx context.Context, namespace string, tail int, pod str
 
 func (r Remote) PodEvents(ctx context.Context, namespace, pod string) (out []kube.PodEvent, err error) {
 	return out, r.ask(ctx, "kube", "pod_events", &out, namespace, pod)
+}
+
+func (r Remote) PlatformPods(ctx context.Context) (out []kube.PlatformPod, err error) {
+	return out, r.ask(ctx, "kube", "platform_pods", &out)
+}
+
+func (r Remote) PlatformLog(ctx context.Context, namespace, pod, container string, o kube.LogOptions) (out []string, err error) {
+	var since any
+	if o.Since > 0 {
+		since = o.Since
+	}
+	return out, r.ask(ctx, "kube", "platform_log", &out, namespace, pod, container, o.Tail, since, o.Previous)
 }
 
 func (r Remote) Digest(ctx context.Context, ref string) (out string, err error) {
@@ -132,12 +145,30 @@ func (c remoteChannels) Post(ctx context.Context, address string, body []byte, h
 }
 
 // Databases asks the test's fake for the server's engine.
-func (r Remote) Databases(on dbadmin.Server) dbadmin.Admin { return remoteDB{r: r, engine: on.Engine} }
+func (r Remote) Databases(on dbadmin.Server) dbadmin.Admin {
+	return remoteDB{r: r, engine: on.Engine, on: on}
+}
 
 type remoteDB struct {
 	dbadmin.Admin
 	r      Remote
 	engine string
+	on     dbadmin.Server
+}
+
+// Ping asks the test's checker, whose errors end with the reason.
+func (d remoteDB) Ping(ctx context.Context) error {
+	var ca any
+	if d.on.CA != "" {
+		ca = d.on.CA
+	}
+	err := d.r.ask(ctx, "checker", "check", nil, map[string]any{"engine": d.engine, "host": d.on.Host, "port": d.on.Port, "user": d.on.User, "password": d.on.Password, "ca_cert": ca,
+		"flavor": d.on.Flavor})
+	if err == nil {
+		return nil
+	}
+	_, why, _ := strings.Cut(err.Error(), fmt.Sprintf(" as %s: ", d.on.User))
+	return dbadmin.Refusal(why)
 }
 
 func (d remoteDB) SetPassword(ctx context.Context, app int64, password string) error {

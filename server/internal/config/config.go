@@ -104,6 +104,7 @@ type Config struct {
 	HookIPMax, HookInvalidMax, HookTokenMax      int    // calls of deploy hooks: per minute, unknown tokens per 10 minutes, per minute
 	JobsMax, JobMinMinutes, JobSpread            int    // scheduled jobs per app, the shortest gap, how many minutes their starts spread over
 	RunsMaxActive, RunsPerDay                    int    // on the platform, per app
+	MaxNodes, ManagedDBDiskMB                    any    // numbers for the health page to show, or nil
 	RootKey                                      string
 	Cluster                                      Cluster
 	Work                                         Work
@@ -127,6 +128,12 @@ func Load(getenv func(string) string) (*Config, error) {
 			return v
 		}
 		return def
+	}
+	digits := func(k string) any {
+		if n, err := strconv.ParseUint(getenv(k), 10, 63); err == nil {
+			return int64(n)
+		}
+		return nil
 	}
 	num := func(k string, def int) int {
 		v := getenv(k)
@@ -173,6 +180,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		VolumesEnabled: on("VOLUMES_ENABLED", "0"),
 		VolumeMaxGi:    num("VOLUME_MAX_GI", 1), OverrideVolumeMaxGi: num("OVERRIDE_VOLUME_MAX_GI", 10), VolumesMax: num("VOLUMES_MAX_TOTAL", 10),
 		BackupsOn: str("BACKUPS_ENABLED", "0") == "1", BackupDefaultOn: on("BACKUP_DEFAULT_ENABLED", "0"),
+		MaxNodes: digits("MAX_NODES"), ManagedDBDiskMB: digits("MANAGED_DB_DISK_MB"),
 		MetricPoints: num("METRICS_RETENTION_POINTS", 180), WiringPoints: num("WIRING_SERIES_POINTS", 30),
 		BackupPerApp: num("BACKUP_MAX_BYTES_PER_APP", 2<<30), BackupTotal: num("BACKUP_MAX_BYTES_TOTAL", 100<<30),
 		BackupOverride: num("BACKUP_OVERRIDE_MAX_BYTES_PER_APP", 10<<30), BackupExportsPerHour: num("BACKUP_EXPORT_MAX_PER_HOUR", 3),

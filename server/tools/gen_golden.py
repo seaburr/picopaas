@@ -16,6 +16,7 @@ import ipaddress
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -34,10 +35,11 @@ from sqlalchemy.dialects import mysql, postgresql, sqlite  # noqa: E402
 from sqlalchemy.schema import CreateIndex, CreateTable  # noqa: E402
 
 from app import (  # noqa: E402
-    cloudflare_ips, config, cronspec, env_refs, health_path, k8s_manifests, log_redact, naming, notifications, platform_settings, reconciler, schemas, security, spec, volumes,
+    abuse_signals, cloudflare_ips, config, cronspec, env_refs, health_path, k8s_manifests, log_redact, naming, notifications, platform_settings, reconciler, schemas, security, spec, volumes,
 )
 from app.db import Base  # noqa: E402
 from app.main import app as api  # noqa: E402
+from app.providers import hubble  # noqa: E402
 from app.providers import kube as kube_client  # noqa: E402
 from app.providers import registry as registry_client  # noqa: E402
 from app.providers.registry import RegistryClient, RegistryError  # noqa: E402
@@ -617,6 +619,43 @@ def presigned():
     return out
 
 
+def flows():
+    """Network flows as the relay sends them, what counts of each, and the request for them."""
+    r, vi, ld, cases = random.Random(12), hubble._vi, hubble._ld, []
+    for i in range(400):
+        def pick(usual, *others):
+            return usual if r.random() < 0.8 else r.choice(others)
+        flags = vi(2, pick(1, 0)) + pick(b"", vi(5, 1), vi(5, 0), vi(1, 1))
+        l4 = ld(pick(1, 2, 3, 4), vi(1, 40000) + vi(2, pick(22, 0, 443, 65535, 65536, 1 << 40)) + pick(ld(3, flags), b"", ld(4, b"x")))
+        source = vi(1, 9) + ld(3, pick(f"app-{i + 1}", "app-", "kube-system", "app-1-x", "app-7", "xapp-1").encode())
+        dest = pick(vi(2, r.choice((2, 9, 10))), vi(2, 8364) + ld(4, b"k8s:x=y"), vi(2, 1 << 24) + ld(4, b"cidr:203.0.113.0/24") + ld(4, b"reserved:world"), b"")
+        parts = [ld(1, vi(1, pick(1_700_000_000 + i, 0, 1 << 50)) + pick(vi(2, 5), b"")), vi(2, pick(r.choice((1, 2)), 0, 3)), ld(5, ld(1, b"10.0.0.1") + pick(ld(2, f"198.51.100.{i % 200}".encode()), b"", ld(2, b"2001:db8::1"))),
+                 ld(6, l4), ld(8, source), ld(9, dest), ld(100, b"new"), b"\xa5\x06abcd" + b"\xa1\x06abcdefgh"]
+        if r.random() < 0.3:
+            r.shuffle(parts)
+        raw = b"".join(p for p in parts if r.random() < 0.98)
+        try:
+            f = hubble.parse_flow(raw, "app-")
+        except ValueError:  # a year that is far away
+            f = None
+        if f is not None and not re.fullmatch(r"app-\d+", f.namespace):
+            f = None  # what counts them leaves these out, and Go takes a port that can't be for none
+        if f is not None and f.verdict != "dropped" and not f.new_connection:
+            f = None
+        cases.append({"raw": raw.hex(), "flow": f and {"App": int(f.namespace[4:]), "Host": f.dst, "Port": f.dst_port if f.dst_port < 1 << 16 else 0, "Dropped": f.verdict == "dropped", "At": f.at.replace(tzinfo=timezone.utc).isoformat()}})
+    return {"request": hubble.build_request("app-").hex(), "cases": cases}
+
+
+def tools():
+    """Which images name a program that passes on other people's traffic."""
+    r, words = random.Random(13), ["tor", "monitor", "vector", "relay", "exit", "proxy", "sing", "box", "wg", "easy", "ss", "server", "go", "trojan", "x", "app", *abuse_signals._DENY]
+    names = ["", "tor", "TOR:1", "tor/web", "localhost/tor", "tor.example.com/app", "tor:5000/app", "a/tor@sha256:00", "a//tor", "/", ":", "@", "tor/", "ghcr.io/x/tor-relay:1", "ghcr.io/tor/x", "Tor.Relay", "a/b.c/squid"]
+    for _ in range(400):
+        names.append(r.choice(("", "", "ghcr.io/", "localhost/", "reg:5000/", "x/")) + "/".join(r.choice("-_.").join(r.choice(words) for _ in range(r.randrange(1, 4))) for _ in range(r.randrange(1, 4)))
+                     + r.choice(("", ":1", ":tor", "@sha256:squid", ":1@sha256:0")))
+    return {n: abuse_signals.denylisted_tool(n) or "" for n in names}
+
+
 def main():
     if "--clusters" in sys.argv:
         print(json.dumps(clusters()))
@@ -647,6 +686,8 @@ def main():
     dump("schedules.json", schedules())
     dump("redacted.json", redacted())
     dump("channels.json", channels())
+    dump("flows.json", flows())
+    dump("tools.json", tools())
     registry_client._check_public_host = lambda host: None  # its names are made up, and nothing here may ask the network
     dump("registries.json", registries())
     clean = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME")} | {"ENVIRONMENT": "dev", "DATABASE_URL": "sqlite://"}

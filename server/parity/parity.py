@@ -17,7 +17,7 @@ import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
@@ -59,7 +59,11 @@ class Side:
         self.db = sa.create_engine(db)
 
     def fill(self, s):
-        return re.sub(r"\{\{(\w+)\}\}", lambda m: self.vars[m[1]], s)
+        def value(m):
+            if ago := re.fullmatch(r"ago(\d+)", m[1]):  # that many minutes ago
+                return (datetime.now(timezone.utc) - timedelta(minutes=int(ago[1]))).strftime("%Y-%m-%d %H:%M:%S")
+            return self.vars[m[1]]
+        return re.sub(r"\{\{(\w+)\}\}", value, s)
 
     def send(self, method, path, body=None, headers=None, save=None):
         if method == "SQL":  # sets up what no ported route can do yet
@@ -1137,6 +1141,72 @@ def job_steps():
         yield f"hook guess {i}", "POST", "/hooks/deploy/guess", None, {"X-Forwarded-For": "10.6.6.7"}, None
 
 
+def platform_steps():
+    """Security alerts, the abuse pages, database servers and the platform's own logs. services.json has the pods and which servers refuse."""
+    B, READ, KEY = {"Cookie": "{{two}}"}, {"Authorization": "Bearer {{read}}"}, {"Authorization": "Bearer {{oversight}}"}
+
+    def sql(name, text):
+        return name, "SQL", text, None, None, None
+
+    def when(minutes):
+        return "'{{ago%d}}'" % minutes
+
+    yield sql("no alerts of earlier steps", "DELETE FROM security_alerts")
+    for n, (kind, sev, sort, about, evidence, first, last, acked) in enumerate([
+            ("cpu_pinned", "medium", "'app'", "'9001'", """'{"app_id": 9001, "x": [1.5, null, "caf\u00e9"]}'""", 90, 5, None), ("outbound_host_scan", "high", "'app'", "'9001'", "'{}'", 300, 6, None),
+            ("cpu_pinned", "low", "'app'", "'9001'", "'{}'", 80, 7, None), ("proxy_traffic", "medium", "'app'", "'9001'", "'{}'", 6000, 4000, 3000), ("image_denylist", "low", "'app'", "'9004'", "'{}'", 50, 2, None),
+            ("high_throughput", "medium", "'app'", "'9005'", "'{}'", 20000, 15000, 40), ("image_denylist", "low", "'app'", "'x'", "'{}'", 9, 9, None), ("cpu_pinned", "low", "'app'", "'999999'", "'{}'", 8, 8, None),
+            ("login_pressure", "medium", "NULL", "NULL", "'{}'", 9, 3, None), ("new_key_burst", "medium", "'api_key'", "'7'", "'{}'", 9, 1, None)], 9400):
+        yield sql(f"alert {n}", "INSERT INTO security_alerts (id, kind, severity, subject_type, subject_id, message, evidence, first_seen, last_seen, count, dedupe_key, acknowledged_at) VALUES "
+                  f"({n}, '{kind}', '{sev}', {sort}, {about}, 'Look at this.', {evidence}, {when(first)}, {when(last)}, 2, 'parity-{n}', {when(acked) if acked else 'NULL'})")
+    for i in range(6):
+        yield sql(f"measured {i}", f"INSERT INTO app_metric_samples (app_id, ts, cpu_m, mem_mi, pods, per_pod) VALUES (9001, {when(170 - i if i else 200)}, {40 + i}, 9, {i % 3}, '{{}}')")
+        yield sql(f"traffic {i}", f"INSERT INTO app_traffic_samples (app_id, ts, rx_bytes, tx_bytes) VALUES (9001, {when(60 - 5 * i)}, {[10, 20, 5, 90, 95, 95][i]}, {i * 7})")
+    yield sql("a known image", "UPDATE apps SET image = 'ghcr.io/x/tor-relay:1', suspended_via = 'admin', suspended_reason = 'x', deleted_at = '2026-02-02 00:00:00' WHERE id = 9004")
+    S, L = "/admin/db-servers", "/admin/health/logs"
+    log = f"{L}?namespace=traefik&pod=t-0&container=traefik"
+    server = {"name": "parity", "host": "db.example.com", "admin_user": "root", "admin_password": PW, "max_databases": 3}
+    calls = [("GET", "/admin/security-alerts", None), ("GET", "/admin/security-alerts/summary", None), ("POST", "/admin/security-alerts/9999/acknowledge", None), ("GET", "/admin/abuse/summary", None),
+             ("GET", "/admin/abuse/apps", None), ("GET", "/admin/abuse/apps/9001", None), ("POST", "/admin/abuse/apps/999999/acknowledge-all", None), ("GET", S, None), ("POST", S, {}), ("PATCH", S + "/9999", {}),
+             ("DELETE", S + "/9999", None), ("GET", L + "/pods", None), ("GET", log, None), ("GET", log.replace("logs?", "logs/download?"), None)]
+    for m, path, body in calls:
+        for who, h in [("nobody", None), ("user", B), ("read key", READ), ("key", KEY), ("admin", A)]:
+            yield f"{who}: {m} {path}", m, path, body, h, None
+    for q in ["?status=all", "?status=open", "?status=", "?status=x", "?status=open&status=all"]:
+        for path in ("/admin/security-alerts", "/admin/abuse/apps"):
+            yield f"{path}{q}", "GET", path + q, None, A, None
+    for n in (9001, 9004, 9005, 9002, 999999, "x", "99999999999", "-1"):
+        yield f"abuse of {n}", "GET", f"/admin/abuse/apps/{n}", None, A, None
+    for n in (9408, 9408, 9403, "x", "99999999999"):
+        yield f"acknowledge {n}", "POST", f"/admin/security-alerts/{n}/acknowledge", None, A, None
+    for n in (9001, 9001, 9004, "x"):
+        yield f"acknowledge all of {n}", "POST", f"/admin/abuse/apps/{n}/acknowledge-all", None, A, None
+    for path in ("/admin/security-alerts?status=all", "/admin/security-alerts/summary", "/admin/abuse/summary", "/admin/abuse/apps", "/admin/abuse/apps?status=all"):
+        yield f"afterwards {path}", "GET", path, None, A, None
+
+    yield "a server", "POST", S, server, A, "json:srv:id"
+    for i, extra in enumerate([{}, {"name": "refuses", "host": "no.example.com"}, {"name": "slow", "host": "slow.example.com", "engine": "pg", "port": 5432}, {"name": "pg", "engine": "pg", "flavor": "rds", "port": 5432},
+                               {"name": ""}, {"name": "x" * 256}, {"port": 0}, {"port": 65536}, {"port": "3306", "name": "text port"}, {"engine": "mongo"}, {"flavor": "azure"}, {"flavor": None}, {"max_databases": 0},
+                               {"max_databases": None}, {"max_databases": 2.5}, {"admin_password": ""}, {"admin_user": None}, {"ca_cert": "nope"}, {"ca_cert": " ", "name": "blank certificate"}, {"ca_cert": 5},
+                               {"ca_cert": "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----"}, {"more": 1, "name": "extra"}, {"host": None, "admin_password": None}]):
+        yield f"server {i}", "POST", S, {**server, **extra}, A, None
+    for i, body in enumerate([{}, {"status": "draining"}, {"status": "gone"}, {"status": None, "flavor": None, "max_databases": None, "ca_cert": None, "admin_password": None}, {"max_databases": 0}, {"max_databases": 7, "flavor": "self-managed"},
+                              {"admin_password": "not-the-password-2"}, {"admin_password": ""}, {"ca_cert": ""}, {"ca_cert": "x"}, {"name": "other"}, [], None, {"status": "full", "admin_password": "x", "flavor": "rds"}]):
+        yield f"change server {i}", "PATCH", S + "/{{srv}}", body, A, None
+    yield sql("it moves", "UPDATE db_servers SET host = 'no.example.com' WHERE name = 'parity'")
+    yield "a refused password", "PATCH", S + "/{{srv}}", {"admin_password": "not-the-password-3", "max_databases": 99}, A, None
+    yield "without a try", "PATCH", S + "/{{srv}}", {"max_databases": 98}, A, None
+    yield "servers", "GET", S, None, A, None
+    for n in ("901", "{{srv}}", "{{srv}}", "x", "99999999999"):
+        yield f"delete server {n}", "DELETE", f"{S}/{n}", None, A, None
+
+    for q in ["&tail=2", "&tail=0", "&tail=2001", "&tail=x", "&previous=true", "&previous=maybe", "&since_seconds=60", "&since_seconds=0", "&since_seconds=604801", "&since_seconds=", "&namespace=app-9001", "&namespace=App",
+              "&pod=t-9", "&pod=../x", "&pod=t-0%0A", "&container=other", "&container=", "&namespace=", "&namespace=picopaas-system&pod=api-0&container=api&tail=600", "&namespace=picopaas-system&pod=api-0&container=side"]:
+        yield f"logs {q}", "GET", log + q, None, A, None
+        yield f"download {q}", "GET", log.replace("logs?", "logs/download?") + q, None, A, None
+    yield "logs of nothing", "GET", L, None, A, None
+
+
 def hostile_steps():
     """Text that would hurt inside a query: both servers keep it as text and answer the same."""
     E = {"Cookie": "{{eve}}"}  # a new account, which has no projects yet: there's a cap
@@ -1319,7 +1389,7 @@ def record(name, method, path, body, headers, save, want):
 def main():
     py, go = Side("python", sys.argv[1], sys.argv[3]), Side("go", sys.argv[2], sys.argv[4])
     total = bad = 0
-    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), ops_steps(), job_steps(), hostile_steps(), admin_steps(), flood_steps()):
+    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), ops_steps(), job_steps(), platform_steps(), hostile_steps(), admin_steps(), flood_steps()):
         want = py.send(method, path, body, headers, save)
         diff = compare(want, go.send(method, path, body, headers, save))
         record(name, method, path, body, headers, save, want)

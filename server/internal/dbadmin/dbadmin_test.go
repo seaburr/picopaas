@@ -2,8 +2,11 @@ package dbadmin
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"net"
 	"net/url"
@@ -14,8 +17,9 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
+	driver "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -379,6 +383,63 @@ func TestHostilePasswords(t *testing.T) {
 		}
 		if err := a.SetPassword(ctx, 1, NewPassword()); err == nil || !strings.Contains(err.Error(), "connect") {
 			t.Errorf("%s: a good password should get as far as the network: %v", s.Engine, err)
+		}
+	}
+}
+
+// TestPing signs in to the real servers, and says why it can't without telling the password.
+func TestPing(t *testing.T) {
+	for name, env := range map[string]string{"mysql": "TEST_DATABASE_URL", "pg": "POSTGRES_ADMIN_URL"} {
+		raw := os.Getenv(env)
+		if raw == "" {
+			continue
+		}
+		s, my := server(t, raw)
+		if my != (name == "mysql") {
+			continue
+		}
+		s.Engine, s.Flavor = name, "self-managed"
+		if err := (Options{}).For(s).Ping(ctx); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		s.User, s.Password = "nobody_here", "not-the-password"
+		if err := (Options{}).For(s).Ping(ctx); err == nil || Why(err) != "authentication failed" {
+			t.Errorf("%s: %v", name, err)
+		}
+		if name == "pg" {
+			s.CA = foreignCA
+			if err := (Options{}).For(s).Ping(ctx); err == nil || !strings.HasPrefix(Why(err), "TLS handshake failed") {
+				t.Errorf("a server that another CA signed for: %v", err)
+			}
+		}
+	}
+	silent, err := net.Listen("tcp", "127.0.0.1:0") // accepts, and never says a word
+	must(t, err)
+	defer silent.Close()
+	for _, engine := range []string{"mysql", "pg"} {
+		for host, want := range map[string]string{"127.0.0.1:1": "connection refused", "nowhere.invalid:1": "host name could not be resolved", silent.Addr().String(): "connection timed out"} {
+			h, p, _ := net.SplitHostPort(host)
+			port, _ := strconv.ParseInt(p, 10, 64)
+			ctx, stop := context.WithTimeout(ctx, 3*time.Second)
+			err := (Options{}).For(Server{Engine: engine, Host: h, Port: port, User: "u", Password: "not-the-password"}).Ping(ctx)
+			stop()
+			if err == nil || Why(err) != want {
+				t.Errorf("%s at %s: %q, %v", engine, host, Why(err), err)
+			}
+		}
+	}
+}
+
+func TestWhy(t *testing.T) {
+	for want, errs := range map[string][]error{
+		"authentication failed": {&driver.MySQLError{Number: 1045, Message: "Access denied, using not-the-password"}, &pgconn.PgError{Code: "28P01"}, &pgconn.PgError{Code: "28000"}, Refusal("authentication failed")},
+		"TLS handshake failed (check the CA certificate and that the server requires TLS)": {x509.UnknownAuthorityError{}, &tls.CertificateVerificationError{Err: errors.New("x")}, tls.RecordHeaderError{}, driver.ErrNoTLS},
+		"connection timed out": {context.DeadlineExceeded, os.ErrDeadlineExceeded}, "connection failed": {errors.New("not-the-password"), &driver.MySQLError{Number: 1049}},
+	} {
+		for _, err := range errs {
+			if got := Why(fmt.Errorf("connecting: %w", err)); got != want {
+				t.Errorf("%v is %q, want %q", err, got, want)
+			}
 		}
 	}
 }
