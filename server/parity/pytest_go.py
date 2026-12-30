@@ -18,7 +18,6 @@ import json
 import os
 import re
 import signal
-import socket
 import subprocess
 import tempfile
 import threading
@@ -105,28 +104,26 @@ class Go:
         if self.proc and env == self.env and not self.stale:
             return
         self.stop()
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            self.port = s.getsockname()[1]
         full = {"RATE_LIMIT_ENABLED": "1" if self.base["RATE_LIMIT_ENABLED"] else "0", **env, "ENVIRONMENT": "dev",
                 "DATABASE_URL": f"sqlite:///{self.db}", "FAKE_SERVICES": FAKES}
-        self.proc = subprocess.Popen([str(BINARY), "-addr", f"127.0.0.1:{self.port}", "-static", self.static], env=full,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        # The server picks the port and says which. If we picked one, a server of another worker could take it first.
+        log = Path(f"{self.db}.log")
+        with log.open("w") as f:
+            self.proc = subprocess.Popen([str(BINARY), "-addr", "127.0.0.1:0", "-static", self.static], env=full, stdout=subprocess.DEVNULL, stderr=f)
         self.env, self.stale = env, False
-        for _ in range(400):
-            try:
-                socket.create_connection(("127.0.0.1", self.port), 0.2).close()
+        for _ in range(2000):
+            if m := re.search(r"listening.* addr=127\.0\.0\.1:(\d+)", log.read_text()):
+                self.port = int(m[1])
                 return
-            except OSError:
-                if self.proc.poll() is not None:
-                    raise RuntimeError(self.proc.stderr.read()) from None
-                time.sleep(0.01)
-        raise RuntimeError("the Go server did not start")
+            if self.proc.poll() is not None:
+                break
+            time.sleep(0.01)
+        raise RuntimeError("the Go server did not start: " + log.read_text())
 
     def stop(self):
         if self.proc:
             self.proc.send_signal(signal.SIGTERM)
-            self.proc.communicate(timeout=20)
+            self.proc.wait(timeout=20)
             self.proc = None
 
 

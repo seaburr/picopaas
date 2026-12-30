@@ -43,9 +43,14 @@ def utcnow_naive() -> datetime:
 
 @pytest.fixture(autouse=True)
 def _clear_log_fetch_cache():
-    from app import log_fetch
+    from app import config, log_fetch
     log_fetch.clear()
     yield
+    # A read that a test left behind stores its result when it ends, and the next test's app has the same id: wait for it.
+    n = config.LOG_FETCH_MAX_INFLIGHT
+    held = sum(log_fetch._inflight.acquire(timeout=10) for _ in range(n))
+    for _ in range(held):
+        log_fetch._inflight.release()
     log_fetch.clear()
 
 

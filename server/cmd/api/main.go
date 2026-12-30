@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -72,10 +73,14 @@ func run(addr, static string) error {
 		defer wait()            // before the database is closed
 		defer stop()
 	}
-	srv := &http.Server{Addr: addr, Handler: api, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	at, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: api, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	done := make(chan error, 1)
-	go func() { done <- srv.ListenAndServe() }()
-	slog.Info("listening", "addr", addr)
+	go func() { done <- srv.Serve(at) }()
+	slog.Info("listening", "addr", at.Addr().String()) // with port 0, this is the one that was free
 	select {
 	case err := <-done:
 		return err
