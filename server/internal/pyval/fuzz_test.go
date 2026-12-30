@@ -8,7 +8,7 @@ import (
 
 // FuzzEmail: no input panics, and an accepted address is one line, already normalized, and has one @ outside quotes.
 func FuzzEmail(f *testing.F) {
-	for _, s := range []string{"a@example.com", "Ünï@exämple.com", `"a b"@example.com`, "a@[127.0.0.1]", "x' OR '1'='1@example.com", "a@b..c", "@", "<a@example.com>", "a@xn--80ak6aa92e.com"} {
+	for _, s := range []string{"a@example.com", "Ünï@exämple.com", `"a b"@example.com`, "a@[127.0.0.1]", "x' OR '1'='1@example.com", "a@b..c", "@", "<a@example.com>", "a@xn--80ak6aa92e.com", "\x9c@ä.A"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

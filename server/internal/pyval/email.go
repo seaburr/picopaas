@@ -21,6 +21,9 @@ import (
 //
 // Messages are the library's, except for a malformed international domain, where the IDNA packages word it differently.
 func Email(s string) (string, error) {
+	if !utf8.ValidString(s) { // a string in Python can't hold these bytes
+		return "", errors.New("The email address contains unsafe characters.")
+	}
 	if n := utf8.RuneCountInString(s); n > 2048 {
 		return "", errors.New("Length must not exceed 2048 characters")
 	}
