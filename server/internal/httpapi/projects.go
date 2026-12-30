@@ -264,7 +264,7 @@ func (s *Server) deleteProject(r *request) (*response, error) {
 		return nil, fail(409, "This project still has apps. Delete them or move them to another project first.")
 	}
 	now := store.Now()
-	if err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+	if err := s.db.Tx(ctx, func(tx *store.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE projects SET deleted_at = ? WHERE id = ?", now, id); err != nil {
 			return err
 		}
@@ -287,13 +287,18 @@ func (s *Server) listMembers(r *request) (*response, error) {
 	if _, err := s.project(r, id, access{}); err != nil {
 		return nil, err
 	}
-	out, err := s.members(r.Context(), "m.project_id = ? AND u.status NOT IN ('deleted', 'rejected')", id)
+	out, err := s.members(r.Context(), id, 0)
 	return &response{status: 200, value: out}, err
 }
 
-func (s *Server) members(ctx context.Context, where string, args ...any) ([]pyjson.Obj, error) {
+// members lists a project's members who still have an account, or only the member userID when it isn't 0.
+func (s *Server) members(ctx context.Context, id, userID int64) ([]pyjson.Obj, error) {
+	where, args := store.SQL("u.status NOT IN ('deleted', 'rejected')"), []any{id}
+	if userID != 0 {
+		where, args = "m.user_id = ?", append(args, userID)
+	}
 	rows, err := s.db.QueryContext(ctx, "SELECT m.user_id, u.email, m.role, m.added_at FROM project_members m JOIN users u ON u.id = m.user_id "+
-		"WHERE "+where+" ORDER BY m.added_at, m.id", args...)
+		"WHERE m.project_id = ? AND "+where+" ORDER BY m.added_at, m.id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -324,8 +329,8 @@ func target(ctx context.Context, q store.Q, projectID, userID int64) (string, er
 
 // losingOwner runs fn under the project's lock, after checking that the project keeps an owner without this member. The
 // member is read again under the lock: a concurrent request may have changed or removed them.
-func (s *Server) losingOwner(ctx context.Context, projectID, userID int64, fn func(tx *sql.Tx) error) error {
-	return s.db.LockProject(ctx, projectID, func(tx *sql.Tx) error {
+func (s *Server) losingOwner(ctx context.Context, projectID, userID int64, fn func(tx *store.Tx) error) error {
+	return s.db.LockProjects(ctx, []int64{projectID}, func(tx *store.Tx) error {
 		role, err := target(ctx, tx, projectID, userID)
 		if err != nil {
 			return err
@@ -369,7 +374,7 @@ func (s *Server) changeRole(r *request) (*response, error) {
 			return err
 		}
 		if role == "member" {
-			err = s.losingOwner(ctx, id, userID, func(tx *sql.Tx) error { return set(tx) })
+			err = s.losingOwner(ctx, id, userID, func(tx *store.Tx) error { return set(tx) })
 		} else {
 			err = set(s.db)
 		}
@@ -378,7 +383,7 @@ func (s *Server) changeRole(r *request) (*response, error) {
 		}
 		s.db.Audit(ctx, r.user, "", "project.role_change", "project", id, fmt.Sprintf("project=%d user=%d %s->%s", id, userID, old, role))
 	}
-	out, err := s.members(ctx, "m.project_id = ? AND m.user_id = ?", id, userID)
+	out, err := s.members(ctx, id, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -390,7 +395,7 @@ func (s *Server) changeRole(r *request) (*response, error) {
 
 func (s *Server) dropMember(r *request, id, userID int64) (*response, error) {
 	ctx := r.Context()
-	if err := s.losingOwner(ctx, id, userID, func(tx *sql.Tx) error {
+	if err := s.losingOwner(ctx, id, userID, func(tx *store.Tx) error {
 		_, err := tx.ExecContext(ctx, "DELETE FROM project_members WHERE project_id = ? AND user_id = ?", id, userID)
 		return err
 	}); err != nil {
@@ -584,7 +589,7 @@ func (s *Server) acceptInvite(r *request) (*response, error) {
 	if err := r.writable(p, mine != nil && mine.Role == "owner"); err != nil {
 		return nil, err
 	}
-	if err := s.db.LockProject(ctx, p.ID, func(tx *sql.Tx) error {
+	if err := s.db.LockProjects(ctx, []int64{p.ID}, func(tx *store.Tx) error {
 		// Read again under the lock: a concurrent request may have just used or revoked this single-use invite.
 		now, err := store.FindInvite(ctx, tx, "token_hash = ?", hash)
 		if err != nil {

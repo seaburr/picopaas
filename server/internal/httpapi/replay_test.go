@@ -36,7 +36,7 @@ var masks = []struct {
 	{regexp.MustCompile(`pp_sk_[0-9a-f]{8}`), "<prefix>"},
 	{regexp.MustCompile(`eyJ[\w-]+\.[\w-]+\.[\w-]+`), "<jwt>"},
 	{regexp.MustCompile(`expires=[^;]+`), "expires=<time>"},
-	{regexp.MustCompile(`"(token|temporary_password)":"[\w-]{24,}"`), `"$1":"<random>"`},
+	{regexp.MustCompile(`"(token|temporary_password)":"[\w-]{16,}"`), `"$1":"<random>"`},
 	{regexp.MustCompile(`/invite/[\w-]{43}`), "/invite/<random>"},
 	{regexp.MustCompile(`("slug":"[a-z0-9-]*-)[0-9a-f]{4}"`), `$1<random>"`},
 }
@@ -72,7 +72,7 @@ func TestReplay(t *testing.T) {
 	}
 	for _, st := range steps {
 		if st.Method == "SQL" {
-			c.exec(st.Path)
+			c.exec(fill(st.Path))
 			continue
 		}
 		w := c.replay(st, fill)
@@ -128,6 +128,10 @@ func remember(vars map[string]string, save string, w *httptest.ResponseRecorder)
 		vars[name] = w.Header().Get("ETag")
 	case "key":
 		vars[name], vars[name+"_id"] = str("key"), str("id")
+	case "first":
+		var list []struct{ ID json.Number }
+		_ = json.Unmarshal(w.Body.Bytes(), &list)
+		vars[name] = list[0].ID.String()
 	case "json":
 		v, field, _ := strings.Cut(name, ":")
 		vars[v] = str(field)

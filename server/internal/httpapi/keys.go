@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"unicode/utf8"
@@ -54,19 +55,25 @@ func (s *Server) createKey(r *request) (*response, error) {
 		{K: "name", V: null(k.Name)}, {K: "scope", V: k.Scope}, {K: "created_at", V: k.CreatedAt.JSON()}}}, nil
 }
 
-func (s *Server) listKeys(r *request) (*response, error) {
-	keys, err := s.db.Keys(r.Context(), r.user.ID)
+func keyOut(k *store.APIKey) pyjson.Obj {
+	return pyjson.Obj{{K: "id", V: k.ID}, {K: "prefix", V: k.Prefix}, {K: "name", V: null(k.Name)}, {K: "scope", V: k.Scope},
+		{K: "created_at", V: k.CreatedAt.JSON()}, {K: "last_used_at", V: k.LastUsedAt.JSON()}, {K: "revoked_at", V: k.RevokedAt.JSON()},
+		{K: "disabled_at", V: k.Disabled.JSON()}, {K: "disabled_reason", V: null(k.DisabledReason)}}
+}
+
+func (s *Server) keysOut(ctx context.Context, userID int64) (*response, error) {
+	keys, err := s.db.Keys(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]pyjson.Obj, len(keys))
 	for i, k := range keys {
-		out[i] = pyjson.Obj{{K: "id", V: k.ID}, {K: "prefix", V: k.Prefix}, {K: "name", V: null(k.Name)}, {K: "scope", V: k.Scope},
-			{K: "created_at", V: k.CreatedAt.JSON()}, {K: "last_used_at", V: k.LastUsedAt.JSON()}, {K: "revoked_at", V: k.RevokedAt.JSON()},
-			{K: "disabled_at", V: k.Disabled.JSON()}, {K: "disabled_reason", V: null(k.DisabledReason)}}
+		out[i] = keyOut(k)
 	}
 	return &response{status: 200, value: out}, nil
 }
+
+func (s *Server) listKeys(r *request) (*response, error) { return s.keysOut(r.Context(), r.user.ID) }
 
 func (s *Server) revokeKey(r *request) (*response, error) {
 	id, err := pyval.PathInt("key_id", r.params["key_id"])

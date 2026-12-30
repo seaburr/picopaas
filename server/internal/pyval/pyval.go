@@ -5,6 +5,8 @@ import (
 	_ "embed"
 	"fmt"
 	"math"
+	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,9 +44,10 @@ func (e Errors) Detail() []pyjson.Obj {
 
 // Model reads the fields of one body object. Read every field in declaration order, then call Done.
 type Model struct {
-	in   pyjson.Obj
-	seen map[string]bool
-	errs Errors
+	in    pyjson.Obj
+	where string // "body" or "query"
+	seen  map[string]bool
+	errs  Errors
 }
 
 // Body starts a model. sent is false when the request had no body; a JSON null was sent, but isn't an object.
@@ -57,11 +60,49 @@ func Body(v any, sent bool) (*Model, error) {
 		return nil, Errors{{Type: "model_attributes_type", Loc: []any{"body"},
 			Msg: "Input should be a valid dictionary or object to extract fields from", Input: v}}
 	}
-	return &Model{in: o, seen: map[string]bool{}}, nil
+	return &Model{in: o, where: "body", seen: map[string]bool{}}, nil
+}
+
+// Query starts a model of the query string: every value is text, the last of a repeated name counts, and names nobody
+// reads are ignored.
+func Query(raw string) *Model {
+	m := &Model{where: "query", seen: map[string]bool{}}
+	for part := range strings.SplitSeq(raw, "&") {
+		if part == "" {
+			continue
+		}
+		k, v, _ := strings.Cut(part, "=")
+		k, v = unescape(k), unescape(v)
+		m.in = slices.DeleteFunc(m.in, func(kv pyjson.KV) bool { return kv.K == k })
+		m.in = append(m.in, pyjson.KV{K: k, V: v})
+		m.seen[k] = true
+	}
+	return m
+}
+
+// unescape is urllib's unquote_plus: a malformed escape stays as it is, and bytes that aren't UTF-8 become U+FFFD.
+func unescape(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '+':
+			b.WriteByte(' ')
+		case s[i] == '%' && i+2 < len(s):
+			if n, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+				b.WriteByte(byte(n))
+				i += 2
+				continue
+			}
+			b.WriteByte('%')
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return strings.ToValidUTF8(b.String(), "\uFFFD")
 }
 
 func (m *Model) fail(field, typ, msg string, input any, ctx pyjson.Obj) {
-	m.errs = append(m.errs, Error{typ, []any{"body", field}, msg, input, ctx})
+	m.errs = append(m.errs, Error{typ, []any{m.where, field}, msg, input, ctx})
 }
 
 // Refuse records a validator's own ValueError on a field.
@@ -169,6 +210,65 @@ func (m *Model) Bool(field string, required, nullable bool) (b, ok bool) {
 	return false, false
 }
 
+const badInt = "Input should be a valid integer, unable to parse string as an integer"
+
+// Int reads an integer from lo up to hi (hi 0 = no maximum) with pydantic's lax rules; ok is false when it is absent, null
+// (if nullable) or refused. A number beyond 64 bits comes back as the largest one.
+func (m *Model) Int(field string, required, nullable bool, lo, hi int64) (int64, bool) {
+	v, sent := m.get(field, required)
+	if !sent || (v == nil && nullable) {
+		return 0, false
+	}
+	var n *big.Int
+	switch x := v.(type) {
+	case bool:
+		n = new(big.Int)
+		if x {
+			n.SetInt64(1)
+		}
+	case int64:
+		n = big.NewInt(x)
+	case *big.Int:
+		n = x
+	case float64:
+		switch {
+		case math.IsInf(x, 0) || math.IsNaN(x):
+			m.fail(field, "finite_number", "Input should be a finite number", v, nil)
+			return 0, false
+		case x != math.Trunc(x):
+			m.fail(field, "int_from_float", "Input should be a valid integer, got a number with a fractional part", v, nil)
+			return 0, false
+		case math.Abs(x) >= 1<<63:
+			m.fail(field, "int_parsing_size", "Unable to parse input string as an integer, exceeded maximum size", v, nil)
+			return 0, false
+		}
+		n = big.NewInt(int64(x))
+	case string:
+		if len(x) > 4300 {
+			m.fail(field, "int_parsing_size", "Unable to parse input string as an integer, exceeded maximum size", v, nil)
+			return 0, false
+		}
+		if n = parseInt(x); n == nil {
+			m.fail(field, "int_parsing", badInt, v, nil)
+			return 0, false
+		}
+	default:
+		m.fail(field, "int_type", "Input should be a valid integer", v, nil)
+		return 0, false
+	}
+	switch {
+	case n.Cmp(big.NewInt(lo)) < 0:
+		m.fail(field, "greater_than_equal", fmt.Sprintf("Input should be greater than or equal to %d", lo), v, pyjson.Obj{{K: "ge", V: lo}})
+		return 0, false
+	case hi != 0 && n.Cmp(big.NewInt(hi)) > 0:
+		m.fail(field, "less_than_equal", fmt.Sprintf("Input should be less than or equal to %d", hi), v, pyjson.Obj{{K: "le", V: hi}})
+		return 0, false
+	case !n.IsInt64():
+		return math.MaxInt64, true
+	}
+	return n.Int64(), true
+}
+
 // OneOf reads a Literal; ok is false when it is absent, null (if nullable) or refused.
 func (m *Model) OneOf(field string, required, nullable bool, values ...string) (string, bool) {
 	v, sent := m.get(field, required)
@@ -245,8 +345,8 @@ func (m *Model) Done(whole ...func() string) error {
 	return nil
 }
 
-// PathInt parses an int path parameter. Ids that don't fit 64 bits match nothing, so they come back as -1.
-func PathInt(name, raw string) (int64, error) {
+// parseInt reads an integer the way pydantic reads one from text, or returns nil.
+func parseInt(raw string) *big.Int {
 	s := strings.TrimSpace(raw)
 	if whole, frac, ok := strings.Cut(s, "."); ok && frac != "" && strings.Trim(frac, "0") == "" {
 		s = whole
@@ -258,14 +358,23 @@ func PathInt(name, raw string) (int64, error) {
 		valid = valid && c >= '0' && c <= '9'
 	}
 	if !valid {
-		return 0, Errors{{Type: "int_parsing", Loc: []any{"path", name},
-			Msg: "Input should be a valid integer, unable to parse string as an integer", Input: raw}}
+		return nil
 	}
-	n, err := strconv.ParseInt(strings.TrimPrefix(s[:len(s)-len(digits)], "+")+clean, 10, 64)
-	if err != nil || n > math.MaxInt32 || n < math.MinInt32 { // every id column is 32 bits, and PostgreSQL refuses to compare more
+	n, _ := new(big.Int).SetString(s[:len(s)-len(digits)]+clean, 10)
+	return n
+}
+
+// PathInt parses an int path parameter. Every id column is 32 bits and PostgreSQL refuses to compare more, so an id beyond
+// that matches nothing: it comes back as -1.
+func PathInt(name, raw string) (int64, error) {
+	n := parseInt(raw)
+	if n == nil {
+		return 0, Errors{{Type: "int_parsing", Loc: []any{"path", name}, Msg: badInt, Input: raw}}
+	}
+	if !n.IsInt64() || n.Int64() > math.MaxInt32 || n.Int64() < math.MinInt32 {
 		return -1, nil
 	}
-	return n, nil
+	return n.Int64(), nil
 }
 
 // Strip is Python's str.strip(): Unicode whitespace plus the four ASCII separators.

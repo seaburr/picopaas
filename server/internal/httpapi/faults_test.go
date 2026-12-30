@@ -66,12 +66,12 @@ func (c faultyConn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx,
 }
 
 // tables that a request may still write to when it fails: throttles count attempts, and the audit log is best effort.
-var sideTables = []string{"auth_throttle", "audit_log"}
+var sideTables = []string{"auth_throttle", "audit_log", "security_alerts"}
 
 func snapshot(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log"} {
+	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "security_alerts", "notification_outbox"} {
 		rows, err := db.Query("SELECT * FROM " + table)
 		if err != nil {
 			t.Fatal(err)
@@ -137,6 +137,35 @@ func TestDatabaseFailures(t *testing.T) {
 		{"PUT", "/admin/settings", `{"settings":{"max_replicas":4,"holiday_snow":false,"max_apps_per_user":50}}`, "admin", 200},
 		{"PUT", "/admin/banner", `{"enabled":true,"level":"info","title":"Hi","text":"There"}`, "admin", 200},
 		{"POST", "/root/admin-reset", "", "root", 200},
+		{"GET", "/admin/users", "", "admin", 200},
+		{"PATCH", "/admin/users/2", `{"app_limit":3}`, "admin", 200},
+		{"DELETE", "/admin/users/8", "", "admin", 204},
+		{"POST", "/admin/users/5/approve", "", "admin", 200},
+		{"POST", "/admin/users/4/reject", "", "admin", 204},
+		{"POST", "/admin/users/2/suspend", `{"reason":"x"}`, "admin", 200},
+		{"POST", "/admin/users/2/suspend", `{"reason":"x"}`, "key", 200},
+		{"POST", "/admin/users/6/unsuspend", "", "admin", 200},
+		{"POST", "/admin/users/2/suspend-all", `{"reason":"x"}`, "admin", 200},
+		{"POST", "/admin/users/2/suspend-all?dry_run=1", "", "key", 200},
+		{"POST", "/admin/users/6/restore-all", "", "admin", 200},
+		{"POST", "/admin/users/2/promote", "", "admin", 200},
+		{"POST", "/admin/users/7/demote", "", "admin", 200},
+		{"DELETE", "/admin/users/7", "", "admin", 400},
+		{"POST", "/admin/users/2/reset-password", "", "admin", 200},
+		{"GET", "/admin/users/2/api-keys", "", "admin", 200},
+		{"DELETE", "/admin/users/2/api-keys/2", "", "admin", 204},
+		{"POST", "/admin/users/2/api-keys/2/disable", `{"reason":"x"}`, "admin", 200},
+		{"POST", "/admin/users/6/api-keys/3/enable", "", "admin", 200},
+		{"GET", "/admin/projects?q=a", "", "admin", 200},
+		{"PATCH", "/admin/projects/3", `{"app_limit":2}`, "admin", 200},
+		{"GET", "/admin/projects/3/features", "", "admin", 200},
+		{"PUT", "/admin/projects/3/features", `{"kaisen_uploads":true}`, "admin", 200},
+		{"POST", "/admin/projects/50/suspend", `{"reason":"x"}`, "admin", 200},
+		{"POST", "/admin/projects/50/suspend", `{"reason":"x"}`, "key", 200},
+		{"POST", "/admin/projects/60/unsuspend", "", "admin", 200},
+		{"POST", "/admin/projects/61/unsuspend", "", "admin", 200},
+		{"GET", "/admin/suspensions", "", "admin", 200},
+		{"GET", "/admin/audit", "", "admin", 200},
 	}
 	root := strings.Repeat("root-key-for-tests-", 2)
 	for _, call := range calls {
@@ -161,7 +190,10 @@ func TestDatabaseFailures(t *testing.T) {
 					map[bool]string{true: "member", false: "owner"}[call.body == `{"role":"owner"}`], store.Now())
 				c.exec("INSERT INTO project_invites (project_id, token_hash, role, invited_by, created_at, expires_at) VALUES (3, ?, 'member', 1, ?, '2099-01-01 00:00:00')",
 					tokenHash("open-invite"), store.Now())
-				before := snapshot(t, c.db.DB)
+				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" {
+					c.oversight()
+				}
+				before := snapshot(t, c.db.RawForTests())
 
 				left := -1
 				if n > 0 {
@@ -169,8 +201,8 @@ func TestDatabaseFailures(t *testing.T) {
 				}
 				path := strings.TrimPrefix(c.api.cfg.DatabaseURL, "sqlite:///")
 				c.db.Close()
-				db := &store.DB{DB: sql.OpenDB(faulty{path, &left}), Dialect: store.SQLite}
-				db.SetMaxOpenConns(1)
+				db := store.Wrap(sql.OpenDB(faulty{path, &left}), store.SQLite)
+				db.RawForTests().SetMaxOpenConns(1)
 				api, err := New(c.api.cfg, db, nil)
 				if err != nil {
 					t.Fatal(err)
@@ -179,7 +211,7 @@ func TestDatabaseFailures(t *testing.T) {
 				w := c.do(call.method, call.path, call.body, as[call.as]...)
 				reached := n == 0 || left <= 0
 				left = -1
-				after := snapshot(t, db.DB)
+				after := snapshot(t, db.RawForTests())
 				db.Close()
 
 				if strings.Contains(w.Body.String(), "injected failure") || strings.Contains(w.Body.String(), "SELECT ") {
@@ -225,6 +257,19 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"POST /projects/3/invites":         {"project_invites"},
 		"POST /invites/open-invite/accept": {"project_invites", "project_members"},
 		"PUT /admin/settings":              {"platform_settings"},
+
+		"PATCH /admin/users/2":                   {"users"},
+		"POST /admin/users/5/approve":            {"project_members", "projects", "users"},
+		"POST /admin/users/2/suspend":            {"apps", "notification_outbox", "projects", "users"},
+		"POST /admin/users/6/unsuspend":          {"apps", "projects", "users"},
+		"POST /admin/users/2/promote":            {"users"},
+		"POST /admin/users/7/demote":             {"users"},
+		"POST /admin/users/2/api-keys/2/disable": {"api_keys"},
+		"POST /admin/users/6/api-keys/3/enable":  {"api_keys"},
+		"PATCH /admin/projects/3":                {"projects"},
+		"POST /admin/projects/50/suspend":        {"apps", "projects"},
+		"POST /admin/projects/60/unsuspend":      {"apps", "projects"},
+		"POST /admin/projects/61/unsuspend":      {"apps", "projects"},
 	}[method+" "+path]
 	var changed []string
 	for k := range after { // a table that was empty has no entry in before
@@ -233,7 +278,9 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		}
 	}
 	slices.Sort(changed)
-	return whole != nil && slices.Equal(changed, whole)
+	// approving an account without a personal project creates that first; it is complete and harmless on its own
+	fresh := strings.HasSuffix(path, "/approve") && slices.Equal(changed, []string{"project_members", "projects"})
+	return fresh || whole != nil && slices.Equal(changed, whole)
 }
 
 func TestStorageProviderWithoutAnObjectStore(t *testing.T) {

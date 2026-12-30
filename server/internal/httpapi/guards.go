@@ -22,6 +22,7 @@ const (
 	platformAdmin guard = "require_platform_admin"
 	adminSession  guard = "require_admin_session" // admin on a web login: views of platform internals
 	adminAction   guard = "require_admin_action"  // admin on a web login: writes that change identity, privilege or policy
+	adminStop     guard = "require_admin_stop"    // admin on a web login or with a full key: reversible stops, for emergencies
 	rootKey       guard = "_require_root_key"     // the break-glass key, no account
 )
 
@@ -73,7 +74,7 @@ func (s *Server) resolve(r *request) error {
 	if err != nil || gone(u) {
 		return err
 	}
-	r.user, r.viaKey, r.scope = u, true, k.Scope
+	r.user, r.viaKey, r.keyID, r.scope = u, true, k.ID, k.Scope
 	if r.scope == "" {
 		r.scope = "full"
 	}
@@ -103,7 +104,7 @@ func (s *Server) authorize(r *request, g guard) error {
 	switch g {
 	case currentUser:
 		return nil
-	case platformAdmin, adminSession, adminAction:
+	case platformAdmin, adminSession, adminAction, adminStop: // a read-only key never gets here with a write
 		switch {
 		case !r.user.Admin() || r.user.Status != "active":
 			return fail(403, "This needs administrator access.")

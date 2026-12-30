@@ -57,7 +57,8 @@ type request struct {
 	blank    bool        // the body was only whitespace
 	params   map[string]string
 	user     *store.User
-	viaKey   bool   // authenticated by an API key, not a web login
+	viaKey   bool // authenticated by an API key, not a web login
+	keyID    int64
 	scope    string // "full" or "read"
 	disabled bool   // the bearer is a key an admin disabled
 }
@@ -66,7 +67,8 @@ type request struct {
 type response struct {
 	status int
 	value  any
-	raw    []byte // already encoded JSON, used instead of value
+	raw    []byte                // already encoded JSON, used instead of value
+	stream func(io.Writer) error // writes a long body in pieces; the handler has set the headers
 }
 
 // Error is an HTTPException: {"detail": ...} with a status.
@@ -121,13 +123,38 @@ var routes = []route{
 	{"POST", "/invites/{token}/accept", sessionUser, false, (*Server).acceptInvite},
 	{"GET", "/bootstrap", currentUser, false, (*Server).bootstrap},
 	{"GET", "/api/banner", public, false, (*Server).getBanner},
+	{"GET", "/admin/users", adminSession, false, (*Server).listUsers},
+	{"PATCH", "/admin/users/{user_id}", adminAction, true, (*Server).patchUser},
+	{"DELETE", "/admin/users/{user_id}", adminAction, false, onUser((*Server).deleteUser)},
+	{"POST", "/admin/users/{user_id}/approve", adminAction, false, onUser((*Server).approveUser)},
+	{"POST", "/admin/users/{user_id}/reject", adminAction, false, onUser((*Server).rejectUser)},
+	{"POST", "/admin/users/{user_id}/suspend", adminStop, true, (*Server).suspendUser},
+	{"POST", "/admin/users/{user_id}/unsuspend", adminAction, false, onUser((*Server).unsuspendUser)},
+	{"POST", "/admin/users/{user_id}/suspend-all", adminStop, true, (*Server).suspendAll},
+	{"POST", "/admin/users/{user_id}/restore-all", adminAction, false, onUser((*Server).restoreAll)},
+	{"POST", "/admin/users/{user_id}/promote", adminAction, false, onUser((*Server).promoteUser)},
+	{"POST", "/admin/users/{user_id}/demote", adminAction, false, onUser((*Server).demoteUser)},
+	{"POST", "/admin/users/{user_id}/reset-password", adminAction, false, onUser((*Server).resetPassword)},
+	{"GET", "/admin/users/{user_id}/api-keys", platformAdmin, false, onUser((*Server).listUserKeys)},
+	{"DELETE", "/admin/users/{user_id}/api-keys/{key_id}", platformAdmin, false, (*Server).revokeUserKey},
+	{"POST", "/admin/users/{user_id}/api-keys/{key_id}/disable", adminStop, true, (*Server).disableUserKey},
+	{"POST", "/admin/users/{user_id}/api-keys/{key_id}/enable", adminAction, false, (*Server).enableUserKey},
+	{"GET", "/admin/projects", adminSession, false, (*Server).adminListProjects},
+	{"PATCH", "/admin/projects/{project_id}", adminAction, true, (*Server).patchProject},
+	{"GET", "/admin/projects/{project_id}/features", platformAdmin, false, (*Server).getFeatures},
+	{"PUT", "/admin/projects/{project_id}/features", adminAction, true, (*Server).putFeatures},
+	{"POST", "/admin/projects/{project_id}/suspend", adminStop, true, (*Server).suspendProject},
+	{"POST", "/admin/projects/{project_id}/unsuspend", adminAction, false, (*Server).unsuspendProject},
+	{"GET", "/admin/suspensions", adminSession, false, (*Server).listSuspensions},
+	{"GET", "/admin/audit", adminSession, false, (*Server).listAudit},
+	{"GET", "/admin/audit/export", adminSession, false, (*Server).exportAudit},
 	{"GET", "/admin/banner", platformAdmin, false, (*Server).getBanner},
 	{"PUT", "/admin/banner", adminAction, true, (*Server).putBanner},
 	{"GET", "/admin/settings", adminSession, false, (*Server).getSettings},
 	{"PUT", "/admin/settings", adminAction, true, (*Server).putSettings},
 	{"POST", "/root/admin-reset", rootKey, false, (*Server).adminReset},
 	{"GET", "/healthz", public, false, func(*Server, *request) (*response, error) {
-		return &response{200, pyjson.Obj{{K: "status", V: "ok"}}, nil}, nil
+		return &response{status: 200, value: pyjson.Obj{{K: "status", V: "ok"}}}, nil
 	}},
 }
 
@@ -237,6 +264,14 @@ func (r *request) readJSON() error {
 }
 
 func (s *Server) write(w http.ResponseWriter, resp *response) {
+	if resp.stream != nil {
+		w.WriteHeader(resp.status)
+		if err := resp.stream(w); err != nil { // too late for a status: cut the connection, so it can't pass for a complete download
+			slog.Error("a download failed", "err", err)
+			panic(http.ErrAbortHandler)
+		}
+		return
+	}
 	body := resp.raw
 	if body == nil && resp.value != nil {
 		var err error
@@ -279,6 +314,8 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 			return
 		}
 		s.write(w, &response{status: 422, raw: body})
+	case store.IsBadText(err):
+		s.write(w, &response{status: 422, value: pyjson.Obj{{K: "detail", V: "The text contains characters that can't be stored."}}})
 	default:
 		slog.Error("request failed", "err", err)
 		internalError(w)

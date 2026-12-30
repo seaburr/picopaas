@@ -198,7 +198,7 @@ func (s *Settings) Update(ctx context.Context, changes pyjson.Obj, actor string)
 // Save writes rows as given (nil deletes one) and drops the cache.
 func (s *Settings) Save(ctx context.Context, rows map[string]*string, actor string) error {
 	now := store.Now()
-	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+	err := s.db.Tx(ctx, func(tx *store.Tx) error {
 		for k, v := range rows {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM platform_settings WHERE `key` = ?", k); err != nil {
 				return err

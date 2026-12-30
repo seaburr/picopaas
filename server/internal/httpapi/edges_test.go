@@ -117,12 +117,15 @@ func TestEveryGuard(t *testing.T) {
 	_, key := c.key(admin, "")
 	_, read := c.key(admin, `{"scope":"read"}`)
 	bearer := func(k string) []string { return []string{"Authorization", "Bearer " + k} }
+	n := 0
 	for _, r := range routes {
 		path := r.path
 		for _, p := range []string{"{project_id}", "{user_id}", "{invite_id}", "{key_id}", "{token}"} {
 			path = strings.ReplaceAll(path, p, "1")
 		}
-		code := func(h ...string) int { return c.do(r.method, path, "{}", h...).Code }
+		n++ // an address of its own: made-up keys are throttled by address
+		from := []string{"X-Forwarded-For", fmt.Sprintf("10.0.0.%d", n)}
+		code := func(h ...string) int { return c.do(r.method, path, "{}", append(h, from...)...).Code }
 		if r.guard == public {
 			continue
 		}

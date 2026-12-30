@@ -30,7 +30,7 @@ const (
 )
 
 // ForUpdate ends a SELECT that locks its rows until the transaction ends. SQLite has one writer and needs none.
-func (db *DB) ForUpdate() string {
+func (db *DB) ForUpdate() literal {
 	if db.Dialect == SQLite {
 		return ""
 	}
@@ -38,7 +38,7 @@ func (db *DB) ForUpdate() string {
 }
 
 // Insert runs one INSERT and returns the new row's id.
-func (db *DB) Insert(ctx context.Context, q Q, query string, args ...any) (id int64, err error) {
+func (db *DB) Insert(ctx context.Context, q Q, query literal, args ...any) (id int64, err error) {
 	if db.Dialect == MySQL { // it has no RETURNING
 		r, err := q.ExecContext(ctx, query, args...)
 		if err != nil {
@@ -73,7 +73,7 @@ func openPostgres(u *url.URL) (*DB, error) {
 		c.ConnectTimeout = 10 * time.Second
 	}
 	c.RuntimeParams["timezone"] = "UTC"
-	return &DB{sql.OpenDB(pgConnector{stdlib.GetConnector(*c)}), Postgres}, nil
+	return Wrap(sql.OpenDB(pgConnector{stdlib.GetConnector(*c)}), Postgres), nil
 }
 
 type pgConnector struct{ driver.Connector }
@@ -139,7 +139,7 @@ func (db *DB) TryLock(ctx context.Context, name string) (*Lock, error) {
 	if db.Dialect == SQLite {
 		return &Lock{}, nil
 	}
-	conn, err := db.Conn(ctx)
+	conn, err := db.raw.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}

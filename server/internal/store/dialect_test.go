@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"strings"
 	"sync"
@@ -15,7 +14,7 @@ import (
 
 var ctx = context.Background()
 
-func open(t *testing.T, url string) *store.DB {
+func open(t testing.TB, url string) *store.DB {
 	t.Helper()
 	db, err := store.Open(ctx, &config.Config{DatabaseURL: url})
 	if err != nil {
@@ -54,7 +53,7 @@ func TestCommonForm(t *testing.T) {
 	if value != hostile || by != "what? `it's`" || !at.Valid {
 		t.Errorf("%q %q", value, by)
 	}
-	st, err := db.PrepareContext(ctx, "SELECT COUNT(*) FROM users WHERE id = ? AND must_change_password = FALSE")
+	st, err := db.RawForTests().PrepareContext(ctx, "SELECT COUNT(*) FROM users WHERE id = ? AND must_change_password = FALSE")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +75,7 @@ func TestRowLockHoldsACap(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			err := db.LockProject(ctx, 1, func(tx *sql.Tx) error {
+			err := db.LockProjects(ctx, []int64{1}, func(tx *store.Tx) error {
 				n, err := store.Count(ctx, tx, "SELECT COUNT(*) FROM api_keys WHERE user_id = ?", owner)
 				if err != nil {
 					return err

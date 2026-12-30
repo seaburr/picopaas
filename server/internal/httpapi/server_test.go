@@ -53,6 +53,7 @@ func TestRoutesMatchReference(t *testing.T) {
 		platformAdmin: {"get_current_user", "require_platform_admin"},
 		adminSession:  {"get_current_user", "require_admin_session", "require_platform_admin"},
 		adminAction:   {"get_current_user", "require_admin_action", "require_platform_admin"},
+		adminStop:     {"get_current_user", "require_admin_stop", "require_platform_admin"},
 		rootKey:       {"_require_root_key"},
 	}
 	for _, r := range routes {
@@ -98,12 +99,12 @@ func TestSettingsMatchReference(t *testing.T) {
 }
 
 type client struct {
-	t   *testing.T
+	t   testing.TB
 	api *Server
 	db  *store.DB
 }
 
-func start(t *testing.T, env map[string]string) *client {
+func start(t testing.TB, env map[string]string) *client {
 	t.Helper()
 	dbURL := storetest.New(t)
 	cfg, err := config.Load(func(k string) string {
@@ -160,7 +161,7 @@ func (c *client) signup(email string) string {
 
 func (c *client) exec(q string, args ...any) {
 	c.t.Helper()
-	if _, err := c.db.Exec(q, args...); err != nil {
+	if _, err := c.db.RawForTests().Exec(q, args...); err != nil {
 		c.t.Fatal(err)
 	}
 }
@@ -214,7 +215,7 @@ func TestAPIKeys(t *testing.T) {
 	c.want(401, c.do("GET", "/auth/me", "", "Authorization", "Bearer "+full))
 
 	var stored string
-	if err := c.db.QueryRow("SELECT hashed FROM api_keys WHERE id = ?", id).Scan(&stored); err != nil || stored != security.HashAPIKey(full) {
+	if err := c.db.RawForTests().QueryRow("SELECT hashed FROM api_keys WHERE id = ?", id).Scan(&stored); err != nil || stored != security.HashAPIKey(full) {
 		t.Error("the stored key is not its hash")
 	}
 	// Another user's key looks like one that doesn't exist.
@@ -256,7 +257,7 @@ func TestThrottles(t *testing.T) {
 		}
 	}
 	var audits int
-	if err := c.db.QueryRow("SELECT COUNT(*) FROM audit_log WHERE action = 'api_key.rate_limited'").Scan(&audits); err != nil || audits != 1 {
+	if err := c.db.RawForTests().QueryRow("SELECT COUNT(*) FROM audit_log WHERE action = 'api_key.rate_limited'").Scan(&audits); err != nil || audits != 1 {
 		t.Errorf("%d audit rows for one refused window, %v", audits, err)
 	}
 

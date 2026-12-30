@@ -28,7 +28,7 @@ func setup(t *testing.T) *Limiter {
 // age moves every window into the past.
 func (l *Limiter) age(t *testing.T, d time.Duration) {
 	t.Helper()
-	if _, err := l.db.Exec("UPDATE auth_throttle SET window_start = ?", store.At(time.Now().Add(-d))); err != nil {
+	if _, err := l.db.RawForTests().Exec("UPDATE auth_throttle SET window_start = ?", store.At(time.Now().Add(-d))); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -142,7 +142,7 @@ func TestFailsOpen(t *testing.T) {
 		"key": func() error { return l.CheckKeyBudget(ctx, k) }, "bad key": func() error { return l.CheckInvalidKeyIP(ctx, "1.1.1.1") },
 		"register": func() error { return l.CheckRegister(ctx, "1.1.1.1") },
 	}
-	if _, err := l.db.Exec("DROP TABLE auth_throttle"); err != nil {
+	if _, err := l.db.RawForTests().Exec("DROP TABLE auth_throttle"); err != nil {
 		t.Fatal(err)
 	}
 	for name, call := range calls {

@@ -24,8 +24,9 @@ import (
 
 // DB is the database handle. SQLite (dev and tests) gets one connection: read rows to the end before the next query.
 type DB struct {
-	*sql.DB
-	Dialect Dialect
+	raw            *sql.DB
+	Dialect        Dialect
+	NotifyThrottle time.Duration // the same event goes to the same channel at most once per window
 }
 
 // Open connects using the same DATABASE_URL the Python server takes: mysql+pymysql://, postgresql+psycopg:// (both take
@@ -35,6 +36,7 @@ func Open(ctx context.Context, c *config.Config) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	db.NotifyThrottle = time.Duration(c.NotifyThrottleMinutes) * time.Minute
 	return check(ctx, db)
 }
 
@@ -50,7 +52,7 @@ func Dial(c *config.Config) (*DB, error) {
 			return nil, err
 		}
 		db.SetMaxOpenConns(1)
-		return &DB{db, SQLite}, nil
+		return Wrap(db, SQLite), nil
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -68,9 +70,9 @@ func Dial(c *config.Config) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(c.DBPoolSize + c.DBMaxOverflow)
-	db.SetMaxIdleConns(c.DBPoolSize)
-	db.SetConnMaxLifetime(time.Duration(c.DBPoolRecycle) * time.Second)
+	db.raw.SetMaxOpenConns(c.DBPoolSize + c.DBMaxOverflow)
+	db.raw.SetMaxIdleConns(c.DBPoolSize)
+	db.raw.SetConnMaxLifetime(time.Duration(c.DBPoolRecycle) * time.Second)
 	return db, nil
 }
 
@@ -112,7 +114,7 @@ func openMySQL(u *url.URL) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &DB{sql.OpenDB(conn), MySQL}, nil
+	return Wrap(sql.OpenDB(conn), MySQL), nil
 }
 
 func check(ctx context.Context, db *DB) (*DB, error) {
@@ -141,20 +143,27 @@ func IsIntegrity(err error) bool {
 	return errors.As(err, &se) && se.Code()&0xff == 19 // SQLITE_CONSTRAINT and its extended codes
 }
 
+// IsBadText reports text that the database can't hold: a NUL on PostgreSQL, or bytes that aren't valid text.
+func IsBadText(err error) bool {
+	var me *mysql.MySQLError
+	var pe *pgconn.PgError
+	return errors.As(err, &me) && me.Number == 1366 && strings.HasPrefix(me.Message, "Incorrect string") || errors.As(err, &pe) && pe.Code == "22021"
+}
+
 // Tx runs fn in a transaction. Inside fn use only tx. K174: a FOR UPDATE that guards a cap must be fn's first statement.
-func (db *DB) Tx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := db.BeginTx(ctx, nil)
+func (db *DB) Tx(ctx context.Context, fn func(*Tx) error) error {
+	tx, err := db.raw.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() // a no-op after Commit
-	if err := fn(tx); err != nil {
+	if err := fn(&Tx{tx}); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-// User is a row of users, without the suspension bookkeeping no ported route reads.
+// User is a row of users.
 type User struct {
 	ID                  int64
 	Email, PasswordHash string
@@ -166,46 +175,37 @@ type User struct {
 	Timezone            sql.NullString
 	Theme               string
 	OnboardingDismissed bool
+
+	TermsAcceptedAt, SuspendedAt Time
+	SuspendedReason              sql.NullString
+	SuspendedBy                  sql.NullInt64
+	SuspendedFrom                sql.NullString // the status before the suspension
 }
 
 // Admin reports the platform_admin role (status is checked separately).
 func (u *User) Admin() bool { return u.Role == "platform_admin" }
 
-const userCols = "id, email, password_hash, role, app_limit, status, created_at, must_change_password, timezone, theme, onboarding_dismissed"
+const userCols = "id, email, password_hash, role, app_limit, status, created_at, must_change_password, timezone, theme, onboarding_dismissed, " +
+	"terms_accepted_at, suspended_at, suspended_reason, suspended_by, suspended_from"
 
 func (u *User) fields() []any {
 	return []any{&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.AppLimit, &u.Status, &u.CreatedAt, &u.MustChangePassword, &u.Timezone,
-		&u.Theme, &u.OnboardingDismissed}
+		&u.Theme, &u.OnboardingDismissed, &u.TermsAcceptedAt, &u.SuspendedAt, &u.SuspendedReason, &u.SuspendedBy, &u.SuspendedFrom}
 }
 
-func (db *DB) user(ctx context.Context, where string, arg any) (*User, error) {
+func (db *DB) user(ctx context.Context, where literal, arg any) (*User, error) {
 	u := &User{}
-	err := db.QueryRowContext(ctx, "SELECT "+userCols+" FROM users WHERE "+where, arg).Scan(u.fields()...)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return u, nil
+	return none(u, db.QueryRowContext(ctx, "SELECT "+userCols+" FROM users WHERE "+where, arg).Scan(u.fields()...))
 }
 
 // ActiveAdmins lists the platform admins who can log in, oldest first.
 func (db *DB) ActiveAdmins(ctx context.Context) ([]*User, error) {
-	rows, err := db.QueryContext(ctx, "SELECT "+userCols+" FROM users WHERE role = 'platform_admin' AND status = 'active' ORDER BY id")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*User
-	for rows.Next() {
-		u := &User{}
-		if err := rows.Scan(u.fields()...); err != nil {
-			return nil, err
-		}
-		out = append(out, u)
-	}
-	return out, rows.Err()
+	return db.Users(ctx, "role = 'platform_admin' AND status = 'active'")
+}
+
+// Users lists the users that match a condition, by id.
+func (db *DB) Users(ctx context.Context, where literal, args ...any) ([]*User, error) {
+	return List(ctx, db, func(u *User) []any { return u.fields() }, "SELECT "+userCols+" FROM users WHERE "+where+" ORDER BY id", args...)
 }
 
 // UserByID and UserByEmail return nil, nil when there is no such row.
@@ -225,7 +225,7 @@ func (db *DB) CreateUser(ctx context.Context, email, hash string, first bool, ap
 	}
 	now := Now()
 	var id int64
-	err := db.Tx(ctx, func(tx *sql.Tx) error {
+	err := db.Tx(ctx, func(tx *Tx) error {
 		var err error
 		if first {
 			if _, err = tx.ExecContext(ctx, "INSERT INTO platform_init (id) VALUES (1)"); err != nil {
@@ -247,23 +247,22 @@ func (db *DB) CreateUser(ctx context.Context, email, hash string, first bool, ap
 type APIKey struct {
 	ID, UserID                                 int64
 	Prefix                                     string
-	Name, DisabledReason                       sql.NullString
+	Name, DisabledReason, DisabledVia          sql.NullString
+	DisabledBy                                 sql.NullInt64
 	Scope                                      string
 	CreatedAt, LastUsedAt, RevokedAt, Disabled Time
 }
 
-const keyCols = "id, user_id, prefix, name, scope, created_at, last_used_at, revoked_at, disabled_at, disabled_reason"
+const keyCols = "id, user_id, prefix, name, scope, created_at, last_used_at, revoked_at, disabled_at, disabled_reason, disabled_by, disabled_via"
 
-func scanKey(row interface{ Scan(...any) error }) (*APIKey, error) {
+func (k *APIKey) fields() []any {
+	return []any{&k.ID, &k.UserID, &k.Prefix, &k.Name, &k.Scope, &k.CreatedAt, &k.LastUsedAt, &k.RevokedAt, &k.Disabled, &k.DisabledReason,
+		&k.DisabledBy, &k.DisabledVia}
+}
+
+func scanKey(row *sql.Row) (*APIKey, error) {
 	k := &APIKey{}
-	err := row.Scan(&k.ID, &k.UserID, &k.Prefix, &k.Name, &k.Scope, &k.CreatedAt, &k.LastUsedAt, &k.RevokedAt, &k.Disabled, &k.DisabledReason)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return k, nil
+	return none(k, row.Scan(k.fields()...))
 }
 
 // LiveKeyByHash finds a key that isn't revoked (it may be disabled); nil when there is none.
@@ -278,20 +277,12 @@ func (db *DB) OwnedKey(ctx context.Context, id, userID int64) (*APIKey, error) {
 
 // Keys lists a user's keys, newest first.
 func (db *DB) Keys(ctx context.Context, userID int64) ([]*APIKey, error) {
-	rows, err := db.QueryContext(ctx, "SELECT "+keyCols+" FROM api_keys WHERE user_id = ? ORDER BY created_at DESC", userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*APIKey
-	for rows.Next() {
-		k, err := scanKey(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, k)
-	}
-	return out, rows.Err()
+	return db.KeysWhere(ctx, "user_id = ? ORDER BY created_at DESC", userID)
+}
+
+// KeysWhere lists the keys that match a condition.
+func (db *DB) KeysWhere(ctx context.Context, where literal, args ...any) ([]*APIKey, error) {
+	return List(ctx, db, func(k *APIKey) []any { return k.fields() }, "SELECT "+keyCols+" FROM api_keys WHERE "+where, args...)
 }
 
 // ActiveKeys counts a user's keys that aren't revoked.

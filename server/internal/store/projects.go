@@ -7,14 +7,7 @@ import (
 	"strings"
 )
 
-// Q runs queries: the database itself, or a transaction.
-type Q interface {
-	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
-	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
-}
-
-// Project is a row of projects, without the Kaisen flags.
+// Project is a row of projects.
 type Project struct {
 	ID          int64
 	Name, Slug  string
@@ -25,6 +18,10 @@ type Project struct {
 	Status      string
 	SuspendedAt Time
 	Reason      sql.NullString
+
+	SuspendedBy                       sql.NullInt64
+	ByUser                            bool // suspended only because its owner's account is
+	Uploads, WebSearch, BrowserErrors bool // Kaisen features
 }
 
 // Membership is a live project with one member's role in it.
@@ -34,10 +31,12 @@ type Membership struct {
 	Role   string
 }
 
-const projectCols = "p.id, p.name, p.slug, p.is_personal, p.app_limit, p.created_by, p.created_at, p.status, p.suspended_at, p.suspended_reason"
+const projectCols = "p.id, p.name, p.slug, p.is_personal, p.app_limit, p.created_by, p.created_at, p.status, p.suspended_at, p.suspended_reason, " +
+	"p.suspended_by, p.suspended_by_user, p.kaisen_uploads_enabled, p.kaisen_web_search_enabled, p.kaisen_browser_errors_enabled"
 
 func (p *Project) fields() []any {
-	return []any{&p.ID, &p.Name, &p.Slug, &p.Personal, &p.AppLimit, &p.CreatedBy, &p.CreatedAt, &p.Status, &p.SuspendedAt, &p.Reason}
+	return []any{&p.ID, &p.Name, &p.Slug, &p.Personal, &p.AppLimit, &p.CreatedBy, &p.CreatedAt, &p.Status, &p.SuspendedAt, &p.Reason,
+		&p.SuspendedBy, &p.ByUser, &p.Uploads, &p.WebSearch, &p.BrowserErrors}
 }
 
 func none[T any](v *T, err error) (*T, error) {
@@ -48,6 +47,41 @@ func none[T any](v *T, err error) (*T, error) {
 		return nil, err
 	}
 	return v, nil
+}
+
+// List runs a query and scans each row into the fields of a new T.
+func List[T any](ctx context.Context, q Q, fields func(*T) []any, query literal, args ...any) ([]*T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*T
+	for rows.Next() {
+		v := new(T)
+		if err := rows.Scan(fields(v)...); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// In is "(?, ?, ?)" and its arguments. An empty list matches nothing.
+func In(ids []int64) (literal, []any) {
+	if len(ids) == 0 {
+		return "(NULL)", nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return literal("(" + strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ") + ")"), args
+}
+
+// Projects lists the projects (as p) that match a condition; more may add a join, an order and a limit.
+func Projects(ctx context.Context, q Q, more literal, args ...any) ([]*Project, error) {
+	return List(ctx, q, func(p *Project) []any { return p.fields() }, "SELECT "+projectCols+" FROM projects p "+more, args...)
 }
 
 // LiveProject returns nil when the project doesn't exist or was deleted.
@@ -65,63 +99,42 @@ func MembershipOf(ctx context.Context, q Q, projectID, userID int64) (*Membershi
 
 // Memberships lists a user's live projects, the personal one first.
 func Memberships(ctx context.Context, q Q, userID int64) ([]*Membership, error) {
-	rows, err := q.QueryContext(ctx, "SELECT "+projectCols+", m.role FROM project_members m JOIN projects p ON p.id = m.project_id "+
-		"WHERE m.user_id = ? AND p.deleted_at IS NULL ORDER BY p.is_personal DESC, p.name", userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*Membership
-	for rows.Next() {
-		m := &Membership{UserID: userID}
-		if err := rows.Scan(append(m.fields(), &m.Role)...); err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, rows.Err()
+	return List(ctx, q, func(m *Membership) []any { m.UserID = userID; return append(m.fields(), &m.Role) },
+		"SELECT "+projectCols+", m.role FROM project_members m JOIN projects p ON p.id = m.project_id "+
+			"WHERE m.user_id = ? AND p.deleted_at IS NULL ORDER BY p.is_personal DESC, p.name", userID)
 }
 
 // Count runs a query that returns one number.
-func Count(ctx context.Context, q Q, query string, args ...any) (n int, err error) {
+func Count(ctx context.Context, q Q, query literal, args ...any) (n int, err error) {
 	err = q.QueryRowContext(ctx, query, args...).Scan(&n)
 	return n, err
 }
 
-// CountBy runs a "SELECT id, COUNT(*) ... WHERE x IN (%) ... GROUP BY id" query, with % replaced by the ids.
-func CountBy(ctx context.Context, q Q, query string, ids []int64) (map[int64]int, error) {
-	out := map[int64]int{}
-	if len(ids) == 0 {
-		return out, nil
+// CountBy runs a "SELECT id, COUNT(*) ... WHERE x IN (%) ... GROUP BY id" query, with (%) replaced by the ids.
+func CountBy(ctx context.Context, q Q, query literal, ids []int64) (map[int64]int, error) {
+	in, args := In(ids)
+	type row struct {
+		id int64
+		n  int
 	}
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
+	rows, err := List(ctx, q, func(r *row) []any { return []any{&r.id, &r.n} }, literal(strings.Replace(string(query), "(%)", string(in), 1)), args...)
+	out := make(map[int64]int, len(rows))
+	for _, r := range rows {
+		out[r.id] = r.n
 	}
-	rows, err := q.QueryContext(ctx, strings.Replace(query, "%", strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", "), 1), args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var n int
-		if err := rows.Scan(&id, &n); err != nil {
-			return nil, err
-		}
-		out[id] = n
-	}
-	return out, rows.Err()
+	return out, err
 }
 
-// LockProject runs fn in a transaction that holds the project's row lock. The lock is the first statement, so the counts
-// in fn see what the previous holder committed (K174).
-func (db *DB) LockProject(ctx context.Context, id int64, fn func(*sql.Tx) error) error {
-	return db.Tx(ctx, func(tx *sql.Tx) error {
-		q := "SELECT id FROM projects WHERE id = ?" + db.ForUpdate()
-		var got int64
-		if err := tx.QueryRowContext(ctx, q, id).Scan(&got); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
+// LockProjects runs fn in a transaction that holds the projects' row locks, taken in one statement and always by
+// ascending id. The lock is the first statement, so the counts in fn see what the previous holder committed (K174).
+func (db *DB) LockProjects(ctx context.Context, ids []int64, fn func(*Tx) error) error {
+	return db.Tx(ctx, func(tx *Tx) error {
+		if len(ids) > 0 {
+			in, args := In(ids)
+			if _, err := List(ctx, tx, func(id *int64) []any { return []any{id} },
+				"SELECT id FROM projects WHERE id IN "+in+" ORDER BY id"+db.ForUpdate(), args...); err != nil {
+				return err
+			}
 		}
 		return fn(tx)
 	})
@@ -129,7 +142,7 @@ func (db *DB) LockProject(ctx context.Context, id int64, fn func(*sql.Tx) error)
 
 // CreateProject inserts a shared project owned by userID.
 func (db *DB) CreateProject(ctx context.Context, name, slug string, userID int64) (id int64, err error) {
-	err = db.Tx(ctx, func(tx *sql.Tx) error {
+	err = db.Tx(ctx, func(tx *Tx) error {
 		id, err = db.insertProject(ctx, tx, name, slug, false, userID)
 		return err
 	})
@@ -168,26 +181,13 @@ func (i *Invite) fields() []any {
 }
 
 // FindInvite returns one invite by a condition, or nil.
-func FindInvite(ctx context.Context, q Q, where string, args ...any) (*Invite, error) {
+func FindInvite(ctx context.Context, q Q, where literal, args ...any) (*Invite, error) {
 	i := &Invite{}
 	return none(i, q.QueryRowContext(ctx, "SELECT "+inviteCols+" FROM project_invites WHERE "+where, args...).Scan(i.fields()...))
 }
 
 // OpenInvites lists a project's invites that can still be accepted.
 func OpenInvites(ctx context.Context, q Q, projectID int64) ([]*Invite, error) {
-	rows, err := q.QueryContext(ctx, "SELECT "+inviteCols+" FROM project_invites WHERE project_id = ? AND accepted_at IS NULL "+
-		"AND revoked_at IS NULL AND expires_at > ? ORDER BY id", projectID, Now())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*Invite
-	for rows.Next() {
-		i := &Invite{}
-		if err := rows.Scan(i.fields()...); err != nil {
-			return nil, err
-		}
-		out = append(out, i)
-	}
-	return out, rows.Err()
+	return List(ctx, q, func(i *Invite) []any { return i.fields() }, "SELECT "+inviteCols+" FROM project_invites WHERE project_id = ? "+
+		"AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY id", projectID, Now())
 }

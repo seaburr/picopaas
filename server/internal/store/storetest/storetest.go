@@ -18,7 +18,7 @@ import (
 )
 
 // New returns the DATABASE_URL of a new database that is dropped when the test ends.
-func New(t *testing.T) string {
+func New(t testing.TB) string {
 	t.Helper()
 	server := os.Getenv("TEST_DATABASE_URL")
 	if server == "" {
@@ -40,30 +40,30 @@ func New(t *testing.T) string {
 		kind, drop = "postgres", " WITH (FORCE)"
 	}
 	name := "test_" + strings.ToLower(rand.Text())
-	if _, err := admin.Exec("CREATE DATABASE " + name); err != nil {
+	if _, err := admin.RawForTests().Exec("CREATE DATABASE " + name); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if _, err := admin.Exec("DROP DATABASE " + name + drop); err != nil {
+		if _, err := admin.RawForTests().Exec("DROP DATABASE " + name + drop); err != nil {
 			t.Error(err)
 		}
 		admin.Close()
 	})
 	mine := *u
 	mine.Path = "/" + name
-	load(t, dial(t, &mine).DB, kind)
+	load(t, dial(t, &mine).RawForTests(), kind)
 	return mine.String()
 }
 
 // SQLiteOnly skips a test that needs SQLite itself, not just any database.
-func SQLiteOnly(t *testing.T) {
+func SQLiteOnly(t testing.TB) {
 	t.Helper()
 	if os.Getenv("TEST_DATABASE_URL") != "" {
 		t.Skip("uses SQLite's driver; the run without TEST_DATABASE_URL covers it")
 	}
 }
 
-func dial(t *testing.T, u *url.URL) *store.DB {
+func dial(t testing.TB, u *url.URL) *store.DB {
 	t.Helper()
 	db, err := store.Dial(&config.Config{DatabaseURL: u.String()})
 	if err != nil {
@@ -72,7 +72,7 @@ func dial(t *testing.T, u *url.URL) *store.DB {
 	return db
 }
 
-func load(t *testing.T, db *sql.DB, kind string) {
+func load(t testing.TB, db *sql.DB, kind string) {
 	t.Helper()
 	defer db.Close()
 	_, here, _, _ := runtime.Caller(0)
