@@ -215,6 +215,17 @@ def test_network_server_and_auth_errors(monkeypatch, capsys):
     assert picopaas.main(["apps"]) == 1 and "PICOPAAS_TOKEN is not set" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("token", ["not-the-token\n", "not-the-token ", "nöt-the-token"])
+def test_token_that_cannot_be_sent_is_not_shown(token, monkeypatch, capsys):
+    seen = []
+    monkeypatch.setenv("PICOPAAS_URL", "https://pp.test")
+    monkeypatch.setenv("PICOPAAS_TOKEN", token)
+    assert picopaas.main(["apps"], transport=httpx.MockTransport(lambda r: seen.append(r) or httpx.Response(200, json=[]))) == 1
+    out = capsys.readouterr()
+    assert out.err == "error: PICOPAAS_TOKEN has a space, a line break or another character that an API key can't have. Set it again.\n"
+    assert out.out == "" and "the-token" not in out.err and seen == []
+
+
 def test_every_command_has_help(capsys):
     for sub in ("apply", "apps", "status", "logs", "restart", "check-image", "export", "delete", "events", "versions",
                 "rollback", "usage", "domain", "rotate", "storage-delete"):
