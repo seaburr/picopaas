@@ -228,15 +228,41 @@ jobs:
         run: server/test.sh -race
       - name: fuzz the parsers, the query translator and whole requests
         run: JOBS=2 server/fuzz.sh 15
-      - name: golden files match the Python code
-        run: |
-          ENVIRONMENT=dev DATABASE_URL=sqlite:// .venv/bin/python server/tools/gen_golden.py
-          git diff --exit-code -- server
-      - run: server/parity/run.sh
-      - run: server/parity/run.sh mysql
-      - run: server/parity/run.sh postgres
-      - name: Python's tests for the ported routes, pentest and security ones included
-        run: JOBS=3 server/parity/pytest.sh
+
+  # The Go server against the Python one.
+  go-parity:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: golden files, SQLite
+            run: |
+              ENVIRONMENT=dev DATABASE_URL=sqlite:// .venv/bin/python server/tools/gen_golden.py
+              git diff --exit-code -- server
+              server/parity/run.sh
+          - name: MySQL
+            run: server/parity/run.sh mysql
+          - name: PostgreSQL
+            run: server/parity/run.sh postgres
+          - name: Python's tests for the ported routes, pentest and security ones included
+            run: JOBS=4 server/parity/pytest.sh
+    name: go-parity (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+      - run: python -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}
 
   # release.yml publishes the CLI only from a commit where this job passed, so keep its name.
   go-cli:
