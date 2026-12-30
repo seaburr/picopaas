@@ -5,6 +5,7 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-30 [scm-security] DONE: pushed 5116929, d90f188, 0159c68; gitleaks clean per commit. CI 52781837539 green, `go-server` included for the first time: fuzz, parity 1014/1014 SQLite, 1016/1016 MySQL and PostgreSQL, pytest.sh 273 passed, coverage 97.9%. Both BLOCKED lines below (CI 52771913796, 52778014582) are resolved. Rolled out by deploy run 52784722065. Pentest log: picopaas-security c3877ef. Pushed without security review (NEEDS-SECURITY-REVIEW as in the manager lines).
 - 2026-12-30 [scm-security] START: push the fixes for CI 52778014582 and the pentest log entry; watch `go-server` and the deploy.
 - 2026-12-30 [manager] HANDOFF scm-security: fixes for CI run 52778014582. Go's email check refuses invalid UTF-8 (found by the CI fuzz step); `tests/test_sql_injection.py` builds its own route list, so test order doesn't matter; new tests that a key made as an admin loses those rights on demotion (Python, and every admin route in Go). Local: 7 targets fuzzed 75 s each, test.sh -race 97.8%, parity 1014/1014 SQLite.
 - 2026-12-30 [manager] DONE: live isolation suite with a real second user as attacker: 53 passed, 0 failed, 11 skipped (they need kubectl or manual steps). A demoted admin's key got 403 on all 31 admin GET routes.
