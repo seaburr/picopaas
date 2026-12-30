@@ -17,9 +17,12 @@ import (
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/config"
+	"github.com/seaburr/picopaas/server/internal/domains"
+	"github.com/seaburr/picopaas/server/internal/fernet"
 	"github.com/seaburr/picopaas/server/internal/pyjson"
 	"github.com/seaburr/picopaas/server/internal/pyval"
 	"github.com/seaburr/picopaas/server/internal/ratelimit"
+	"github.com/seaburr/picopaas/server/internal/resources"
 	"github.com/seaburr/picopaas/server/internal/security"
 	"github.com/seaburr/picopaas/server/internal/settings"
 	"github.com/seaburr/picopaas/server/internal/store"
@@ -32,7 +35,10 @@ type Server struct {
 	set       *settings.Settings
 	limit     *ratelimit.Limiter
 	static    *os.Root // the built frontend; nil when it hasn't been built
-	dummyHash string   // compared against when a login names no account, so timing doesn't reveal which emails exist
+	rules     *resources.Rules
+	secrets   *fernet.Box
+	dns       domains.Lookup
+	dummyHash string // compared against when a login names no account, so timing doesn't reveal which emails exist
 
 	mu        sync.Mutex
 	suspended map[string]hostState
@@ -44,8 +50,13 @@ func New(cfg *config.Config, db *store.DB, static *os.Root) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, db: db, set: settings.New(db, cfg), limit: ratelimit.New(db, cfg), static: static, dummyHash: h,
-		suspended: map[string]hostState{}}, nil
+	box, err := fernet.New(cfg.FernetKey, cfg.FernetOld...)
+	if err != nil {
+		return nil, err
+	}
+	set := settings.New(db, cfg)
+	return &Server{cfg: cfg, db: db, set: set, limit: ratelimit.New(db, cfg), static: static, rules: &resources.Rules{Config: cfg, Settings: set},
+		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, dummyHash: h, suspended: map[string]hostState{}}, nil
 }
 
 // request is one API call on its way through a guard into a handler.
@@ -152,6 +163,22 @@ var routes = []route{
 	{"PUT", "/admin/banner", adminAction, true, (*Server).putBanner},
 	{"GET", "/admin/settings", adminSession, false, (*Server).getSettings},
 	{"PUT", "/admin/settings", adminAction, true, (*Server).putSettings},
+	{"GET", "/apps", activeUser, false, (*Server).listApps},
+	{"GET", "/apps/{app_id}", activeUser, false, onApp((*Server).getApp)},
+	{"DELETE", "/apps/{app_id}", activeUser, false, onApp((*Server).deleteApp)},
+	{"POST", "/apps/{app_id}/move", activeUser, true, (*Server).moveApp},
+	{"PUT", "/apps/{app_id}/domain", activeUser, true, (*Server).setDomain},
+	{"POST", "/apps/{app_id}/domain/verify", activeUser, false, (*Server).verifyDomain},
+	{"DELETE", "/apps/{app_id}/domain", activeUser, false, (*Server).clearDomain},
+	{"GET", "/templates", activeUser, false, (*Server).listTemplates},
+	{"GET", "/admin/apps", platformAdmin, false, (*Server).adminListApps},
+	{"DELETE", "/admin/apps/{app_id}", adminAction, false, onAnyApp((*Server).adminDeleteApp)},
+	{"POST", "/admin/apps/{app_id}/suspend", adminStop, true, (*Server).suspendApp},
+	{"POST", "/admin/apps/{app_id}/unsuspend", adminAction, false, onAnyApp((*Server).unsuspendApp)},
+	{"PUT", "/admin/apps/{app_id}/platform-host", adminAction, true, (*Server).setPlatformHost},
+	{"DELETE", "/admin/apps/{app_id}/platform-host", adminAction, false, onAnyApp((*Server).clearPlatformHost)},
+	{"PUT", "/admin/apps/{app_id}/replicas", adminAction, true, (*Server).setReplicas},
+	{"PATCH", "/admin/apps/{app_id}/resources", adminAction, true, (*Server).patchResources},
 	{"POST", "/root/admin-reset", rootKey, false, (*Server).adminReset},
 	{"GET", "/healthz", public, false, func(*Server, *request) (*response, error) {
 		return &response{status: 200, value: pyjson.Obj{{K: "status", V: "ok"}}}, nil

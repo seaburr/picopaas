@@ -1,5 +1,6 @@
 tests/test_admin_ops_features.py
 tests/test_admin_settings_defaults.py
+tests/test_api_key_rate.py
 tests/test_api_keys.py
 tests/test_apps.py
 tests/test_audit_retention.py
@@ -14,6 +15,8 @@ tests/test_coverage_2026_10_23.py
 tests/test_coverage_2026_10_24.py
 tests/test_coverage_2026_10_25.py
 tests/test_coverage_2026_10_28.py
+tests/test_custom_domains_more.py
+tests/test_db_scaling.py
 tests/test_ephemeral_storage.py
 tests/test_feedback_round_security.py
 tests/test_gaps_authz_paths.py
@@ -26,6 +29,7 @@ tests/test_kaisen_uploads_api.py
 tests/test_moderation.py
 tests/test_owner_resources.py
 tests/test_pentest_wave_1118.py
+tests/test_pg_optional.py
 tests/test_platform_settings.py
 tests/test_platform_subdomain.py
 tests/test_projects_api.py
@@ -36,9 +40,11 @@ tests/test_root_management_key.py
 tests/test_sec_2026_11_10.py
 tests/test_sec_artex.py
 tests/test_sec_cookie_prefix.py
+tests/test_sensitive_paths.py
 tests/test_spa_navigation.py
 tests/test_sql_injection.py
 tests/test_static_cache.py
+tests/test_templates.py
 tests/test_user_timezone.py
 tests/test_ux_backend.py
 tests/test_volumes.py

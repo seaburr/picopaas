@@ -49,6 +49,7 @@ func (c *client) oversight() {
 	}
 	app(20, 2, nil, nil)
 	app(50, 2, 50, nil)
+	c.exec("UPDATE apps SET custom_domain = 'fifty.example.net', custom_domain_token = 'fifty-token', custom_domain_status = 'pending', platform_subdomain = 'fifty' WHERE id = 50")
 	app(51, 6, 51, "project")
 	app(60, 2, 60, "project")
 	app(61, 8, 61, "project")

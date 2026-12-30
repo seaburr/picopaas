@@ -71,7 +71,7 @@ var sideTables = []string{"auth_throttle", "audit_log", "security_alerts"}
 func snapshot(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "security_alerts", "notification_outbox"} {
+	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_events", "kaisen_builds", "security_alerts", "notification_outbox"} {
 		rows, err := db.Query("SELECT * FROM " + table)
 		if err != nil {
 			t.Fatal(err)
@@ -166,6 +166,25 @@ func TestDatabaseFailures(t *testing.T) {
 		{"POST", "/admin/projects/61/unsuspend", "", "admin", 200},
 		{"GET", "/admin/suspensions", "", "admin", 200},
 		{"GET", "/admin/audit", "", "admin", 200},
+		{"GET", "/apps", "", "two", 200},
+		{"GET", "/apps?project_id=50", "", "two", 200},
+		{"GET", "/apps/50", "", "two", 200},
+		{"POST", "/apps/50/move", `{"project_id":3}`, "two", 200},
+		{"DELETE", "/apps/50", "", "two", 204},
+		{"PUT", "/apps/50/domain", `{"host":"new.example.net"}`, "two", 200},
+		{"POST", "/apps/50/domain/verify", "", "two", 200},
+		{"DELETE", "/apps/50/domain", "", "two", 200},
+		{"GET", "/templates", "", "two", 200},
+		{"GET", "/admin/apps", "", "admin", 200},
+		{"DELETE", "/admin/apps/50", "", "admin", 204},
+		{"POST", "/admin/apps/20/suspend", `{"reason":"x"}`, "admin", 200},
+		{"POST", "/admin/apps/50/suspend", `{"reason":"x"}`, "key", 200},
+		{"POST", "/admin/apps/66/suspend", `{"reason":"x"}`, "key", 200},
+		{"POST", "/admin/apps/50/unsuspend", "", "admin", 200},
+		{"PUT", "/admin/apps/50/platform-host", `{"subdomain":"blog"}`, "admin", 200},
+		{"DELETE", "/admin/apps/50/platform-host", "", "admin", 200},
+		{"PUT", "/admin/apps/50/replicas", `{"replicas":2}`, "admin", 200},
+		{"PATCH", "/admin/apps/50/resources", `{"cpu_limit_m":300}`, "admin", 200},
 	}
 	root := strings.Repeat("root-key-for-tests-", 2)
 	for _, call := range calls {
@@ -190,8 +209,11 @@ func TestDatabaseFailures(t *testing.T) {
 					map[bool]string{true: "member", false: "owner"}[call.body == `{"role":"owner"}`], store.Now())
 				c.exec("INSERT INTO project_invites (project_id, token_hash, role, invited_by, created_at, expires_at) VALUES (3, ?, 'member', 1, ?, '2099-01-01 00:00:00')",
 					tokenHash("open-invite"), store.Now())
-				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" {
+				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") {
 					c.oversight()
+				}
+				if strings.HasSuffix(call.path, "apps/50/unsuspend") {
+					c.exec("UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 50")
 				}
 				before := snapshot(t, c.db.RawForTests())
 
@@ -207,6 +229,7 @@ func TestDatabaseFailures(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				api.dns = fakeDNS{}
 				c.api, c.db = api, db
 				w := c.do(call.method, call.path, call.body, as[call.as]...)
 				reached := n == 0 || left <= 0
@@ -270,6 +293,19 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"POST /admin/projects/50/suspend":        {"apps", "projects"},
 		"POST /admin/projects/60/unsuspend":      {"apps", "projects"},
 		"POST /admin/projects/61/unsuspend":      {"apps", "projects"},
+
+		"POST /apps/50/move":                  {"apps"},
+		"PUT /apps/50/domain":                 {"apps"},
+		"POST /apps/50/domain/verify":         {"apps"},
+		"DELETE /apps/50/domain":              {"apps"},
+		"POST /admin/apps/20/suspend":         {"apps", "notification_outbox"},
+		"POST /admin/apps/50/suspend":         {"apps"},
+		"POST /admin/apps/66/suspend":         {"apps"},
+		"POST /admin/apps/50/unsuspend":       {"apps"},
+		"PUT /admin/apps/50/platform-host":    {"apps"},
+		"DELETE /admin/apps/50/platform-host": {"apps"},
+		"PUT /admin/apps/50/replicas":         {"app_events", "apps"},
+		"PATCH /admin/apps/50/resources":      {"apps"},
 	}[method+" "+path]
 	var changed []string
 	for k := range after { // a table that was empty has no entry in before

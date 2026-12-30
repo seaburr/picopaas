@@ -125,6 +125,7 @@ func start(t testing.TB, env map[string]string) *client {
 	if err != nil {
 		t.Fatal(err)
 	}
+	api.dns = fakeDNS{}
 	return &client{t, api, db}
 }
 

@@ -269,6 +269,15 @@ func (m *Model) Int(field string, required, nullable bool, lo, hi int64) (int64,
 	return n.Int64(), true
 }
 
+// ID reads a row id. Like PathInt, it returns -1 for one that no row can have.
+func (m *Model) ID(field string, required, nullable bool) (int64, bool) {
+	n, ok := m.Int(field, required, nullable, math.MinInt64, 0)
+	if n > math.MaxInt32 || n < math.MinInt32 {
+		n = -1
+	}
+	return n, ok
+}
+
 // OneOf reads a Literal; ok is false when it is absent, null (if nullable) or refused.
 func (m *Model) OneOf(field string, required, nullable bool, values ...string) (string, bool) {
 	v, sent := m.get(field, required)

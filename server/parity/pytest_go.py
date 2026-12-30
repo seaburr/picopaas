@@ -58,8 +58,10 @@ NOT_HERE = {
     "test_off_is_todays_behaviour": PAGES,
     "test_landing_json_ld_parses_after_templating": PAGES,
     "test_on_landing_and_privacy_are_indexable_with_canonical": PAGES,
+    "test_global_invalid_counter_still_counts": "Go keeps these counts in memory for up to 5 seconds; the ratelimit package's own test covers them",
     "test_hashed_asset_immutable_and_gzip": GZIP,
     "test_index_html_no_cache_vary_merged_and_gzip": GZIP,
+    "test_spa_html_is_no_cache_and_vary": GZIP,
     "test_brotli_preferred_when_accepted_and_cached": GZIP,
     "test_brotli_falls_back_to_gzip_and_respects_q0": GZIP,
 }

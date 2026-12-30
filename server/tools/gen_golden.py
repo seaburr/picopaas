@@ -27,9 +27,10 @@ from pydantic import EmailStr, TypeAdapter, ValidationError  # noqa: E402
 from sqlalchemy.dialects import mysql, postgresql, sqlite  # noqa: E402
 from sqlalchemy.schema import CreateIndex, CreateTable  # noqa: E402
 
-from app import config, platform_settings, schemas, security  # noqa: E402
+from app import cloudflare_ips, config, platform_settings, schemas, security  # noqa: E402
 from app.db import Base  # noqa: E402
 from app.main import app as api  # noqa: E402
+from app.routers.templates import CATALOG  # noqa: E402
 
 OUT = ROOT / "server" / "testdata"
 GUARDS = ("get_current_user", "get_active_user", "require_session_auth", "require_session_user", "require_platform_admin",
@@ -181,6 +182,8 @@ def main():
     dump("emails.json", emails())
     dump("settings.json", settings())
     (ROOT / "server" / "internal" / "settings" / "registry.json").write_text(json.dumps(registry(), indent=1) + "\n", encoding="utf-8")
+    (ROOT / "server" / "internal" / "domains" / "cloudflare.txt").write_text("\n".join(cloudflare_ips.CLOUDFLARE_IPV4 + cloudflare_ips.CLOUDFLARE_IPV6) + "\n", encoding="utf-8")
+    (ROOT / "server" / "internal" / "httpapi" / "templates.json").write_text(json.dumps([t.model_dump(mode="json") for t in CATALOG], indent=1) + "\n", encoding="utf-8")
     (ROOT / "server" / "internal" / "pyval" / "timezones.txt").write_text("\n".join(sorted(schemas._tz_names())) + "\n", encoding="utf-8")
 
 

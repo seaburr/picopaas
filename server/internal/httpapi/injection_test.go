@@ -49,17 +49,24 @@ var bodies = map[string]string{
 	"PATCH /admin/projects/{project_id}":                    `{"app_limit":2}`,
 	"PUT /admin/projects/{project_id}/features":             `{"kaisen_uploads":true}`,
 	"POST /admin/projects/{project_id}/suspend":             `{"reason":"x"}`,
+	"POST /apps/{app_id}/move":                              `{"project_id":2}`,
+	"PUT /apps/{app_id}/domain":                             `{"host":"blog.example.net"}`,
+	"POST /admin/apps/{app_id}/suspend":                     `{"reason":"x"}`,
+	"PUT /admin/apps/{app_id}/platform-host":                `{"subdomain":"blog"}`,
+	"PUT /admin/apps/{app_id}/replicas":                     `{"replicas":2}`,
+	"PATCH /admin/apps/{app_id}/resources":                  `{"cpu_limit_m":300,"mem_limit_mi":400,"egress_mbit":null}`,
 }
 
 // queries are the query parameters each route reads.
 var queries = map[string][]string{
+	"GET /apps":                               {"project_id"},
 	"GET /admin/projects":                     {"q", "limit", "offset", "include_personal"},
 	"GET /admin/audit":                        {"limit"},
 	"GET /admin/audit/export":                 {"format"},
 	"POST /admin/users/{user_id}/suspend-all": {"dry_run"},
 }
 
-var ids = map[string]string{"{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": "nope"}
+var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": "nope"}
 
 func fillPath(path string) string {
 	for k, v := range ids {
@@ -147,6 +154,7 @@ func (a *attack) ready() {
 	a.exec("UPDATE users SET status = 'active' WHERE id = 2")
 	a.exec("UPDATE projects SET status = 'active' WHERE id IN (2, 50)")
 	a.exec("UPDATE api_keys SET disabled_at = NULL, revoked_at = NULL WHERE id = 2")
+	a.exec("UPDATE apps SET status = 'running', project_id = 50, custom_domain = 'fifty.example.net', custom_domain_token = 'fifty-token' WHERE id = 50")
 	a.exec("DELETE FROM projects WHERE id > 66 AND id NOT IN (SELECT project_id FROM project_members)")
 }
 

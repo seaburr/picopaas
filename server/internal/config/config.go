@@ -40,6 +40,10 @@ const (
 	VolumeDefaultGi     = 1
 	VolumeDefaultMount  = "/data"
 
+	OwnerVolumeMemMinMi, OwnerVolumeEphemeralMinMi = 128, 128
+	OverrideEphemeralMinMi                         = 64
+	OverrideVolumeMinGi                            = 1
+
 	StaticAssetMaxAge = 31536000
 	StaticOtherMaxAge = 3600
 )
@@ -56,6 +60,10 @@ type Config struct {
 
 	AppDomain, PlatformHost, ApexHost string
 	LegacyHosts                       []string
+
+	CustomDomains                bool
+	CNAMETarget, ChallengeLabel  string
+	DBConnections, PGConnections int
 
 	DBPoolSize, DBMaxOverflow, DBPoolRecycle int
 
@@ -161,6 +169,10 @@ func Load(getenv func(string) string) (*Config, error) {
 	if c.RootKey != "" && len(c.RootKey) < RootKeyMin {
 		return nil, fmt.Errorf("ROOT_MANAGEMENT_KEY must be at least %d characters; unset it to turn the root route off", RootKeyMin)
 	}
+	c.CustomDomains = str("CUSTOM_DOMAINS_ENABLED", "1") != "0"
+	c.CNAMETarget, c.ChallengeLabel = str("CUSTOM_DOMAIN_CNAME_TARGET", "lb."+c.AppDomain), str("CUSTOM_DOMAIN_CHALLENGE_LABEL", "_picopaas-challenge")
+	c.DBConnections, c.PGConnections = num("MAX_DB_USER_CONNECTIONS", 10), num("PG_MAX_DB_USER_CONNECTIONS", 5)
+	c.VolumeMaxGi = min(c.VolumeMaxGi, c.OverrideVolumeMaxGi) // what users may ask for never exceeds what an admin may give
 	if bad != nil {
 		return nil, bad
 	}

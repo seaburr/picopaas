@@ -53,11 +53,7 @@ func (db *DB) SuspendApps(ctx context.Context, tx *Tx, by Stop, via string, wher
 		return 0, err
 	}
 	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, "UPDATE apps SET status = 'suspended', status_detail = NULL, suspended_via = ?, suspended_at = ?, "+
-			"suspended_by = ?, suspended_reason = ? WHERE id = ?", via, Now(), by.By, by.Reason, *id); err != nil {
-			return 0, err
-		}
-		if err := db.Notify(ctx, tx, *id, "app_suspended", "The app was suspended and is not running."); err != nil {
+		if err := db.SuspendApp(ctx, tx, *id, by, via); err != nil {
 			return 0, err
 		}
 	}
@@ -66,9 +62,7 @@ func (db *DB) SuspendApps(ctx context.Context, tx *Tx, by Stop, via string, wher
 
 // RestoreApps requeues the matching live apps that a suspension of this kind stopped. Returns how many.
 func RestoreApps(ctx context.Context, tx *Tx, via string, where literal, args ...any) (int, error) {
-	res, err := tx.ExecContext(ctx, "UPDATE apps SET status = 'pending', status_detail = NULL, suspended_via = NULL, suspended_at = NULL, "+
-		"suspended_by = NULL, suspended_reason = NULL, error_count = 0, last_attempt_at = NULL, error_retryable = TRUE "+
-		"WHERE status = 'suspended' AND suspended_via = ? AND "+where, append([]any{via}, args...)...)
+	res, err := tx.ExecContext(ctx, "UPDATE apps SET "+restore+" WHERE status = 'suspended' AND suspended_via = ? AND "+where, append([]any{via}, args...)...)
 	if err != nil {
 		return 0, err
 	}

@@ -106,6 +106,7 @@ func openMySQL(u *url.URL) (*DB, error) {
 		mc.Addr += ":3306"
 	}
 	mc.ParseTime, mc.Loc = true, time.UTC
+	mc.ClientFoundRows = true // an UPDATE counts the rows it matched, changed or not, as SQLite and PostgreSQL do
 	mc.Timeout = 10 * time.Second
 	if mc.TLS, err = trust(u); err != nil {
 		return nil, err

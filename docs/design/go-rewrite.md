@@ -35,16 +35,17 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 
 ## What's built
 
-55 of 209 routes:
+71 of 209 routes:
 
 - **Slice 1:** `/healthz`, `/auth/*` and `/api/keys`, plus what every later route needs: encryption, password hashes,
   sessions, API keys, throttles, audit log, account guards, CSRF guard, host routing, security headers, static files and
   request validation with FastAPI's error bodies.
 - **Slice 2:** projects, members and invites, `/bootstrap`, the banner, admin settings and `/root/admin-reset`. The
   settings registry is exported from Python (`internal/settings/registry.json`), not retyped.
-
 - **Slice 3:** admin accounts: users and their keys, project oversight, suspensions and the kill switch, the audit log and its
   export.
+- **Slice 4a:** the apps routes that don't need the image registry: list, read, move, delete, custom domains, `/templates`, and
+  all of `/admin/apps`.
 
 `TestRoutesMatchReference` fails if the Go server has a route the Python server doesn't, or a different guard on one.
 
@@ -52,7 +53,8 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 
 In this order, because each step needs the one before it:
 
-1. Apps, `/admin/apps` included: create, edit, delete, env vars, spec files, templates, usage, wiring, custom domains.
+1. Slice 4b: creating and editing apps, env vars, and spec files, with the registry client they need. Usage and wiring come
+   with the providers.
 2. Providers and the reconciler: Kubernetes, MySQL, PostgreSQL, object store, registry, manifests with the same
    `rendered_hash`.
 3. Jobs, runs, notifications, deploy hooks, sleep and wake.
@@ -66,8 +68,8 @@ The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` st
 ## How it's checked
 
 `server/parity/run.sh` sends the same requests to both servers and compares status, headers and bodies. It then compares
-every table of the two databases row by row, audit log included, and tries each server's session on the other. All 1,014
-checks pass on SQLite, and all 1,016 on MySQL 8.4 and PostgreSQL 17. The two extra ones send requests at the same moment: one
+every table of the two databases row by row, audit log included, and tries each server's session on the other. All 1,422
+checks pass on SQLite, and all 1,424 on MySQL 8.4 and PostgreSQL 17. The two extra ones send requests at the same moment: one
 single-use invite accepted by two people, and two owners leaving one project (K174).
 
 Go tests also have each server read the other's encrypted values, password hashes and API key hashes, so a rollback stays
@@ -78,8 +80,11 @@ Known differences:
 - Four garbage inputs crash the Python server with a 500 and get a 4xx from Go: `NaN` in a refused body, half a surrogate
   pair in a string, an id beyond 64 bits on SQLite or 32 bits on PostgreSQL, and a NUL character in text on PostgreSQL.
 - `/root/admin-reset` words a JSON syntax error differently (same status and shape).
+- An app's `running_since` is always `null` in Go until the Kubernetes client is ported.
+- When an administrator changes an app's database or storage limits, Python applies them to the live database and bucket at
+  once. Go saves them, and the next quota check has to apply them. That check isn't ported yet either.
 
-Go's own tests cover 97.8% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
+Go's own tests cover 97.9% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
 platform, and 99% of the lines in the modules ported so far. Most of what's left is handling for database errors that can't be provoked in a test.
 `server/parity/pytest.sh` runs Python's own tests, the pentest and security ones included, against the Go server. Tests
 for routes that aren't ported yet are skipped, and most still are.

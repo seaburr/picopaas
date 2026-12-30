@@ -8,6 +8,8 @@ With PARITY_RECORD=<file> the script and Python's masked answers are also writte
 (internal/httpapi/replay_test.go), so the Go tests don't need the Python server.
 Afterwards every table of the two databases is compared, and each server's session is tried on the other one.
 """
+import base64
+import hashlib
 import http.client
 import itertools
 import json
@@ -15,9 +17,11 @@ import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
 
 import sqlalchemy as sa
+from cryptography.fernet import Fernet
 
 HEADERS = ("content-type", "cache-control", "vary", "x-robots-tag", "strict-transport-security", "x-content-type-options",
            "x-frame-options", "content-security-policy", "clear-site-data", "retry-after", "allow", "location",
@@ -28,16 +32,23 @@ MASKS = [
     (re.compile(r"pp_sk_[0-9a-f]{8}"), "<prefix>"),
     (re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+"), "<jwt>"),
     (re.compile(r"expires=[^;]+"), "expires=<time>"),
-    (re.compile(r'"(token|temporary_password)":"[\w-]{16,}"'), r'"\1":"<random>"'),
+    (re.compile(r'"(token|temporary_password|challenge_token)":"[\w-]{16,}"'), r'"\1":"<random>"'),
     (re.compile(r"/invite/[\w-]{43}"), "/invite/<random>"),
     (re.compile(r'("slug":"[a-z0-9-]*-)[0-9a-f]{4}"'), r'\1<random>"'),
 ]
 
 
+# What SQL steps store as encrypted values, under the key both servers use in dev. Kept out of the recorded script: the
+# variables are filled in when it runs.
+DEV_KEY = base64.urlsafe_b64encode(hashlib.sha256(b"dev-insecure-secret-key-do-not-use-outside-dev").digest())
+
+
 class Side:
     def __init__(self, name, url, db):
         self.name, self.host = name, urlsplit(url).netloc
-        self.vars = {"host": self.host, "root": os.environ["ROOT_MANAGEMENT_KEY"]}
+        self.vars = {"host": self.host, "root": os.environ["ROOT_MANAGEMENT_KEY"], "now": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                     "enc_plain": Fernet(DEV_KEY).encrypt("caf\u00e9 ${{ db.url }}".encode()).decode(), "enc_secret": Fernet(DEV_KEY).encrypt(b"not-the-password").decode(),
+                     "enc_bytes": Fernet(DEV_KEY).encrypt(b"\xff\xfe").decode(), "enc_other": Fernet(Fernet.generate_key()).encrypt(b"x").decode()}
         self.db = sa.create_engine(db)
 
     def fill(self, s):
@@ -46,7 +57,12 @@ class Side:
     def send(self, method, path, body=None, headers=None, save=None):
         if method == "SQL":  # sets up what no ported route can do yet
             with self.db.begin() as c:
-                c.execute(sa.text(self.fill(path)))
+                text = self.fill(path)
+                c.execute(sa.text(text.replace("`", '"') if self.db.dialect.name == "postgresql" else text))
+            return {"status": 0, "headers": {}, "body": ""}
+        if method == "ID":
+            with self.db.begin() as c:
+                self.vars[save[4:]] = str(c.execute(sa.text(path)).scalar_one())
             return {"status": 0, "headers": {}, "body": ""}
         c = http.client.HTTPConnection(self.host, timeout=30)
         h = {k: self.fill(v) for k, v in (headers or {}).items()}
@@ -488,6 +504,216 @@ def account_steps():
 HOSTILE = ["' OR '1'='1", "' OR 1=1 -- ", '" OR ""="', "'; DROP TABLE api_keys; -- ", "' UNION SELECT password_hash FROM users -- ", "\\", "\\' OR 1=1 -- ", "?", "$1", "`", "%", "|", "/*"]
 
 
+def app_steps():
+    """Apps, set up with SQL because creating one isn't ported yet. The admin and two share a project; three is an outsider."""
+    B, O = {"Cookie": "{{two}}"}, {"Cookie": "{{three}}"}
+    KEY, BKEY, READ = {"Authorization": "Bearer {{appkey}}"}, {"Authorization": "Bearer {{bkey}}"}, {"Authorization": "Bearer {{bread}}"}
+    n = 0
+
+    def row(name, project, owner="1", **cols):
+        nonlocal n
+        n += 1
+        cols = {"owner_id": owner, "project_id": project, "name": f"'{name}'", "hostname": f"'{name}-apps'", "image": "'ghcr.io/x/y:1'", "port": 8080, "want_db": "false",
+                "want_storage": "false", "status": "'running'", "created_at": f"'2026-02-01 00:00:{n:02}'", **cols}
+        return f"app {name}", "SQL", f"INSERT INTO apps ({', '.join(cols)}) VALUES ({', '.join(str(v) for v in cols.values())})", None, None, None
+
+    def of(name):
+        return f"(SELECT id FROM apps WHERE name = '{name}')"
+
+    def sql(name, text):
+        return name, "SQL", text, None, None, None
+
+    yield "two's key", "POST", "/api/keys", {}, B, "key:bkey"
+    yield "two's read key", "POST", "/api/keys", {"scope": "read"}, B, "key:bread"
+    yield "an admin key for apps", "POST", "/api/keys", {}, A, "key:appkey"
+    yield sql("room for everything", "UPDATE users SET app_limit = 5")
+    for var, name in [("pa", "Apps A"), ("pb", "Apps B"), ("pc", "Apps C")]:
+        slug = "parity-" + var
+        yield sql(name, "INSERT INTO projects (name, slug, is_personal, created_by, created_at, status, app_limit) VALUES "
+                  f"('{name}', '{slug}', false, 1, '2026-01-01 00:00:00', 'active', 20)")
+        yield "id of " + name, "ID", f"SELECT id FROM projects WHERE slug = '{slug}'", None, None, "sql:" + var
+        yield sql("the admin owns " + name, f"INSERT INTO project_members (project_id, user_id, role, added_at) VALUES ({{{{{var}}}}}, 1, 'owner', '2026-01-01 00:00:00')")
+    yield sql("two joins A and B", "INSERT INTO project_members (project_id, user_id, role, added_at) VALUES ({{pa}}, 2, 'owner', '2026-01-01 00:00:00'), ({{pb}}, 2, 'member', '2026-01-01 00:00:00')")
+    yield "no apps", "GET", "/apps?project_id={{pa}}", None, B, None
+    yield row("full", "{{pa}}", want_db="true", want_storage="true", db_engine="'pg'", image_digest="'sha256:abc'", auto_update="false", image_checked_at="'2026-01-05 01:02:03'",
+              image_update_error="'gone'", health_check_enabled="true", health_check_path="'/up'", health_check_timeout_seconds=9, allow_sensitive_paths="true", replicas=2,
+              platform_subdomain="'fixed-label'", custom_domain="'full.example.net'", custom_domain_status="'active'", custom_domain_token="'not-a-domain-token'",
+              custom_domain_verified_at="'2026-01-06 00:00:00'", cpu_limit_m=500, mem_limit_mi=1024, mem_request_mi=900, db_quota_mb=10, storage_quota_mb=200, image_size_mb=700,
+              egress_mbit=40, db_max_connections=7, owner_cpu_limit_m=100, owner_mem_limit_mi=512, owner_storage_quota_mb=20, status_reason="'oom'", status_detail="'x'")
+    yield row("plain", "{{pa}}", "2")
+    yield row("failed", "{{pa}}", status="'error'", status_reason="'crash_loop'", status_detail="'It crashed.'", error_count=2, last_attempt_at="'2026-01-05 01:02:03'",
+              image_update_error="'dismissed'", image_update_error_dismissed="true", custom_domain="'failed.example.net'")
+    yield row("hopeless", "{{pa}}", status="'error'", error_count=99, last_attempt_at="'2026-01-05 01:02:03'", error_retryable="false")
+    yield row("volume", "{{pa}}", status="'deploying'", volume_size_gi=2, volume_phase="'Bound'", volume_used_bytes=2 * 1024**3, owner_mem_limit_mi=64, owner_ephemeral_limit_mi=64)
+    yield row("mounted", "{{pb}}", status="'deploying'", volume_size_gi=1, volume_mount_path="'/srv'", sleeping="true")
+    yield row("asleep", "{{pb}}", status="'pending'", sleeping="true", mem_limit_mi=100, owner_cpu_limit_m=900)
+    yield row("queued", "{{pb}}", status="'queued'", ephemeral_limit_mi=2048)
+    yield row("stopped", "{{pb}}", status="'suspended'", suspended_via="'admin'", suspended_reason="'mining'", suspended_at="'2026-01-07 00:00:00'", suspended_by=1)
+    yield row("two-legacy", "NULL", "2")
+    yield row("three-legacy", "NULL", "(SELECT id FROM users WHERE email = 'vendor@example.com')")
+    yield row("gone", "{{pa}}", deleted_at="'2026-01-08 00:00:00'", custom_domain="'gone.example.net'", platform_subdomain="'gone-label'")
+    yield row("admins-own", "(SELECT id FROM projects WHERE slug = 'personal-1')")
+    yield row("twos-own", "(SELECT id FROM projects WHERE slug = 'personal-2')", "2")
+    for key, value, secret in [("Z_PLAIN", "{{enc_plain}}", "false"), ("SECRET", "{{enc_secret}}", "true"), ("A_BROKEN", "nonsense", "false"), ("BYTES", "{{enc_bytes}}", "false"), ("OTHER_KEY", "{{enc_other}}", "true")]:
+        yield sql(f"env {key}", f"INSERT INTO app_env_vars (app_id, `key`, value_encrypted, is_secret) VALUES ({of('full')}, '{key}', '{value}', {secret})")
+    yield sql("a database server", "INSERT INTO db_servers (id, name, host, port, admin_user, admin_password_encrypted, status, engine, max_databases, created_at) "
+              "VALUES (900, 'pg-parity', 'db', 5432, 'x', 'x', 'full', 'pg', 5, '2026-01-01 00:00:00')")
+    yield sql("a database", f"INSERT INTO app_databases (app_id, db_server_id, db_name, db_user, password_encrypted, size_bytes, over_quota, created_at) VALUES ({of('full')}, 900, 'd', 'u', 'x', 123, true, '2026-01-01 00:00:00')")
+    yield sql("a bucket", f"INSERT INTO app_storage (app_id, bucket, endpoint, region, access_key, secret_key_encrypted, size_bytes, over_quota, created_at) VALUES ({of('full')}, 'b', 'e', 'r', 'k', 'x', 456, false, '2026-01-01 00:00:00')")
+    for app, kind, at, dismissed in [("full", "oom", "{{now}}", "NULL"), ("full", "scaled", "{{now}}", "NULL"), ("full", "crashed", "2026-01-01 00:00:00", "NULL"), ("failed", "crashed", "{{now}}", "'{{now}}'"), ("plain", "disk", "2026-01-01 00:00:00", "NULL")]:
+        yield sql(f"event {app} {kind}", f"INSERT INTO app_events (app_id, at, kind, message, dedupe_key, dismissed_at) VALUES ({of(app)}, '{at}', '{kind}', 'It is {kind}.', '{app}-{kind}', {dismissed})")
+    for app in ["queued", "volume", "full"]:
+        yield sql(f"{app} ran before", f"INSERT INTO app_image_history (app_id, digest, image_ref, created_at) VALUES ({of(app)}, 'sha256:1', 'x', '2026-01-01 00:00:00')")
+
+    # lists, one by one, and who sees what
+    for who, h in [("nobody", None), ("admin", A), ("two", B), ("three", O), ("key", BKEY), ("read key", READ)]:
+        yield f"apps, {who}", "GET", "/apps", None, h, "etag:apptag" if who == "two" else None
+        yield f"apps in A, {who}", "GET", "/apps?project_id={{pa}}&x=1", None, h, None
+        yield f"all apps, {who}", "GET", "/admin/apps", None, h, None
+        yield f"templates, {who}", "GET", "/templates", None, h, None
+    yield "apps, unchanged", "GET", "/apps", None, {**B, "If-None-Match": "{{apptag}}"}, None
+    for q in ["project_id=", "project_id=x", "project_id=1.5", "project_id=999", "project_id=-1", "project_id=3&project_id=x", "project_id=99999999999"]:
+        yield f"apps?{q}", "GET", "/apps?" + q, None, B, None
+    names = {"full": "full", "plain": "plain", "failed": "failed", "stopped": "stopped", "volume": "volume", "asleep": "asleep", "legacy": "two-legacy", "own": "admins-own", "gone": "gone", "mine": "twos-own"}
+    for side in [(A, "own"), (B, "mine")]:
+        yield f"app list for ids, {side[1]}", "GET", "/apps", None, side[0], None
+    for var, name in names.items():
+        yield f"id of {name}", "ID", f"SELECT id FROM apps WHERE name = '{name}'", None, None, "sql:app_" + var
+    for var in names:
+        for who, h in [("admin", A), ("two", B), ("three", O)]:
+            yield f"app {var}, {who}", "GET", "/apps/{{app_" + var + "}}", None, h, None
+    for path in ["/apps/x", "/apps/999999", "/apps/99999999999", "/apps/0", "/apps/-1"]:
+        for m, tail, body in [("GET", "", None), ("DELETE", "", None), ("POST", "/move", {}), ("POST", "/move", {"project_id": 1}), ("PUT", "/domain", {"host": ""}), ("PUT", "/domain", {"host": "a.example.net"}),
+                              ("POST", "/domain/verify", None), ("DELETE", "/domain", None)]:
+            yield f"no such app: {m} {path}{tail} {body}", m, path + tail, body, B, None
+
+    # moving
+    F, PL = "/apps/{{app_full}}", "/apps/{{app_plain}}"
+    for i, body in enumerate([None, {}, {"project_id": None}, {"project_id": "x"}, {"project_id": 1, "y": 2}, {"project_id": 999999}, {"project_id": 99999999999}, {"project_id": "{{pa}}"}, {"project_id": "{{pb}}"}, {"project_id": "{{pc}}"}]):
+        yield f"move {i}", "POST", PL + "/move", body, B, None
+    yield "move, outsider", "POST", PL + "/move", {"project_id": "{{pc}}"}, O, None
+    yield "move, read key", "POST", PL + "/move", {"project_id": "{{pc}}"}, READ, None
+    yield "move a legacy app", "POST", "/apps/{{app_legacy}}/move", {"project_id": "{{pa}}"}, B, None
+    yield "move a stopped app", "POST", "/apps/{{app_stopped}}/move", {"project_id": "{{pa}}"}, A, None
+    yield "a member can't move", "POST", "/apps/{{app_asleep}}/move", {"project_id": "{{pa}}"}, B, None
+    yield sql("no room in C", "UPDATE projects SET app_limit = 0 WHERE id = {{pc}}")
+    yield "move, no room", "POST", PL + "/move", {"project_id": "{{pc}}"}, A, None
+    yield sql("room for one in C", "UPDATE projects SET app_limit = 1 WHERE id = {{pc}}")
+    yield "move", "POST", PL + "/move", {"project_id": "{{pc}}"}, A, None
+    yield "move, one is the limit", "POST", F + "/move", {"project_id": "{{pc}}"}, A, None
+    yield row("plain", "{{pa}}", hostname="'plain-again'", image="'x'")
+    yield "move back, same name", "POST", PL + "/move", {"project_id": "{{pa}}"}, A, None
+    yield sql("the namesake goes", "DELETE FROM apps WHERE hostname = 'plain-again'")
+    yield "move back", "POST", PL + "/move", {"project_id": "{{pa}}"}, A, None
+    yield sql("a personal project is full", "UPDATE users SET app_limit = 1 WHERE id = 2")
+    yield "id of two's project", "ID", "SELECT id FROM projects WHERE slug = 'personal-2'", None, None, "sql:twos"
+    yield "move, personal project full", "POST", PL + "/move", {"project_id": "{{twos}}"}, B, None
+    yield sql("and has room again", "UPDATE users SET app_limit = 5 WHERE id = 2")
+
+    # own domains
+    D = PL + "/domain"
+    for i, host in enumerate(["", None, 5, " ", "x" * 256, "localhost", "a.picopaas.xyz", "picopaas.xyz", "lb.picopaas.xyz", "-a.example.net", "a_b.example.net", "a.example.net\n/x", "full.example.net", "FAILED.example.net",
+                              "gone.example.net", "HTTPS://Plain.Example.net/path?q", "\u0130.example.net", "plain.example.net."]):
+        yield f"domain {i}", "PUT", D, {"host": host}, B, None
+    for i, body in enumerate([None, {}, {"host": "a.example.net", "x": 1}, "[]"]):
+        yield f"domain, bad body {i}", "PUT", D, body, B, None
+    yield "verify", "POST", D + "/verify", None, B, None
+    yield sql("a name that can't exist", "UPDATE apps SET custom_domain = 'x.parity.invalid' WHERE id = {{app_plain}}")
+    yield "verify a name that can't exist", "POST", D + "/verify", None, B, None
+    yield sql("no token", "UPDATE apps SET custom_domain_token = NULL WHERE id = {{app_plain}}")
+    yield "verify without a token", "POST", D + "/verify", None, B, None
+    yield "verify without a domain", "POST", "/apps/{{app_asleep}}/domain/verify", None, A, None
+    yield "clear", "DELETE", D, None, B, None
+    yield "clear nothing", "DELETE", D, None, B, None
+    yield "replace a live domain", "PUT", F + "/domain", {"host": "new.example.net"}, B, None
+    yield sql("live again", "UPDATE apps SET custom_domain_status = 'active', status = 'running', error_count = 4 WHERE id = {{app_full}}")
+    yield "clear a live domain", "DELETE", F + "/domain", None, B, None
+    for m, tail, body in [("PUT", "/domain", {"host": "s.example.net"}), ("POST", "/domain/verify", None), ("DELETE", "/domain", None), ("DELETE", "", None)]:
+        yield f"stopped app: {m} {tail}", m, "/apps/{{app_stopped}}" + tail, body, B, None
+
+    # inside a suspended project everybody can look and nobody can change anything
+    yield sql("A is suspended", "UPDATE projects SET status = 'suspended', suspended_reason = ' spam ' WHERE id IN ({{pa}}, {{pb}})")
+    for who, h, app in [("owner", B, "plain"), ("member", B, "asleep")]:
+        for m, tail, body in [("GET", "", None), ("DELETE", "", None), ("PUT", "/domain", {"host": "s.example.net"}), ("POST", "/move", {"project_id": "{{pc}}"})]:
+            yield f"suspended project, {who}: {m} {tail}", m, "/apps/{{app_" + app + "}}" + tail, body, h, None
+    yield sql("A is back", "UPDATE projects SET status = 'active', suspended_reason = NULL WHERE id IN ({{pa}}, {{pb}})")
+
+    # what administrators do
+    for path in ["/admin/apps/{{app_full}}", "/admin/apps/x", "/admin/apps/999999", "/admin/apps/{{app_gone}}"]:
+        for m, tail, body in [("DELETE", "", None), ("POST", "/suspend", {"reason": 5}), ("POST", "/suspend", {"reason": "x"}), ("POST", "/unsuspend", None), ("PUT", "/platform-host", {"subdomain": ""}),
+                              ("PUT", "/platform-host", {"subdomain": "ok"}), ("DELETE", "/platform-host", None), ("PUT", "/replicas", {"replicas": 0}), ("PUT", "/replicas", {"replicas": 1}),
+                              ("PATCH", "/resources", {"x": 1}), ("PATCH", "/resources", {})]:
+            for who, h in [("user", B), ("key", KEY), ("admin", A)] if "full" in path else [("admin", A)]:
+                if "full" not in path or who != "admin":
+                    yield f"{who}: {m} {path}{tail} {body}", m, path + tail, body, h, None
+    AP = "/admin/apps/{{app_plain}}"
+    for i, body in enumerate([None, "null", {}, {"reason": None}, {"reason": "  a \n b "}, {"reason": "a\u202eb"}, {"reason": "x" * 501}, {"y": 1}, "[]"]):
+        yield f"suspend app {i}", "POST", AP + "/suspend", body, A, None
+        yield f"unsuspend app {i}", "POST", AP + "/unsuspend", None, A, None
+    yield "suspend app", "POST", AP + "/suspend", {"reason": "why"}, A, None
+    yield "suspend app again", "POST", AP + "/suspend", {"reason": "another"}, A, None
+    yield "the owner sees it", "GET", PL, None, B, None
+    yield sql("its project too", "UPDATE projects SET status = 'suspended' WHERE id = {{pa}}")
+    yield "held by its project", "POST", AP + "/unsuspend", None, A, None
+    yield sql("because of its owner", "UPDATE projects SET suspended_by_user = true WHERE id = {{pa}}")
+    yield "held by its project's owner", "POST", AP + "/unsuspend", None, A, None
+    yield sql("project back", "UPDATE projects SET status = 'active', suspended_by_user = false WHERE id = {{pa}}")
+    yield "unsuspend app", "POST", AP + "/unsuspend", None, A, None
+    for var in ["legacy", "mine"]:
+        yield f"suspend {var}", "POST", "/admin/apps/{{app_" + var + "}}/suspend", None, A, None
+    yield sql("two is suspended", "UPDATE users SET status = 'suspended' WHERE id = 2")
+    for var in ["legacy", "mine"]:
+        yield f"held by the user: {var}", "POST", "/admin/apps/{{app_" + var + "}}/unsuspend", None, A, None
+    yield sql("two is back", "UPDATE users SET status = 'active' WHERE id = 2")
+    for var in ["legacy", "mine"]:
+        yield f"unsuspend {var}", "POST", "/admin/apps/{{app_" + var + "}}/unsuspend", None, A, None
+    yield "key: suspend a co-owned app", "POST", AP + "/suspend", {"reason": "k"}, KEY, None
+    yield "key: suspend an admin's app", "POST", "/admin/apps/{{app_own}}/suspend", {"reason": "k"}, KEY, None
+    yield "key: suspend a legacy app", "POST", "/admin/apps/{{app_legacy}}/suspend", {"reason": "k"}, KEY, None
+    yield "key: suspend a personal app", "POST", "/admin/apps/{{app_mine}}/suspend", None, KEY, None
+    yield "key: no such app", "POST", "/admin/apps/999999/suspend", None, KEY, None
+    yield "stopped apps", "GET", "/admin/suspensions", None, A, None
+    yield "apps after that", "GET", "/admin/apps", None, A, None
+
+    for i, label in enumerate(["Blog", "blog ", "-a", "a-", "a.b", "xn--a", "api", "ns1", "platform", "x" * 63, "x" * 64, "fixed-label", "gone-label", "plain-apps", "full-apps", 5, None, "mine", "mine"]):
+        yield f"label {i}", "PUT", AP + "/platform-host", {"subdomain": label}, A, None
+    yield "clear the label", "DELETE", AP + "/platform-host", None, A, None
+    yield "clear no label", "DELETE", AP + "/platform-host", None, A, None
+    yield "label for a stopped app", "PUT", "/admin/apps/{{app_stopped}}/platform-host", {"subdomain": "still-stopped"}, A, None
+
+    for i, body in enumerate([None, {}, {"replicas": None}, {"replicas": 21}, {"replicas": 4}, {"replicas": "2"}, {"replicas": 2}, {"replicas": 1, "x": 1}]):
+        yield f"replicas {i}", "PUT", AP + "/replicas", body, A, None
+    yield "replicas with a volume", "PUT", "/admin/apps/{{app_volume}}/replicas", {"replicas": 2}, A, None
+    yield "one replica with a volume", "PUT", "/admin/apps/{{app_volume}}/replicas", {"replicas": 1}, A, None
+    yield "replicas of a stopped app", "PUT", "/admin/apps/{{app_stopped}}/replicas", {"replicas": 3}, A, None
+
+    R = AP + "/resources"
+    for i, body in enumerate([None, {}, {"cpu_limit_m": 9}, {"cpu_limit_m": 300, "x": 1}, {"cpu_limit_m": 300}, {"cpu_limit_m": 300}, {"cpu_request_m": 301}, {"cpu_request_m": 300}, {"cpu_limit_m": None}, {"cpu_request_m": None, "mem_request_mi": 512},
+                              {"mem_request_mi": 512, "mem_limit_mi": 512}, {"cpu_limit_m": 50}, {"cpu_limit_m": 1500}, {"cpu_limit_m": 10**7}, {"db_max_connections": 25, "db_quota_mb": 100}, {"db_max_connections": 26}, {"db_quota_mb": 5000},
+                              {"image_size_mb": 600, "egress_mbit": 30, "storage_quota_mb": 5}, {"ephemeral_limit_mi": 63}, {"ephemeral_limit_mi": 500}, {"volume_size_gi": 2}, {"cpu_limit_m": "x", "mem_limit_mi": True, "volume_size_gi": 0}]):
+        yield f"resources {i}", "PATCH", R, body, A, None
+    V = "/admin/apps/{{app_volume}}/resources"
+    for i, size in enumerate([None, 1, 2, 3, 11, 1001]):
+        yield f"volume size {i}", "PATCH", V, {"volume_size_gi": size}, A, None
+    yield "resources of a stopped app", "PATCH", "/admin/apps/{{app_stopped}}/resources", {"cpu_limit_m": 300}, A, None
+    yield "a higher default", "PUT", "/admin/settings", {"settings": {"default_cpu_limit_m": 400}}, A, None
+    yield "a request under the new default", "PATCH", "/admin/apps/{{app_mine}}/resources", {"cpu_request_m": 350}, A, None
+    yield "default back", "PUT", "/admin/settings", {"settings": {"default_cpu_limit_m": None}}, A, None
+
+    yield "apps, changed", "GET", "/apps", None, B, None
+    yield sql("the build it came from", "INSERT INTO kaisen_builds (project_id, created_by, name, slug, brief, status, created_at, app_id) VALUES ({{pa}}, 2, 'c', 'c-parity', 'x', 'done', '2026-01-01 00:00:00', {{app_plain}})")
+    yield sql("and back", "UPDATE apps SET kaisen_build_id = (SELECT id FROM kaisen_builds WHERE slug = 'c-parity') WHERE id = {{app_plain}}")
+    yield "delete", "DELETE", PL, None, B, None
+    yield "delete again", "DELETE", PL, None, B, None
+    yield "admin deletes a stopped app", "DELETE", "/admin/apps/{{app_stopped}}", None, A, None
+    yield "admin deletes it again", "DELETE", "/admin/apps/{{app_stopped}}", None, A, None
+    yield "a freed domain is still held", "PUT", F + "/domain", {"host": "gone.example.net"}, B, None
+    yield "apps at the end", "GET", "/admin/apps", None, A, None
+    yield sql("tidy up", "UPDATE apps SET deleted_at = '2026-03-01 00:00:00' WHERE deleted_at IS NULL AND created_at < '2026-02-02 00:00:00' AND created_at >= '2026-02-01 00:00:00'")
+    yield sql("no database server", "UPDATE db_servers SET engine = 'mysql'")
+    yield "templates without PostgreSQL", "GET", "/templates", None, B, None
+
+
 def hostile_steps():
     """Text that would hurt inside a query: both servers keep it as text and answer the same."""
     E = {"Cookie": "{{eve}}"}  # a new account, which has no projects yet: there's a cap
@@ -579,7 +805,7 @@ CRASHES = {
     "hostile project ' NUL": (500, 422), "hostile search ' NUL": (500, 422),  # PostgreSQL has no NUL in text; MySQL and SQLite do
     "register, bad body 12": (500, 400),  # NaN echoed in a 422
     "register, bad body 30": (500, 400),  # half a surrogate pair
-    "revoke 99999999999999999999999": (500, 404),  # an id beyond 64 bits on SQLite or 32 on PostgreSQL; on MySQL Python answers 404 too
+    "apps?project_id=99999999999": (500, 404), "move 6": (500, 404), "revoke 99999999999999999999999": (500, 404),  # an id beyond 64 bits on SQLite or 32 on PostgreSQL; on MySQL Python answers 404 too
 }
 
 
@@ -606,7 +832,7 @@ def compare(a, b):
     return out
 
 
-SECRET = {"password_hash", "hashed", "prefix", "token_hash", "slug"}  # random on each side
+SECRET = {"password_hash", "hashed", "prefix", "token_hash", "slug", "custom_domain_token", "value_encrypted", "dedupe_key"}  # random on each side
 
 
 def rows(side, table):
@@ -663,7 +889,7 @@ def record(name, method, path, body, headers, save, want):
 def main():
     py, go = Side("python", sys.argv[1], sys.argv[3]), Side("go", sys.argv[2], sys.argv[4])
     total = bad = 0
-    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), hostile_steps(), admin_steps(), flood_steps()):
+    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), hostile_steps(), admin_steps(), flood_steps()):
         want = py.send(method, path, body, headers, save)
         diff = compare(want, go.send(method, path, body, headers, save))
         record(name, method, path, body, headers, save, want)

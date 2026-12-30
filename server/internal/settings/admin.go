@@ -45,6 +45,10 @@ var registry, byKey = func() ([]Setting, map[string]*Setting) {
 // Known reports whether key is a registered setting.
 func Known(key string) bool { return byKey[key] != nil }
 
+// Max is the highest value a whole-number setting can ever have, and Unit what it counts. Like Int they panic on a wrong key.
+func Max(key string) int64   { return int64(*byKey[key].Max) }
+func Unit(key string) string { return byKey[key].Unit }
+
 const abuseEmailMax = 254
 
 // Conservative on purpose: the value goes into a mailto: link and security.txt.

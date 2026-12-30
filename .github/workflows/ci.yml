@@ -20,6 +20,7 @@ jobs:
       actions: read
     outputs:
       full: ${{ steps.diff.outputs.full }}
+      new_version: ${{ steps.version.outputs.new }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +44,12 @@ jobs:
             fi
           fi
           echo "full=$full" | tee -a "$GITHUB_OUTPUT"
+      - id: version  # release.yml wants go-cli to have passed on the commit, also when a site-only push raises the version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          v=$(scripts/version.sh)
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then new=false; else new=true; fi
+          echo "v$v"; echo "new=$new" | tee -a "$GITHUB_OUTPUT"
 
   site-check:
     needs: changes
@@ -234,7 +241,7 @@ jobs:
   # release.yml publishes the CLI only from a commit where this job passed, so keep its name.
   go-cli:
     needs: changes
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.new_version == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

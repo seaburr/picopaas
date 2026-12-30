@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,7 +11,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/seaburr/picopaas/server/internal/fernet"
 	"github.com/seaburr/picopaas/server/internal/store/storetest"
 )
 
@@ -36,7 +39,7 @@ var masks = []struct {
 	{regexp.MustCompile(`pp_sk_[0-9a-f]{8}`), "<prefix>"},
 	{regexp.MustCompile(`eyJ[\w-]+\.[\w-]+\.[\w-]+`), "<jwt>"},
 	{regexp.MustCompile(`expires=[^;]+`), "expires=<time>"},
-	{regexp.MustCompile(`"(token|temporary_password)":"[\w-]{16,}"`), `"$1":"<random>"`},
+	{regexp.MustCompile(`"(token|temporary_password|challenge_token)":"[\w-]{16,}"`), `"$1":"<random>"`},
 	{regexp.MustCompile(`/invite/[\w-]{43}`), "/invite/<random>"},
 	{regexp.MustCompile(`("slug":"[a-z0-9-]*-)[0-9a-f]{4}"`), `$1<random>"`},
 }
@@ -65,14 +68,32 @@ func TestReplay(t *testing.T) {
 		t.Fatalf("only %d steps", len(steps))
 	}
 	root := strings.Repeat("root-key-for-tests-", 2)
-	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root})
-	vars := map[string]string{"host": "127.0.0.1:8000", "root": root}
+	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root, "VOLUMES_ENABLED": "1"})
+	vars := map[string]string{"host": "127.0.0.1:8000", "root": root, "now": time.Now().UTC().Format(time.DateTime)}
+	other, err := fernet.New(base64.URLEncoding.EncodeToString([]byte("not-the-key-of-this-server-01234")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, seal := range map[string]func() (string, error){ // the values parity.py encrypts for its SQL steps
+		"enc_plain":  func() (string, error) { return c.api.secrets.Encrypt("caf\u00e9 ${{ db.url }}") },
+		"enc_secret": func() (string, error) { return c.api.secrets.Encrypt("not-the-password") },
+		"enc_bytes":  func() (string, error) { return c.api.secrets.Encrypt("\xff\xfe") },
+		"enc_other":  func() (string, error) { return other.Encrypt("x") },
+	} {
+		if vars[name], err = seal(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	fill := func(s string) string {
 		return variable.ReplaceAllStringFunc(s, func(m string) string { return vars[strings.Trim(m, "{}")] })
 	}
 	for _, st := range steps {
 		if st.Method == "SQL" {
 			c.exec(fill(st.Path))
+			continue
+		}
+		if st.Method == "ID" {
+			vars[strings.TrimPrefix(st.Save, "sql:")] = c.text(fill(st.Path))
 			continue
 		}
 		w := c.replay(st, fill)
