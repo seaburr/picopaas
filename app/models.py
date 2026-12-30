@@ -270,7 +270,8 @@ class App(Base):
 
     owner: Mapped["User"] = relationship(back_populates="apps")
     env_vars: Mapped[List["AppEnvVar"]] = relationship(
-        back_populates="app", cascade="all, delete-orphan"
+        back_populates="app", cascade="all, delete-orphan",
+        order_by="AppEnvVar.key",  # the same on every database; MySQL's unique index gave this order all along
     )
     database: Mapped[Optional["AppDatabase"]] = relationship(
         back_populates="app", cascade="all, delete-orphan"

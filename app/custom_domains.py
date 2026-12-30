@@ -30,7 +30,7 @@ class CustomDomainError(ValueError):
 
 # A DNS hostname: 1–253 chars, dot-separated labels (1–63, alnum + internal hyphen), TLD of letters. Lowercased.
 _HOST_RE = re.compile(
-    r"^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-z0-9-]{1,63}(?<!-))*\.[a-z]{2,63}$"
+    r"^(?=.{1,253}\Z)(?!-)[a-z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-z0-9-]{1,63}(?<!-))*\.[a-z]{2,63}\Z"
 )
 
 

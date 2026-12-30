@@ -18,8 +18,9 @@ production) raises `LockOrderViolation` when a locking read runs in a transactio
 the statement carries the `k174_ok` execution option set by `locked_read`. SQLite ignores FOR UPDATE, so the guard
 reads the intent from the statement (`Select._for_update_arg`) in the ORM execute hook and works on every dialect.
 See docs/DEVELOPMENT.md ("Locking and caps (K174)")."""
-from sqlalchemy import event
+from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 _PLAIN = "k174_plain_select"   # session.info flags, reset when the outermost transaction ends
 _LOCKED = "k174_lock_held"
@@ -99,3 +100,24 @@ def install_guard() -> None:
 # that outlives one transaction (the Kaisen worker's, across several deploys) must forget it when the transaction ends.
 # Without this, the second `lock_projects` of such a session saw its keys as held and took no lock at all.
 event.listen(Session, "after_transaction_end", _on_end)
+
+
+def _suspension_wins(session, _context, _instances) -> None:
+    """K252: an administrator's suspension beats a status that is about to be written from an older read of the row.
+
+    Routes and the scheduler load an app, wait for something outside (a registry, DNS, Kubernetes) and then set its
+    status. If the app was suspended in between, that write would start it again. So the row is read once more, under
+    its lock, right before the UPDATE. Lifting a suspension is not affected: there the loaded status is 'suspended'."""
+    from app import models
+    for app in [o for o in session.dirty if isinstance(o, models.App)]:
+        change = inspect(app).attrs.status.history
+        if not change.added or "suspended" in (change.deleted or ()) or app.status == "suspended":
+            continue
+        # On the connection, not the session: this is no lock for the caller's own checks to build on.
+        now = session.connection().execute(locked_read(
+            select(models.App.status).where(models.App.id == app.id).with_for_update(), "the locked read is the check")).scalar()
+        if now == "suspended":
+            set_committed_value(app, "status", "suspended")
+
+
+event.listen(Session, "before_flush", _suspension_wins)

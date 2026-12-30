@@ -632,21 +632,26 @@ def verify_custom_domain(
     _forbid_if_suspended(app)  # verify requeues the app (status='pending'), which would un-suspend it
     if not app.custom_domain:
         raise HTTPException(status_code=400, detail="This app has no custom domain to verify.")
+    host, token = app.custom_domain, app.custom_domain_token
+    # The DNS answers can take a while. They only count for the domain and token they were asked about (K253).
+    same = db.query(models.App).filter(models.App.id == app.id, models.App.custom_domain == host, models.App.custom_domain_token == token)
     try:
-        mode = custom_domains.verify(app.custom_domain, app.custom_domain_token or "")
+        mode = custom_domains.verify(host, token or "")
     except custom_domains.CustomDomainError as exc:
-        app.custom_domain_status = "pending"
-        app.custom_domain_error = str(exc)
+        same.update({"custom_domain_status": "pending", "custom_domain_error": str(exc)[:255]}, synchronize_session=False)
         db.commit()
+        db.refresh(app)
         return _app_out(app)
-    app.custom_domain_status = "active"
-    app.custom_domain_error = None
-    app.custom_domain_verified_at = datetime.now(timezone.utc)
-    app.status = "pending"  # requeue: render the custom Ingress + request the cert
-    app.reset_retry()
+    done = same.filter(models.App.status != "suspended", models.App.deleted_at.is_(None)).update(
+        {"custom_domain_status": "active", "custom_domain_error": None, "custom_domain_verified_at": datetime.now(timezone.utc).replace(tzinfo=None),
+         "status": "pending",  # requeue: render the custom Ingress + request the cert
+         "error_count": 0, "last_attempt_at": None, "error_retryable": True}, synchronize_session=False)
     db.commit()
+    if not done:
+        raise HTTPException(status_code=409, detail="The app changed while its domain was being checked. Try again.")
+    db.refresh(app)
     audit.record(db, user, "app.domain.verify", "app", app.id,
-                 f"host={app.custom_domain} mode={mode}")
+                 f"host={host} mode={mode}")
     return _app_out(app)
 
 

@@ -133,3 +133,12 @@ def test_reconciler_applies_effective_resources_and_health(admin, aid, db_sessio
     a = admin.get("/admin/health").json()["apps"][0]
     assert (a["cpu_limit_m"], a["mem_limit_mi"]) == (400, 768)
     health.reset_cache()
+
+
+def test_a_request_is_checked_against_the_default_set_by_an_admin(admin, aid):
+    """The limit that counts is the one from the settings page, not the built-in 200m."""
+    assert admin.patch(f"/admin/apps/{aid}/resources", json={"cpu_request_m": 350}).status_code == 422
+    assert admin.put("/admin/settings", json={"settings": {"default_cpu_limit_m": 400}}).status_code == 200
+    r = admin.patch(f"/admin/apps/{aid}/resources", json={"cpu_request_m": 350})
+    assert r.status_code == 200 and r.json()["resources"]["cpu_request_m"] == 350
+    assert admin.patch(f"/admin/apps/{aid}/resources", json={"cpu_request_m": 401}).status_code == 422
