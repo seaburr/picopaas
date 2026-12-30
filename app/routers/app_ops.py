@@ -1,6 +1,7 @@
 """Operator actions on one app: container logs and rolling restart."""
 import json
 import logging
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional
@@ -143,8 +144,10 @@ def app_pod_events(
               f"x{e.get('count') or 1}  {_one_line(e.get('message') or '')}" for e in events]
     if not events:
         lines.append("(no events)")
-    slug = "".join(c if c.isalnum() or c in "-_." else "-" for c in (app.name or str(app.id))) or str(app.id)
-    fname = f"{slug}-{''.join(c if c.isalnum() or c in '-_.' else '-' for c in pod)}-events.txt"
+    def safe(name: str) -> str:  # headers take ASCII only
+        return re.sub(r"[^A-Za-z0-9_.-]", "-", name)
+
+    fname = f"{safe(app.name or str(app.id))}-{safe(pod)}-events.txt"
     return PlainTextResponse("\n".join(lines) + "\n", headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 

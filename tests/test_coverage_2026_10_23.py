@@ -141,6 +141,13 @@ def test_pod_events_filename_sanitised(owner, kube, db_session):
         assert r.status_code == 404
 
 
+def test_pod_events_of_an_app_with_a_name_in_another_script(owner, kube):
+    aid = owner.post("/apps", json={**APP, "name": "\u65e5\u672c app"}).json()["id"]
+    kube.pod_lines[f"app-{aid}"] = {"web-a": ["a"]}
+    r = owner.get(f"/apps/{aid}/pods/web-a/events")
+    assert r.status_code == 200 and r.headers["content-disposition"] == 'attachment; filename="---app-web-a-events.txt"'
+
+
 def test_pod_events_other_user_cannot_read_even_known_pod(owner, make_client, kube):
     aid = owner.post("/apps", json=APP).json()["id"]
     kube.pod_lines[f"app-{aid}"] = {"web-a": ["a"]}
