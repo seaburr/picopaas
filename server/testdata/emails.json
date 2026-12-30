@@ -1,0 +1,494 @@
+[
+ {
+  "in": "",
+  "error": "value is not a valid email address: An email address must have an @-sign."
+ },
+ {
+  "in": "a",
+  "error": "value is not a valid email address: An email address must have an @-sign."
+ },
+ {
+  "in": "a@",
+  "error": "value is not a valid email address: There must be something after the @-sign."
+ },
+ {
+  "in": "@b.com",
+  "error": "value is not a valid email address: There must be something before the @-sign."
+ },
+ {
+  "in": "a@b",
+  "error": "value is not a valid email address: The part after the @-sign is not valid. It should have a period."
+ },
+ {
+  "in": "Foo@EXAMPLE.Com",
+  "out": "Foo@example.com"
+ },
+ {
+  "in": "J <a@b.com>",
+  "out": "a@b.com"
+ },
+ {
+  "in": "<a@b.com>",
+  "out": "a@b.com"
+ },
+ {
+  "in": "\"J K\" <a@b.com>",
+  "out": "a@b.com"
+ },
+ {
+  "in": "a@b.test",
+  "error": "value is not a valid email address: The part after the @-sign is a special-use or reserved name that cannot be used with email."
+ },
+ {
+  "in": "a@localhost",
+  "error": "value is not a valid email address: The part after the @-sign is not valid. It should have a period."
+ },
+ {
+  "in": "a@x.local",
+  "error": "value is not a valid email address: The part after the @-sign is a special-use or reserved name that cannot be used with email."
+ },
+ {
+  "in": "a..b@c.com",
+  "error": "value is not a valid email address: An email address cannot have two periods in a row."
+ },
+ {
+  "in": ".a@c.com",
+  "error": "value is not a valid email address: An email address cannot start with a period."
+ },
+ {
+  "in": "a.@c.com",
+  "error": "value is not a valid email address: An email address cannot have a period immediately before the @-sign."
+ },
+ {
+  "in": "a b@c.com",
+  "error": "value is not a valid email address: The email address contains invalid characters before the @-sign: SPACE."
+ },
+ {
+  "in": "\u00e9@b.com",
+  "out": "\u00e9@b.com"
+ },
+ {
+  "in": "e\u0301@b.com",
+  "out": "\u00e9@b.com"
+ },
+ {
+  "in": "a@b\u00fccher.de",
+  "out": "a@b\u00fccher.de"
+ },
+ {
+  "in": "a@xn--bcher-kva.de",
+  "out": "a@b\u00fccher.de"
+ },
+ {
+  "in": "\"a b\"@c.com",
+  "error": "value is not a valid email address: Quoting the part before the @-sign is not allowed here."
+ },
+ {
+  "in": "a@-b.com",
+  "error": "value is not a valid email address: An email address cannot have a hyphen immediately after the @-sign."
+ },
+ {
+  "in": "a@b-.com",
+  "error": "value is not a valid email address: An email address cannot have a period and a hyphen next to each other."
+ },
+ {
+  "in": "a@b.-c.com",
+  "error": "value is not a valid email address: An email address cannot have a period and a hyphen next to each other."
+ },
+ {
+  "in": "a@b..com",
+  "error": "value is not a valid email address: An email address cannot have two periods in a row."
+ },
+ {
+  "in": "a@.b.com",
+  "error": "value is not a valid email address: An email address cannot have a period immediately after the @-sign."
+ },
+ {
+  "in": "a@b.com.",
+  "error": "value is not a valid email address: An email address cannot end with a period."
+ },
+ {
+  "in": "a@[1.2.3.4]",
+  "error": "value is not a valid email address: A bracketed IP address after the @-sign is not allowed here."
+ },
+ {
+  "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@b.com",
+  "error": "value is not a valid email address: The email address is too long (52 characters too many)."
+ },
+ {
+  "in": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com",
+  "error": "value is not a valid email address: After the @-sign, periods cannot be separated by so many characters (1 character too many)."
+ },
+ {
+  "in": "a@b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.com",
+  "error": "value is not a valid email address: The email address is too long after the @-sign (10 characters too many)."
+ },
+ {
+  "in": " a@b.com ",
+  "out": "a@b.com"
+ },
+ {
+  "in": "a@b.c1",
+  "error": "value is not a valid email address: The part after the @-sign is not valid. It is not within a valid top-level domain."
+ },
+ {
+  "in": "a@b.com\n",
+  "error": "value is not a valid email address: Carriage return and line feed characters are not allowed"
+ },
+ {
+  "in": "INFO@b.com",
+  "out": "info@b.com"
+ },
+ {
+  "in": "Abuse@b.com",
+  "out": "abuse@b.com"
+ },
+ {
+  "in": "a@b_c.com",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters: '_'."
+ },
+ {
+  "in": "a@b@c.com",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters: '@'."
+ },
+ {
+  "in": "a@ab--c.com",
+  "error": "value is not a valid email address: An email address cannot have two letters followed by two dashes immediately after the @-sign or after a period, except Punycode."
+ },
+ {
+  "in": "a,b@c.com",
+  "error": "value is not a valid email address: The email address contains invalid characters before the @-sign: ','."
+ },
+ {
+  "in": "a@b c.com",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters: SPACE."
+ },
+ {
+  "in": "a\u200b@b.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: ZERO WIDTH SPACE."
+ },
+ {
+  "in": "a+tag@b.co.uk",
+  "out": "a+tag@b.co.uk"
+ },
+ {
+  "in": "o'brien@b.com",
+  "out": "o'brien@b.com"
+ },
+ {
+  "in": "a@b\uff0ecom",
+  "out": "a@b.com"
+ },
+ {
+  "in": "a\uff20b.com",
+  "error": "value is not a valid email address: The email address has the \"full-width\" at-sign (@) character instead of a regular at-sign."
+ },
+ {
+  "in": "J, K <a@b.com>",
+  "error": "value is not a valid email address: The display name contains invalid characters when not quoted: ','."
+ },
+ {
+  "in": "a@\u4f8b\u3048.jp",
+  "out": "a@\u4f8b\u3048.jp"
+ },
+ {
+  "in": "a@1.com",
+  "out": "a@1.com"
+ },
+ {
+  "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@b.com",
+  "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@b.com"
+ },
+ {
+  "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "error": "value is not a valid email address: Length must not exceed 2048 characters"
+ },
+ {
+  "in": "J <a@b",
+  "error": "value is not a valid email address: An open angle bracket at the start of the email address has to be followed by a close angle bracket at the end."
+ },
+ {
+  "in": "a<b@c.com>",
+  "out": "b@c.com"
+ },
+ {
+  "in": "a\t@b.com",
+  "error": "value is not a valid email address: The email address contains invalid characters before the @-sign: U+0009."
+ },
+ {
+  "in": "\"a\\\"b\"@c.com",
+  "error": "value is not a valid email address: Quoting the part before the @-sign is not allowed here."
+ },
+ {
+  "in": "\"ab\"c@d.com",
+  "error": "value is not a valid email address: Extra character(s) found after close quote: 'c'"
+ },
+ {
+  "in": "\"a\\\\b\" <a@b.com>",
+  "out": "a@b.com"
+ },
+ {
+  "in": "\"unclosed@b.com",
+  "error": "value is not a valid email address: An email address must have an @-sign."
+ },
+ {
+  "in": "\"a@b\"@c.com",
+  "error": "value is not a valid email address: Quoting the part before the @-sign is not allowed here."
+ },
+ {
+  "in": "\"a\u0001b\"@c.com",
+  "error": "value is not a valid email address: The email address contains invalid characters in quotes before the @-sign: U+0001."
+ },
+ {
+  "in": "a@[IPv6:::1]",
+  "error": "value is not a valid email address: A bracketed IP address after the @-sign is not allowed here."
+ },
+ {
+  "in": "a@[nope]",
+  "error": "value is not a valid email address: The part after the @-sign in brackets is not an IPv4 address and has no address literal tag."
+ },
+ {
+  "in": "a@[1.2.3.4x]",
+  "error": "value is not a valid email address: The part after the @-sign in brackets is not an IPv4 address and has no address literal tag."
+ },
+ {
+  "in": "a@[x400:abc]",
+  "error": "value is not a valid email address: The part after the @-sign contains an invalid address literal tag in brackets."
+ },
+ {
+  "in": "a@[x:\u0001]",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters in brackets: U+0001."
+ },
+ {
+  "in": "a@[x:\u4e2d]",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters in brackets: '\u4e2d'."
+ },
+ {
+  "in": "A \"q <a@b.com>",
+  "error": "value is not a valid email address: An email address must have an @-sign."
+ },
+ {
+  "in": "\"A B\" <a@b.com>",
+  "out": "a@b.com"
+ },
+ {
+  "in": "A <ab.com>",
+  "error": "value is not a valid email address: An email address must have an @-sign."
+ },
+ {
+  "in": "A <a@b.com",
+  "error": "value is not a valid email address: An open angle bracket at the start of the email address has to be followed by a close angle bracket at the end."
+ },
+ {
+  "in": "A B. <a@b.com>",
+  "out": "a@b.com"
+ },
+ {
+  "in": "a@x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.com",
+  "error": "value is not a valid email address: The email address is too long after the @-sign (10 characters too many)."
+ },
+ {
+  "in": "a@\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.\u00fc.com",
+  "error": "value is not a valid email address: The email address is too long after the @-sign (230 bytes too many after IDNA encoding)."
+ },
+ {
+  "in": "a@b\u20ac c.com",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters: SPACE."
+ },
+ {
+  "in": "a@\u0378.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: U+0378."
+ },
+ {
+  "in": "a@b\udb40\udc01.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: LANGUAGE TAG."
+ },
+ {
+  "in": "a@b\ue000.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: U+E000."
+ },
+ {
+  "in": "a@\ufdfa.com",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters after Unicode normalization: SPACE."
+ },
+ {
+  "in": "a@\u2100.com",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters after Unicode normalization: '/'."
+ },
+ {
+  "in": "a\udb40\udc01\u0378@b.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: U+0378, LANGUAGE TAG."
+ },
+ {
+  "in": "\u212b@b.com",
+  "out": "\u00c5@b.com"
+ },
+ {
+  "in": "a@b..com",
+  "error": "value is not a valid email address: An email address cannot have two periods in a row."
+ },
+ {
+  "in": "a@.b.com",
+  "error": "value is not a valid email address: An email address cannot have a period immediately after the @-sign."
+ },
+ {
+  "in": "a@b.com.",
+  "error": "value is not a valid email address: An email address cannot end with a period."
+ },
+ {
+  "in": "a@-b.com",
+  "error": "value is not a valid email address: An email address cannot have a hyphen immediately after the @-sign."
+ },
+ {
+  "in": "a@ab--c.com",
+  "error": "value is not a valid email address: An email address cannot have two letters followed by two dashes immediately after the @-sign or after a period, except Punycode."
+ },
+ {
+  "in": "a@b.c1",
+  "error": "value is not a valid email address: The part after the @-sign is not valid. It is not within a valid top-level domain."
+ },
+ {
+  "in": "a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344a\u0344@b.com",
+  "out": "\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301\u00e4\u0301@b.com"
+ },
+ {
+  "in": "a\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c\ufb2c@b.com",
+  "out": "a\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1\u05e9\u05bc\u05c1@b.com"
+ },
+ {
+  "in": "\"\"@b.com",
+  "error": "value is not a valid email address: There must be something before the @-sign."
+ },
+ {
+  "in": "a@\uff0e.com",
+  "error": "value is not a valid email address: An email address cannot have a period immediately after the @-sign."
+ },
+ {
+  "in": "a@",
+  "error": "value is not a valid email address: There must be something after the @-sign."
+ },
+ {
+  "in": "a@b.com>",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters: '>'."
+ },
+ {
+  "in": "<a@b.com> x",
+  "error": "value is not a valid email address: There can't be anything after the email address."
+ },
+ {
+  "in": "<a@b.com",
+  "error": "value is not a valid email address: An open angle bracket at the start of the email address has to be followed by a close angle bracket at the end."
+ },
+ {
+  "in": "J. K <a@b.com>",
+  "out": "a@b.com"
+ },
+ {
+  "in": "\u200bJ <a@b.com>",
+  "error": "value is not a valid email address: The display name contains invalid characters when not quoted: ZERO WIDTH SPACE."
+ },
+ {
+  "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@b.com",
+  "error": "value is not a valid email address: The email address is too long (2 characters too many)."
+ },
+ {
+  "in": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@b.com",
+  "error": "value is not a valid email address: The email address is too long (1-2 characters too many)."
+ },
+ {
+  "in": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@b.com",
+  "error": "value is not a valid email address: The email address is too long (76-152 characters too many)."
+ },
+ {
+  "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@b\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fc.b\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fcb\u00fc.c\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fcc\u00fc.d\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fcd\u00fc.e\u00fce\u00fce\u00fce\u00fce\u00fce\u00fce\u00fce\u00fce\u00fce\u00fce\u00fce\u00fce\u00fce\u00fce\u00fc.com",
+  "error": "value is not a valid email address: The email address is too long (50-100 characters too many)."
+ },
+ {
+  "in": "a@b\\c.com",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters: \"\\\"."
+ },
+ {
+  "in": "a@b'c.com",
+  "error": "value is not a valid email address: The part after the @-sign contains invalid characters: \"'\"."
+ },
+ {
+  "in": "a\\b@c.com",
+  "error": "value is not a valid email address: The email address contains invalid characters before the @-sign: \"\\\"."
+ },
+ {
+  "in": "a@b\u00a0c.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: NO-BREAK SPACE."
+ },
+ {
+  "in": "a\u00a0b@c.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: NO-BREAK SPACE."
+ },
+ {
+  "in": "a\udb40\udc01b@c.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: LANGUAGE TAG."
+ },
+ {
+  "in": "\u0301a@b.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: COMBINING ACUTE ACCENT."
+ },
+ {
+  "in": "a@\u0301b.com",
+  "error": "value is not a valid email address: The email address contains unsafe characters: COMBINING ACUTE ACCENT."
+ },
+ {
+  "in": "a@xn--zzzzzz--.com",
+  "error": "value is not a valid email address: An email address cannot have a period and a hyphen next to each other."
+ },
+ {
+  "in": "a@b.xn--p1ai",
+  "out": "a@b.\u0440\u0444"
+ },
+ {
+  "in": "a@\u00df.de",
+  "out": "a@\u00df.de"
+ },
+ {
+  "in": "a@b\u3002com",
+  "out": "a@b.com"
+ },
+ {
+  "in": "a\ufe6bb.com",
+  "error": "value is not a valid email address: The email address has the \"small commercial at\" character instead of a regular at-sign."
+ },
+ {
+  "in": "a<\u0338b@c.com",
+  "error": "value is not a valid email address: The email address contains invalid characters before the @-sign: '<'."
+ },
+ {
+  "in": "a@b.onion",
+  "error": "value is not a valid email address: The part after the @-sign is a special-use or reserved name that cannot be used with email."
+ },
+ {
+  "in": "a@test",
+  "error": "value is not a valid email address: The part after the @-sign is not valid. It should have a period."
+ },
+ {
+  "in": "a@b.arpa",
+  "error": "value is not a valid email address: The part after the @-sign is a special-use or reserved name that cannot be used with email."
+ },
+ {
+  "in": "WebMaster@b.com",
+  "out": "webmaster@b.com"
+ },
+ {
+  "in": "a@b.-com",
+  "error": "value is not a valid email address: An email address cannot have a period and a hyphen next to each other."
+ },
+ {
+  "in": "a@b.co-",
+  "error": "value is not a valid email address: An email address cannot end with a hyphen."
+ },
+ {
+  "in": "-a@b.com",
+  "out": "-a@b.com"
+ },
+ {
+  "in": "a-@b.com",
+  "out": "a-@b.com"
+ }
+]

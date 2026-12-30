@@ -1,0 +1,210 @@
+[
+ {
+  "value": null,
+  "default": "null",
+  "sorted": "null",
+  "compact": "null",
+  "hmac": "1d587864a69aab99bfdf6827ff945af9564d28ce3c50b87279122b744c38fab0"
+ },
+ {
+  "value": true,
+  "default": "true",
+  "sorted": "true",
+  "compact": "true",
+  "hmac": "69d6f05b38e60e8493b3d57625e5a01e73e8af8775313ef266c04bf4fe60a0af"
+ },
+ {
+  "value": 0,
+  "default": "0",
+  "sorted": "0",
+  "compact": "0",
+  "hmac": "93633fc7ca2e733f53175ffbd548102ac09af1bb9f0c55b6fee1b396dc17c9f0"
+ },
+ {
+  "value": -5,
+  "default": "-5",
+  "sorted": "-5",
+  "compact": "-5",
+  "hmac": "06692175d6ea83413c23f5bd60c91d92873b5c40f509efdfd59e3503124b75b4"
+ },
+ {
+  "value": 100000000000000000000,
+  "default": "100000000000000000000",
+  "sorted": "100000000000000000000",
+  "compact": "100000000000000000000",
+  "hmac": "b4577ce6f0f2cbd1b843d946b977ece5b0b7ec10cdf5a76565c8e97faf6108ac"
+ },
+ {
+  "value": 1.0,
+  "default": "1.0",
+  "sorted": "1.0",
+  "compact": "1.0",
+  "hmac": "da17e9319bbce416bbae72583dcd37ce3af929a6760c52ca3a49a75b9b1ad8a6"
+ },
+ {
+  "value": 0.1,
+  "default": "0.1",
+  "sorted": "0.1",
+  "compact": "0.1",
+  "hmac": "6678f14834e625dfc2cd5212bde630947e46b64d44e28dcb9a7c60f1228f8e95"
+ },
+ {
+  "value": 1e+16,
+  "default": "1e+16",
+  "sorted": "1e+16",
+  "compact": "1e+16",
+  "hmac": "dadf7a81ae7f7ac5ec46983ec30a933773037562a555f57818f0dae7b9f51051"
+ },
+ {
+  "value": 1e-07,
+  "default": "1e-07",
+  "sorted": "1e-07",
+  "compact": "1e-07",
+  "hmac": "c22016fc4122daff2d93174a093520993631d85005cf4db51e2d73a204566803"
+ },
+ {
+  "value": 123456789.125,
+  "default": "123456789.125",
+  "sorted": "123456789.125",
+  "compact": "123456789.125",
+  "hmac": "de71e0fb3210f24e8013a719eb4158c32337d7f349841456a0e73b0824a2b94b"
+ },
+ {
+  "value": 1e+22,
+  "default": "1e+22",
+  "sorted": "1e+22",
+  "compact": "1e+22",
+  "hmac": "bd291aa804cddb5bc25540877b16d40af17d693f9e207192e61e4b131a120f81"
+ },
+ {
+  "value": 1e-05,
+  "default": "1e-05",
+  "sorted": "1e-05",
+  "compact": "1e-05",
+  "hmac": "8a0aad71d93adf409fd9a828f3c47be6cba84b79090c720ee49126c1f2c7c88e"
+ },
+ {
+  "value": 0.0001,
+  "default": "0.0001",
+  "sorted": "0.0001",
+  "compact": "0.0001",
+  "hmac": "57ce78b967f213027a11bb3071fef9085dd3b3704edfb6fd15aac61cd1b915da"
+ },
+ {
+  "value": -0.0,
+  "default": "-0.0",
+  "sorted": "-0.0",
+  "compact": "-0.0",
+  "hmac": "a6bae9c70c7fd02400a81aa7183bfa5e9baccbfa8a5ae1832c623504f8de4556"
+ },
+ {
+  "value": 2.5e-300,
+  "default": "2.5e-300",
+  "sorted": "2.5e-300",
+  "compact": "2.5e-300",
+  "hmac": "06036dbdf2f51a988fbd3209669b1b9d820cbc3e21a487095735b4bcd4d63e03"
+ },
+ {
+  "value": 1.7976931348623157e+308,
+  "default": "1.7976931348623157e+308",
+  "sorted": "1.7976931348623157e+308",
+  "compact": "1.7976931348623157e+308",
+  "hmac": "8482f85af73b53e1bd59f0563f15e48785e2d84131b7b79abc7be416c6d09cd0"
+ },
+ {
+  "value": 9223372036854775808,
+  "default": "9223372036854775808",
+  "sorted": "9223372036854775808",
+  "compact": "9223372036854775808",
+  "hmac": "e4fb903eda9a32ad758beef2fc3c15ebdb8de07e57cadc9a54723d5aff9423d9"
+ },
+ {
+  "value": -9223372036854775809,
+  "default": "-9223372036854775809",
+  "sorted": "-9223372036854775809",
+  "compact": "-9223372036854775809",
+  "hmac": "4a955ea76a374b08e94cef45a3be8872308354ca48f91be9d71b5518bf06f05e"
+ },
+ {
+  "value": [
+   1.0,
+   [
+    2
+   ],
+   {
+    "x": null
+   }
+  ],
+  "default": "[1.0, [2], {\"x\": null}]",
+  "sorted": "[1.0, [2], {\"x\": null}]",
+  "compact": "[1.0,[2],{\"x\":null}]",
+  "hmac": "4dcba9e8201d96847ec7c5b13cf2319963d78d3aa8d61459b55ad2d10ea34043"
+ },
+ {
+  "value": "\ud7ff\uffff",
+  "default": "\"\\ud7ff\\uffff\"",
+  "sorted": "\"\\ud7ff\\uffff\"",
+  "compact": "\"\ud7ff\uffff\"",
+  "hmac": "855fd365ba7686d36c078eb937f1cd744bce22f23fc501eaa3d61796b7ab23a0"
+ },
+ {
+  "value": "",
+  "default": "\"\"",
+  "sorted": "\"\"",
+  "compact": "\"\"",
+  "hmac": "9e62b2b3ed6c6333da33a63a949c76f8003fe5a4b13130052ee795e71a66e98b"
+ },
+ {
+  "value": "a\"\\/\b\f\n\r\t\u0001\u007f",
+  "default": "\"a\\\"\\\\/\\b\\f\\n\\r\\t\\u0001\\u007f\"",
+  "sorted": "\"a\\\"\\\\/\\b\\f\\n\\r\\t\\u0001\\u007f\"",
+  "compact": "\"a\\\"\\\\/\\b\\f\\n\\r\\t\\u0001\u007f\"",
+  "hmac": "fe7c4451adc34e4cef7c33a74ddcacff70e0f824f3a6445badbb45afcd5728bb"
+ },
+ {
+  "value": "<b>&\u2028\u00e9\ud83d\ude00",
+  "default": "\"<b>&\\u2028\\u00e9\\ud83d\\ude00\"",
+  "sorted": "\"<b>&\\u2028\\u00e9\\ud83d\\ude00\"",
+  "compact": "\"<b>&\u2028\u00e9\ud83d\ude00\"",
+  "hmac": "02d4a65cc11d05c5aad845aa4306a111980ea2b61f89629627bd6da8fcf7af70"
+ },
+ {
+  "value": [],
+  "default": "[]",
+  "sorted": "[]",
+  "compact": "[]",
+  "hmac": "3e34e3442e843ecc749ea78ff8c6554f8707f6705e1ed9847bc259d439249e42"
+ },
+ {
+  "value": {},
+  "default": "{}",
+  "sorted": "{}",
+  "compact": "{}",
+  "hmac": "13e291abb4df35981e4b70deec44703c68da9a80396a8b8c4f984acb5a70d0d4"
+ },
+ {
+  "value": [
+   1,
+   "a",
+   null
+  ],
+  "default": "[1, \"a\", null]",
+  "sorted": "[1, \"a\", null]",
+  "compact": "[1,\"a\",null]",
+  "hmac": "a4ab309b028d4f522e47930004b95f9ee039e72d42b10d5532532d00c649d284"
+ },
+ {
+  "value": {
+   "b": 1,
+   "a": {
+    "z": [],
+    "\u00e9": 2,
+    "B": false
+   }
+  },
+  "default": "{\"b\": 1, \"a\": {\"z\": [], \"\\u00e9\": 2, \"B\": false}}",
+  "sorted": "{\"a\": {\"B\": false, \"z\": [], \"\\u00e9\": 2}, \"b\": 1}",
+  "compact": "{\"a\":{\"B\":false,\"z\":[],\"\u00e9\":2},\"b\":1}",
+  "hmac": "ee7713499d8ff8663514d45455f0930bca2b76d1bd75fb1abb0d696379e861ec"
+ }
+]

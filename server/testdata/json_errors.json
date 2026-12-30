@@ -1,0 +1,197 @@
+[
+ {
+  "doc": "",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": " ",
+  "msg": "Expecting value",
+  "pos": 1
+ },
+ {
+  "doc": "{",
+  "msg": "Expecting property name enclosed in double quotes",
+  "pos": 1
+ },
+ {
+  "doc": "{\"a\"",
+  "msg": "Expecting ':' delimiter",
+  "pos": 4
+ },
+ {
+  "doc": "{\"a\":",
+  "msg": "Expecting value",
+  "pos": 5
+ },
+ {
+  "doc": "{\"a\":1,",
+  "msg": "Expecting property name enclosed in double quotes",
+  "pos": 7
+ },
+ {
+  "doc": "{\"a\":1,}",
+  "msg": "Illegal trailing comma before end of object",
+  "pos": 6
+ },
+ {
+  "doc": "[1,",
+  "msg": "Expecting value",
+  "pos": 3
+ },
+ {
+  "doc": "[1,]",
+  "msg": "Illegal trailing comma before end of array",
+  "pos": 2
+ },
+ {
+  "doc": "[1 2]",
+  "msg": "Expecting ',' delimiter",
+  "pos": 3
+ },
+ {
+  "doc": "{a:1}",
+  "msg": "Expecting property name enclosed in double quotes",
+  "pos": 1
+ },
+ {
+  "doc": "nul",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": "\"abc",
+  "msg": "Unterminated string starting at",
+  "pos": 0
+ },
+ {
+  "doc": "\"a\nb\"",
+  "msg": "Invalid control character at",
+  "pos": 2
+ },
+ {
+  "doc": "\"\\x\"",
+  "msg": "Invalid \\escape",
+  "pos": 1
+ },
+ {
+  "doc": "\"\\u12\"",
+  "msg": "Invalid \\uXXXX escape",
+  "pos": 2
+ },
+ {
+  "doc": "1 2",
+  "msg": "Extra data",
+  "pos": 2
+ },
+ {
+  "doc": "01",
+  "msg": "Extra data",
+  "pos": 1
+ },
+ {
+  "doc": "-",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": "+1",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": "{\"a\":1 \"b\":2}",
+  "msg": "Expecting ',' delimiter",
+  "pos": 7
+ },
+ {
+  "doc": "\u00e9",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": "{} x",
+  "msg": "Extra data",
+  "pos": 3
+ },
+ {
+  "doc": "[",
+  "msg": "Expecting value",
+  "pos": 1
+ },
+ {
+  "doc": "tru",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": "1.",
+  "msg": "Extra data",
+  "pos": 1
+ },
+ {
+  "doc": "\"\\",
+  "msg": "Unterminated string starting at",
+  "pos": 0
+ },
+ {
+  "doc": "{\"a\" 1}",
+  "msg": "Expecting ':' delimiter",
+  "pos": 5
+ },
+ {
+  "doc": "[1,2",
+  "msg": "Expecting ',' delimiter",
+  "pos": 4
+ },
+ {
+  "doc": "\"\\u12G4\"",
+  "msg": "Invalid \\uXXXX escape",
+  "pos": 2
+ },
+ {
+  "doc": "\"\\ud83d\\u00\"",
+  "msg": "Invalid \\uXXXX escape",
+  "pos": 8
+ },
+ {
+  "doc": "-x",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": "1e",
+  "msg": "Extra data",
+  "pos": 1
+ },
+ {
+  "doc": "{\"a\":[1,{\"b\":}]}",
+  "msg": "Expecting value",
+  "pos": 13
+ },
+ {
+  "doc": "tru e",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": "N",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": "Infinit",
+  "msg": "Expecting value",
+  "pos": 0
+ },
+ {
+  "doc": "{,}",
+  "msg": "Expecting property name enclosed in double quotes",
+  "pos": 1
+ },
+ {
+  "doc": "[,]",
+  "msg": "Expecting value",
+  "pos": 1
+ }
+]

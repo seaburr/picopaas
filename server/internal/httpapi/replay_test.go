@@ -1,0 +1,176 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/seaburr/picopaas/server/internal/store/storetest"
+)
+
+// step is one request of the parity script with the Python server's masked answer (server/parity/parity.py records them).
+type step struct {
+	Name, Method, Path string
+	Body               *string // one byte per character
+	Headers            map[string]string
+	Save               string
+	Want               struct {
+		Status  int
+		Headers map[string]string
+		Body    string
+	}
+}
+
+var masks = []struct {
+	re *regexp.Regexp
+	to string
+}{
+	{regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?`), "<time>"},
+	{regexp.MustCompile(`pp_sk_[0-9a-f]{64}`), "<key>"},
+	{regexp.MustCompile(`pp_sk_[0-9a-f]{8}`), "<prefix>"},
+	{regexp.MustCompile(`eyJ[\w-]+\.[\w-]+\.[\w-]+`), "<jwt>"},
+	{regexp.MustCompile(`expires=[^;]+`), "expires=<time>"},
+	{regexp.MustCompile(`"(token|temporary_password)":"[\w-]{24,}"`), `"$1":"<random>"`},
+	{regexp.MustCompile(`/invite/[\w-]{43}`), "/invite/<random>"},
+	{regexp.MustCompile(`("slug":"[a-z0-9-]*-)[0-9a-f]{4}"`), `$1<random>"`},
+}
+
+func mask(s string) string {
+	for _, m := range masks {
+		s = m.re.ReplaceAllString(s, m.to)
+	}
+	return s
+}
+
+var variable = regexp.MustCompile(`\{\{(\w+)\}\}`)
+
+// TestReplay sends the recorded script and expects the Python server's answers: status, headers and body.
+func TestReplay(t *testing.T) {
+	storetest.SQLiteOnly(t) // row ids, sort order and case rules differ by database; parity/run.sh compares those live
+	raw, err := os.ReadFile("../../testdata/replay.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var steps []step
+	if err := json.Unmarshal(raw, &steps); err != nil {
+		t.Fatal(err)
+	}
+	if len(steps) < 400 {
+		t.Fatalf("only %d steps", len(steps))
+	}
+	root := strings.Repeat("root-key-for-tests-", 2)
+	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root})
+	vars := map[string]string{"host": "127.0.0.1:8000", "root": root}
+	fill := func(s string) string {
+		return variable.ReplaceAllStringFunc(s, func(m string) string { return vars[strings.Trim(m, "{}")] })
+	}
+	for _, st := range steps {
+		if st.Method == "SQL" {
+			c.exec(st.Path)
+			continue
+		}
+		w := c.replay(st, fill)
+		if w.Code < 300 || strings.HasPrefix(st.Save, "etag:") {
+			remember(vars, st.Save, w)
+		}
+		check(t, st, w)
+	}
+}
+
+func (c *client) replay(st step, fill func(string) string) *httptest.ResponseRecorder {
+	var body []byte
+	if st.Body != nil {
+		for _, r := range fill(*st.Body) {
+			body = append(body, byte(r))
+		}
+	}
+	r := httptest.NewRequest(st.Method, "http://127.0.0.1:8000"+fill(st.Path), strings.NewReader(string(body)))
+	if st.Body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range st.Headers {
+		if k == "Host" {
+			r.Host = v
+			continue
+		}
+		r.Header.Set(k, fill(v))
+	}
+	w := httptest.NewRecorder()
+	c.api.ServeHTTP(w, r)
+	return w
+}
+
+func remember(vars map[string]string, save string, w *httptest.ResponseRecorder) {
+	kind, name, _ := strings.Cut(save, ":")
+	var body map[string]any
+	d := json.NewDecoder(strings.NewReader(w.Body.String()))
+	d.UseNumber()
+	_ = d.Decode(&body)
+	str := func(k string) string {
+		switch v := body[k].(type) {
+		case json.Number:
+			return v.String()
+		case string:
+			return v
+		}
+		return ""
+	}
+	switch kind {
+	case "cookie":
+		vars[name] = strings.Split(w.Header().Get("Set-Cookie"), ";")[0]
+	case "etag":
+		vars[name] = w.Header().Get("ETag")
+	case "key":
+		vars[name], vars[name+"_id"] = str("key"), str("id")
+	case "json":
+		v, field, _ := strings.Cut(name, ":")
+		vars[v] = str(field)
+	}
+}
+
+func check(t *testing.T, st step, w *httptest.ResponseRecorder) {
+	t.Helper()
+	if w.Code != st.Want.Status {
+		t.Errorf("%s: status %d, want %d (%s)", st.Name, w.Code, st.Want.Status, w.Body)
+		return
+	}
+	for k, want := range st.Want.Headers {
+		got := w.Header().Get(k)
+		switch k {
+		case "vary": // compression isn't ported
+			want = strings.TrimSuffix(strings.ReplaceAll(want, "Accept-Encoding, ", ""), ", Accept-Encoding")
+		case "retry-after":
+			a, _ := strconv.Atoi(got)
+			b, _ := strconv.Atoi(want)
+			if a >= b-5 && a <= b+30 {
+				continue
+			}
+		case "set-cookie":
+			parts := strings.Split(mask(got), ";")
+			for i, p := range parts {
+				if parts[i] = strings.TrimSpace(p); i > 0 {
+					parts[i] = strings.ToLower(parts[i])
+				}
+			}
+			slices.Sort(parts)
+			got = strings.Join(parts, "; ")
+		}
+		if got != want {
+			t.Errorf("%s: %s = %q, want %q", st.Name, k, got, want)
+		}
+	}
+	for k := range w.Header() {
+		if _, ok := st.Want.Headers[strings.ToLower(k)]; !ok && k != "Etag" && k != "Content-Length" {
+			t.Errorf("%s: unexpected header %s", st.Name, http.CanonicalHeaderKey(k))
+		}
+	}
+	if got := mask(w.Body.String()); got != st.Want.Body {
+		t.Errorf("%s: body\n got  %.500s\n want %.500s", st.Name, got, st.Want.Body)
+	}
+}

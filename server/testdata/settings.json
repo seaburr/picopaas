@@ -1,0 +1,150 @@
+{
+ "cpu_limit_max_m": {
+  "type": "int",
+  "default": 1000
+ },
+ "mem_limit_max_mi": {
+  "type": "int",
+  "default": 2048
+ },
+ "override_db_connections_max": {
+  "type": "int",
+  "default": 25
+ },
+ "override_ephemeral_max_mi": {
+  "type": "int",
+  "default": 2048
+ },
+ "override_db_quota_max_mb": {
+  "type": "int",
+  "default": 1024
+ },
+ "override_storage_quota_max_mb": {
+  "type": "int",
+  "default": 51200
+ },
+ "override_image_size_max_mb": {
+  "type": "int",
+  "default": 2048
+ },
+ "override_egress_max_mbit": {
+  "type": "int",
+  "default": 160
+ },
+ "override_volume_max_gi": {
+  "type": "int",
+  "default": 10
+ },
+ "max_replicas": {
+  "type": "int",
+  "default": 3
+ },
+ "default_cpu_limit_m": {
+  "type": "int",
+  "default": 200
+ },
+ "default_mem_limit_mi": {
+  "type": "int",
+  "default": 384
+ },
+ "default_ephemeral_mi": {
+  "type": "int",
+  "default": 250
+ },
+ "default_image_size_mb": {
+  "type": "int",
+  "default": 512
+ },
+ "default_db_quota_mb": {
+  "type": "int",
+  "default": 50
+ },
+ "default_storage_quota_mb": {
+  "type": "int",
+  "default": 100
+ },
+ "default_egress_mbit": {
+  "type": "int",
+  "default": 20
+ },
+ "volume_max_gi": {
+  "type": "int",
+  "default": 1
+ },
+ "volumes_max_total": {
+  "type": "int",
+  "default": 10
+ },
+ "max_apps_per_user": {
+  "type": "int",
+  "default": 5
+ },
+ "default_app_limit": {
+  "type": "int",
+  "default": 1
+ },
+ "max_apps_per_admin": {
+  "type": "int",
+  "default": 10
+ },
+ "admin_default_app_limit": {
+  "type": "int",
+  "default": 5
+ },
+ "backup_max_bytes_total": {
+  "type": "int",
+  "default": 107374182400
+ },
+ "backup_max_bytes_per_app": {
+  "type": "int",
+  "default": 2147483648
+ },
+ "backup_override_max_bytes_per_app": {
+  "type": "int",
+  "default": 10737418240
+ },
+ "backup_max_held_per_app": {
+  "type": "int",
+  "default": 14
+ },
+ "backup_manual_per_hour": {
+  "type": "int",
+  "default": 1
+ },
+ "backup_export_max_per_hour": {
+  "type": "int",
+  "default": 3
+ },
+ "backups_enabled_default": {
+  "type": "bool",
+  "default": false
+ },
+ "kaisen_enabled": {
+  "type": "bool",
+  "default": true
+ },
+ "kaisen_uploads_enabled": {
+  "type": "bool",
+  "default": true
+ },
+ "admin_key_stop_actions_per_hour": {
+  "type": "int",
+  "default": 10
+ },
+ "abuse_contact_email": {
+  "type": "str",
+  "default": ""
+ },
+ "public_pages_indexable": {
+  "type": "bool",
+  "default": false
+ },
+ "holiday_snow": {
+  "type": "bool",
+  "default": true
+ },
+ "kaisen_web_blocked_with_app_credentials": {
+  "type": "bool",
+  "default": true
+ }
+}
