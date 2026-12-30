@@ -236,6 +236,7 @@ def test_send_test_reports_failure_without_retry(world, notifier, db_session):
     r = world["owner"].post(f"{world['base']}/{cid}/test")
     assert r.json() == {"status": "failed", "error": "HTTP 500"}
     assert db_session.query(models.NotificationOutbox).one().status == "failed"
+    assert db_session.get(models.NotificationChannel, cid).last_status == "failed"  # not "retrying": nothing tries it again
 
 
 # ------------------------------------------------------------------------------------------------ delivery

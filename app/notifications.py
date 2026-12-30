@@ -327,6 +327,6 @@ def send_test(session: Session, ch: models.NotificationChannel, notifier: Notifi
     session.flush()
     _attempt(session, row, ch, notifier, resolve, now)
     if row.status == "pending":  # a failed test is not retried in the background
-        row.status = "failed"
+        row.status = ch.last_status = "failed"
         session.commit()
     return row
