@@ -47,6 +47,11 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 - **Slice 4a:** the apps routes that don't need the image registry: list, read, move, delete, custom domains, `/templates`, and
   all of `/admin/apps`.
 - **Slice 4b:** creating and editing apps, by form and by spec file, with the client that checks images in a registry.
+- **Slice 5a:** the reconciler, with no routes yet: deploys, rollbacks, data limits, image updates, restarts and deletions, and
+  the clients for Kubernetes, MySQL, PostgreSQL, Spaces and Garage. It runs in the server when `RECONCILER_ENABLED=1`.
+
+`server/parity/reconcile.py` gives both reconcilers the same random apps, cluster and failures, and compares the rows, the
+cluster's objects and every call after each step. It's part of `server/parity/run.sh`.
 
 `TestRoutesMatchReference` fails if the Go server has a route the Python server doesn't, or a different guard on one.
 
@@ -54,8 +59,8 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 
 In this order, because each step needs the one before it:
 
-1. Providers and the reconciler: Kubernetes, MySQL, PostgreSQL, object store, manifests with the same `rendered_hash`, and
-   the watch for updated images. An app's usage, wiring and credential rotation come with them.
+1. The routes that need those clients: credential rotation, usage and wiring, restart, image check and rollback, logs and
+   events. New limits also take effect at once then.
 2. Jobs, runs, notifications, deploy hooks, sleep and wake.
 3. Backups, abuse signals, security alerts.
 4. Kaisen: API, worker, builder, packages, uploads, foundation.

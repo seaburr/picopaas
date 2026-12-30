@@ -35,7 +35,12 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | `is_public_ip` in `app/notifications.py` | `internal/netsafe` | An HTTP client that can't reach the platform's own network |
 | `app/ratelimit.py` | `internal/ratelimit` | Login, signup and API key throttles |
 | `app/security.py` | `internal/security` | Passwords, sessions, API key hashes |
-| `app/crypto.py` | `internal/fernet` | Encrypted values in the database |
+| `app/crypto.py` | `internal/fernet`; the list of encrypted columns is in `internal/store/secrets.go` | Encrypted values in the database |
+| `app/reconciler.py`, `app/quota.py`, `app/scheduler.py` | `internal/reconciler` | Makes the cluster match the database, enforces data limits, follows image tags, and runs all of it on a schedule in one process at a time |
+| `app/k8s_manifests.py` | `internal/manifests` | What each app gets in the cluster, and the hash that shows a change |
+| `app/providers/kube.py` | `internal/kube` | Talks to the Kubernetes API |
+| `app/providers/mysql.py`, `postgres.py` | `internal/dbadmin` | Creates, limits, freezes and drops apps' databases |
+| `app/providers/spaces.py`, `garage.py` | `internal/objectstore`, on `internal/s3` | The same for buckets |
 | `json.dumps` behavior | `internal/pyjson` | Byte-identical JSON, which ETags and hashes depend on |
 
 ## Third-party packages in use
@@ -55,6 +60,9 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | Encrypted values | cryptography (Fernet) | our `fernet`, on Go's `crypto/aes` and `crypto/hmac` | No |
 | Spec files (YAML) | PyYAML | `go.yaml.in/yaml/v4`, from the YAML project | Yes |
 | Image registries | httpx | `net/http` | No |
+| Kubernetes | kubernetes | our `kube`, on `net/http` | No |
+| Object storage | boto3 | our `s3`, on `net/http` | No |
+| Scheduler | APScheduler | a goroutine with a timer per job | No |
 | Logs | logging | `log/slog` | No |
 | Tests | pytest | `testing` | No |
 
@@ -64,19 +72,22 @@ There's no ORM on purpose. The queries are few and must match Python's exactly, 
 compare than an ORM's output. `fernet` and `pyjson` are ours because their output must stay readable by the Python server.
 Golden files made by Python check both.
 
+`kube` and `s3` are ours because the server needs little of either: about a dozen kinds of Kubernetes objects and six S3 calls.
+The official libraries (`client-go`, `aws-sdk-go-v2`) would add dozens of packages to review and update for that. The cost is
+that a new kind of call has to be written here. `s3` is checked against URLs that boto3 signed and a real Garage; `kube`
+against what Python's client made of the same objects, and once by hand against a real cluster (k3s).
+
 ## Packages the later slices will probably need
 
 None of these are added yet. Each gets checked when its slice starts.
 
 | Job | Python | Likely Go choice |
 |---|---|---|
-| Kubernetes | kubernetes | `k8s.io/client-go`, the official client that `kubectl` uses |
-| Object storage | boto3 | `aws-sdk-go-v2/service/s3`; works with Spaces and Garage |
 | Anthropic API | anthropic | `anthropics/anthropic-sdk-go`, official |
 | Metrics | prometheus-client | `prometheus/client_golang`, official |
 | Brotli | brotli | `andybalholm/brotli` |
 | Network flows | grpclib | `google.golang.org/grpc`, official |
-| Scheduler | APScheduler | None: a goroutine with a ticker, and our own cron parser ported as is |
+| Cron expressions of apps' jobs | our own parser | None: the parser gets ported as is |
 | Webhooks | httpx | None: `net/http` |
 | DNS checks for custom domains | dnspython | None: `net` |
 | Image processing | Pillow | None: it stays Python, in its own container |
