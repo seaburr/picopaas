@@ -35,7 +35,7 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 
 ## What's built
 
-30 of 209 routes:
+55 of 209 routes:
 
 - **Slice 1:** `/healthz`, `/auth/*` and `/api/keys`, plus what every later route needs: encryption, password hashes,
   sessions, API keys, throttles, audit log, account guards, CSRF guard, host routing, security headers, static files and
@@ -43,27 +43,30 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 - **Slice 2:** projects, members and invites, `/bootstrap`, the banner, admin settings and `/root/admin-reset`. The
   settings registry is exported from Python (`internal/settings/registry.json`), not retyped.
 
+- **Slice 3:** admin accounts: users and their keys, project oversight, suspensions and the kill switch, the audit log and its
+  export.
+
 `TestRoutesMatchReference` fails if the Go server has a route the Python server doesn't, or a different guard on one.
 
 ## What's next
 
 In this order, because each step needs the one before it:
 
-1. Admin accounts: users, their keys, projects, audit log, suspension and the kill switch.
-2. Apps: create, edit, delete, env vars, spec files, templates, usage, wiring, custom domains.
-3. Providers and the reconciler: Kubernetes, MySQL, PostgreSQL, object store, registry, manifests with the same
+1. Apps, `/admin/apps` included: create, edit, delete, env vars, spec files, templates, usage, wiring, custom domains.
+2. Providers and the reconciler: Kubernetes, MySQL, PostgreSQL, object store, registry, manifests with the same
    `rendered_hash`.
-4. Jobs, runs, notifications, deploy hooks, sleep and wake.
-5. Backups, abuse signals, security alerts.
-6. Kaisen: API, worker, builder, packages, uploads, foundation.
-7. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
-8. After the cutover: the CLI.
+3. Jobs, runs, notifications, deploy hooks, sleep and wake.
+4. Backups, abuse signals, security alerts.
+5. Kaisen: API, worker, builder, packages, uploads, foundation.
+6. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
+
+The CLI is being ported at the same time, because it only needs the HTTP API and today's Python server is that.
 
 ## How it's checked
 
 `server/parity/run.sh` sends the same requests to both servers and compares status, headers and bodies. It then compares
-every table of the two databases row by row, audit log included, and tries each server's session on the other. All 480
-checks pass on SQLite, and all 482 on MySQL 8.4 and PostgreSQL 17. The two extra ones send requests at the same moment: one
+every table of the two databases row by row, audit log included, and tries each server's session on the other. All 1,014
+checks pass on SQLite, and all 1,016 on MySQL 8.4 and PostgreSQL 17. The two extra ones send requests at the same moment: one
 single-use invite accepted by two people, and two owners leaving one project (K174).
 
 Go tests also have each server read the other's encrypted values, password hashes and API key hashes, so a rollback stays
@@ -71,16 +74,34 @@ possible.
 
 Known differences:
 
-- Three garbage inputs crash the Python server with a 500 and get a 4xx from Go: `NaN` in a refused body, half a surrogate
-  pair in a string, and an id beyond 64 bits on SQLite or 32 bits on PostgreSQL.
+- Four garbage inputs crash the Python server with a 500 and get a 4xx from Go: `NaN` in a refused body, half a surrogate
+  pair in a string, an id beyond 64 bits on SQLite or 32 bits on PostgreSQL, and a NUL character in text on PostgreSQL.
 - `/root/admin-reset` words a JSON syntax error differently (same status and shape).
 
-Go's own tests cover 97.5% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
+Go's own tests cover 97.8% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
 platform, and 99% of the lines in the modules ported so far. Most of what's left is handling for database errors that can't be provoked in a test.
 `server/parity/pytest.sh` runs Python's own tests, the pentest and security ones included, against the Go server. Tests
 for routes that aren't ported yet are skipped, and most still are.
 
-The `go-server` job in `ci.yml` runs all of this. It hasn't run on GitHub yet. [go-guide.md](go-guide.md) explains the
+### SQL injection and fuzzing
+
+Plain SQL means nothing escapes values for us, so there are three layers:
+
+- **The compiler refuses unsafe queries.** The store's methods take a query type that only constant text converts to. A
+  query joined with a variable or built by `Sprintf` doesn't compile. `TestQueriesAreConstant` checks that this holds and
+  that nothing goes around it.
+- **Attacks on every input.** `injection_test.go` puts about 30 payloads into every path parameter, query parameter, body
+  field and header that the routes read, on all three databases. No request may fail with a 500, wait, show a database
+  error or change who can do what. A new route with a body fails the test until it has an example.
+  `tests/test_sql_injection.py` does the same to every route of the Python server, found through its OpenAPI document, and
+  `tests/pentest` has a short version for production.
+- **Fuzzing.** Go's fuzzer makes up inputs for the parsers, the PostgreSQL query translator, stored text and whole requests.
+  Every test run replays the known inputs. `server/fuzz.sh` looks for new ones, for 15 seconds each in CI.
+
+The first runs found two bugs in the Go server, both fixed: a NUL character in text gave a 500 on PostgreSQL, and invalid
+bytes in a query string weren't replaced as Python does. Neither was an injection.
+
+The `go-server` job in `ci.yml` runs all of this. [go-guide.md](go-guide.md) explains the
 code, the packages and the migration plan.
 
 ## Measurements (2026-12-29)

@@ -141,7 +141,7 @@ background on each item if you want it.
 
 ## Resolved
 
-- **Go rewrite: database choices (2026-12-30).** Yes to all: (1) plain SQL plus a small layer for MySQL and PostgreSQL, (2) goose, with Atlas's free edition drafting; Alembic stays until the switch, (3) CLI rewritten in Go after the switch, (4) Kaisen image processing stays in Python. `docs/design/go-database.md`.
+- **Go rewrite: database choices (2026-12-30).** Yes to all: (1) plain SQL plus a small layer for MySQL and PostgreSQL, (2) goose, with Atlas's free edition drafting; Alembic stays until the switch, (3) CLI rewritten in Go (after the switch at first; since 2026-12-30 alongside the server), (4) Kaisen image processing stays in Python. `docs/design/go-database.md`.
 - **Go rewrite (2026-12-29): also yes** to naming Go in `bootstrap.md`, to committing the Go work through scm-security, and to merging #72. Go test coverage must equal or beat Python's, and the full pentest suite runs.
 - **Go rewrite (2026-12-29): Chas said yes to all.** Port the rest of the server; freeze new Python features until cutover (fixes and dependency updates still land, and the Go port follows them); port the features added since the spec; handle the open Dependabot PRs.
 - **Cluster memory headroom (2026-12-21): Chas 2026-12-22: change server SKUs later.** No request now; job mitigations shipped.

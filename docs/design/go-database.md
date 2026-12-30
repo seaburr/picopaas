@@ -96,6 +96,7 @@ Production stays on MySQL. This doesn't include a tool to move an existing insta
 - `?` for a value and backticks around a column named after a keyword. A thin wrapper around PostgreSQL's driver turns them
   into `$1` and `"key"`, so a query can't forget to.
 - `TRUE` and `FALSE`, never 1 and 0.
+- Only constant text is a query. Values always go through `?`, and anything else doesn't compile (`query.go`).
 - `db.Insert` for a new row's id, `db.ForUpdate()` for a row lock, `db.TryLock` for a lock that one process holds. On MySQL
   it can take the same named lock as the Python server, so the two never both run the reconciler.
 
@@ -114,7 +115,7 @@ backups slice.
 
 ## Also decided
 
-- **CLI:** works unchanged against the Go server. It gets rewritten in Go after the switch, as one downloadable file.
+- **CLI:** works unchanged against the Go server. It's being rewritten in Go alongside the server, as one downloadable file.
 - **Kaisen's app foundation** stays Python, because it's copied into customers' apps. So does the preview runtime image.
 - **Image processing** already runs as its own container. It stays in Python, because Go has no equal to Pillow
   in its standard library and the container is isolated anyway.

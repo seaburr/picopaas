@@ -105,6 +105,7 @@ Run these in `server/`:
 | Coverage | `go test ./... -coverpkg=./internal/... -coverprofile=c.out && go tool cover -html=c.out` | `pytest --cov` |
 | Format, lint | `gofmt -w . && go vet ./...` | `ruff` |
 | Add or update a package | `go get github.com/x/y@latest && go mod tidy` | edit `requirements.txt` |
+| Look for inputs that break something | `./fuzz.sh`, `./fuzz.sh 120` for longer | |
 | Compare with Python | `parity/run.sh`, `parity/run.sh mysql`, `parity/run.sh postgres` | |
 | Python's tests against Go | `parity/pytest.sh` | |
 
@@ -118,5 +119,9 @@ Run these in `server/`:
 4. The function in `projects.go` reads the body through `pyval`, then reads and writes through `store`.
 5. It returns a value, which `pyjson` writes, or an error, which `server.go` turns into the status and body.
 
+A query must be constant text with `?` for each value. To put one together in steps, start with `store.SQL("...")` and add
+constants. If the compiler says it can't use a `string` as a `literal`, the query contains data: pass that as a value.
+
 To add a route, add a line to the table in `server.go` and write its function. `TestRoutesMatchReference` fails if the
-Python server doesn't have the same route with the same guard.
+Python server doesn't have the same route with the same guard. If the route reads a body or query parameters, add them to the lists in
+`injection_test.go`.
