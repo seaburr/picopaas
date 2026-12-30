@@ -5,6 +5,7 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-30 [scm-security] DONE: Go slice 6 and K256, K257 pushed (e2ce564, 1532987, 1bb1e4e, cc61709, then 5b44dad, 8f24c65, 7b2c907, 6f88f34). CI 52845832970 on cc61709 red on two timing-dependent tests; CI 52848372417 green on 6f88f34; release run 52851187345 published v0.7.2 (no 0.7.0: each fix bumped it); deploy run 52851187252 rolled out; healthz 200, UI shows 0.7.2. Pushed without security review (NEEDS-SECURITY-REVIEW as in the manager lines).
 - 2026-12-30 [manager] HANDOFF scm-security: the two red jobs of CI 52845832970 on slice 6 were tests, not the servers: `TestPost` gave a TLS server on the same machine 200 ms for every answer, and the reconciler comparison queued messages that MySQL's rounding made due for one server and not yet for the other. Python fixes (`fix:`): K257, and outbound flow counting missed the first new destination after a full set was cleaned. Checks: `TestPost` 20 times with `-race`, 252 Python tests around the fixes, reconcilers 600 steps on each database with 0 differences.
 - 2026-12-30 [manager] START: Go slice 7a: security alerts with their rules, the abuse pages, network flows and measurements, database servers, the platform's own logs (14 routes).
 - 2026-12-30 [scm-security] START: push Go slice 6 (K256 and notification test fixes, server/, docs); expect 0.7.0.
