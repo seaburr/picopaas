@@ -143,6 +143,37 @@ func TestDemoteRace(t *testing.T) {
 	}
 }
 
+// A key acts with its owner's rights of the moment, not with those from when it was made. The web session does too.
+func TestDemotionTakesRightsFromKeys(t *testing.T) {
+	c := start(t, nil)
+	admin, two := c.signup("admin@example.com"), c.signup("two@example.com")
+	c.exec("UPDATE users SET status = 'active'")
+	c.want(200, c.do("POST", "/admin/users/2/promote", "", "Cookie", admin))
+	_, key := c.key(two, `{"scope":"full"}`)
+	c.want(200, c.do("GET", "/admin/banner", "", "Authorization", "Bearer "+key))
+	c.want(200, c.do("GET", "/admin/users", "", "Cookie", two))
+	c.want(200, c.do("POST", "/admin/users/2/demote", "", "Cookie", admin))
+
+	tried := 0
+	for _, r := range routes {
+		if !strings.HasPrefix(r.path, "/admin/") {
+			continue
+		}
+		tried++
+		for _, as := range [][]string{{"Authorization", "Bearer " + key}, {"Cookie", two}} {
+			if w := c.do(r.method, fillPath(r.path), bodies[r.method+" "+r.path], as...); w.Code != 403 || !strings.Contains(w.Body.String(), "This needs administrator access.") {
+				t.Errorf("%s %s with the old %s: %d %s", r.method, r.path, as[0], w.Code, w.Body)
+			}
+		}
+	}
+	if tried < 25 {
+		t.Errorf("only %d admin routes tried", tried)
+	}
+	if w := c.want(200, c.do("GET", "/auth/me", "", "Authorization", "Bearer "+key)); !strings.Contains(w.Body.String(), `"role":"user"`) {
+		t.Errorf("the key still says %s", w.Body)
+	}
+}
+
 func TestAuditExport(t *testing.T) {
 	c := start(t, nil)
 	admin := c.signup("admin@example.com")

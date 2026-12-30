@@ -188,6 +188,20 @@ def test_promoted_admin_unlimited_apps(admin, owner):
     assert owner.post("/apps", json={**APP, "name": "second"}).status_code == 201
 
 
+def test_a_key_made_as_an_admin_loses_admin_rights_on_demotion(admin, owner, make_client):
+    """A key acts with its owner's rights of the moment, not with those from when it was made."""
+    oid = owner.get("/auth/me").json()["id"]
+    assert admin.post(f"/admin/users/{oid}/promote").status_code == 200
+    key = owner.post("/api/keys", json={"name": "made as admin", "scope": "full"}).json()["key"]
+    c, h = make_client(), {"Authorization": f"Bearer {key}"}
+    assert c.get("/admin/banner", headers=h).status_code == 200
+    assert admin.post(f"/admin/users/{oid}/demote").status_code == 200
+    assert c.get("/auth/me", headers=h).json()["role"] == "user"
+    assert c.get("/admin/banner", headers=h).status_code == 403
+    assert c.post(f"/admin/users/{oid}/suspend", headers=h, json={"reason": "x"}).status_code == 403
+    assert owner.get("/admin/banner").status_code == 403  # the web session too
+
+
 def test_demoted_admin_and_other_admin_suspend_protected(admin, owner):
     admin.post(f"/admin/users/{_uid(owner)}/promote")
     # with two admins the pre-existing protection still applies to admins (demote first)

@@ -7,6 +7,7 @@ import json
 from urllib.parse import quote
 
 import pytest
+from fastapi.openapi.utils import get_openapi
 from sqlalchemy import inspect, text
 
 from app import dependencies, models
@@ -23,10 +24,8 @@ SKIP = {"/auth/logout", "/auth/change-password", "/auth/login", "/auth/register"
 
 
 def _spec():
-    if app.openapi_schema is None and not app.openapi_url:
-        from fastapi.openapi.utils import get_openapi
-        return get_openapi(title="x", version="1", routes=app.routes)
-    return app.openapi()
+    # not app.openapi(), which is the public document without /admin and /root
+    return get_openapi(title="x", version="1", routes=app.routes)
 
 
 def _operations():
