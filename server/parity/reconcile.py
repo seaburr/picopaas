@@ -397,7 +397,11 @@ def difference(want, got):
             if a.get(k) != b.get(k):
                 x, y = a.get(k), b.get(k)
                 if isinstance(x, list) and isinstance(y, list):
+                    at = next((i for i, (m, n) in enumerate(zip(x, y)) if m != n), min(len(x), len(y)))
+                    where = f"{len(x)} and {len(y)} in all, the first difference is number {at}", x[at:at + 3], y[at:at + 3]
                     x, y = [i for i in x if i not in y], [i for i in y if i not in x]
+                    if not x and not y:  # the same ones in another order, or one of them twice
+                        k, x, y = f"{k} ({where[0]})", *where[1:]
                     if x and len(x) == len(y) and str(x[0]).startswith("{"):  # only what differs in the first row
                         m, n = json.loads(x[0]), json.loads(y[0])
                         x, y = ({"app": o.get("app_id", o.get("id"))} | {c: o[c] for c in o if m.get(c) != n.get(c)} for o in (m, n))
