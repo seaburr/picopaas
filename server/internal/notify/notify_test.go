@@ -140,7 +140,8 @@ func TestPost(t *testing.T) {
 		case "moved":
 			http.Redirect(w, r, "https://hooks.example.com/ok", http.StatusFound)
 		case "slow":
-			<-r.Context().Done() // until the client gives up
+			<-r.Context().Done()        // until the client gives up
+			panic(http.ErrAbortHandler) // no answer: one could still arrive while the client closes the connection
 		case "cut":
 			panic(http.ErrAbortHandler)
 		}
