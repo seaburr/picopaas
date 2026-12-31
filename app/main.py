@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app import config, logging_setup, platform_settings, seo
 from app import models, metrics
+from app.body_limit import BodyLimitMiddleware
 from app.dependencies import _user_from_request
 from app.db import Base, engine, get_db
 from app import banner as banner_module
@@ -436,6 +437,7 @@ def _add_security_headers(response, path: str) -> None:
         response.headers["Content-Security-Policy"] = _csp()
 
 
+app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(StaticCacheMiddleware)  # compress + cache /static and HTML only, never JSON
 app.middleware("http")(metrics.middleware)  # inside robots_and_noindex (security headers) but sees every routed request
 
