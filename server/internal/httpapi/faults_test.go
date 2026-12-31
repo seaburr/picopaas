@@ -23,7 +23,7 @@ var sideTables = []string{"auth_throttle", "audit_log", "security_alerts"}
 func snapshot(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "kaisen_builds", "security_alerts", "notification_outbox", "notification_channels", "app_jobs", "app_runs", "db_servers"} {
+	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "kaisen_builds", "security_alerts", "notification_outbox", "notification_channels", "app_jobs", "app_runs", "db_servers", "app_backup_config", "backup_runs", "backup_sets", "platform_backup_runs"} {
 		rows, err := db.Query("SELECT * FROM " + table)
 		if err != nil {
 			t.Fatal(err)
@@ -194,6 +194,30 @@ func TestDatabaseFailures(t *testing.T) {
 		{"POST", "/admin/db-servers", bodies["POST /admin/db-servers"], "admin", 201},
 		{"PATCH", "/admin/db-servers/1", bodies["PATCH /admin/db-servers/{server_id}"], "admin", 200},
 		{"DELETE", "/admin/db-servers/2", "", "admin", 204},
+		{"GET", "/apps/50/backups", "", "two", 200},
+		{"POST", "/apps/50/backups", "", "two", 202},
+		{"PATCH", "/apps/50/backups", `{"schedule":"weekly"}`, "two", 200},
+		{"POST", "/apps/50/backups/1/restore", `{"confirm":"a"}`, "two", 202},
+		{"POST", "/apps/50/backups/2/download", "", "two", 202},
+		{"GET", "/apps/50/backups/exports", "", "two", 200},
+		{"GET", "/apps/50/backups/exports/3", "", "two", 200},
+		{"DELETE", "/apps/50/backups/2", "", "two", 202},
+		{"POST", "/apps/50/backups/sets/1/download", "", "two", 202},
+		{"DELETE", "/apps/50/backups/sets/1", "", "two", 202},
+		{"GET", "/apps/50/advice", "", "two", 200},
+		{"GET", "/admin/apps/50/backups", "", "admin", 200},
+		{"PUT", "/admin/apps/50/backups", `{"admin_disabled":true,"reason":"x","max_bytes":2000000}`, "admin", 200},
+		{"GET", "/admin/apps/50/backup-sets", "", "admin", 200},
+		{"POST", "/admin/apps/50/backup-sets/1/download", "", "admin", 202},
+		{"GET", "/admin/apps/50/backup-exports/4", "", "admin", 200},
+		{"GET", "/admin/backups", "", "admin", 200},
+		{"POST", "/admin/backups/1/restore", `{"target_app_id":50,"overwrite_source":true}`, "admin", 202},
+		{"GET", "/admin/health", "", "admin", 200},
+		{"GET", "/admin/health/backups", "", "admin", 200},
+		{"POST", "/admin/health/backups/platform-db/run", "", "admin", 202},
+		{"POST", "/admin/platform-backups/1/download", `{"password":"not-the-password"}`, "admin", 202},
+		{"GET", "/admin/platform-backups/exports/3", "", "admin", 200},
+		{"GET", "/admin/advice", "", "admin", 200},
 		{"GET", "/admin/health/logs/pods", "", "admin", 200},
 		{"GET", "/admin/health/logs?" + oneLog, "", "admin", 200},
 		{"GET", "/admin/health/logs/download?" + oneLog, "", "admin", 200},
@@ -202,7 +226,7 @@ func TestDatabaseFailures(t *testing.T) {
 	for _, call := range calls {
 		t.Run(call.method+" "+call.path, func(t *testing.T) {
 			t.Parallel()
-			c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root, "VOLUMES_ENABLED": "1"})
+			c := start(t, withBackupsOn(map[string]string{"ROOT_MANAGEMENT_KEY": root, "VOLUMES_ENABLED": "1"}))
 			as := map[string][]string{"": nil, "root": {"Authorization", "Bearer " + root}}
 			for _, u := range []string{"admin", "two", "three"} {
 				as[u] = []string{"Cookie", c.signup(u + "@example.com")}
@@ -221,15 +245,23 @@ func TestDatabaseFailures(t *testing.T) {
 			c.exec("INSERT INTO project_invites (project_id, token_hash, role, invited_by, created_at, expires_at) VALUES (3, ?, 'member', 1, ?, '2099-01-01 00:00:00')",
 				tokenHash("open-invite"), store.Now())
 			if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") || strings.HasPrefix(call.path, "/hooks") || strings.HasPrefix(call.path, "/admin/security") || strings.HasPrefix(call.path, "/admin/db") ||
-				strings.HasPrefix(call.path, "/admin/health") {
+				strings.HasPrefix(call.path, "/admin/health") || strings.Contains(call.path, "backup") || strings.HasSuffix(call.path, "/advice") {
 				c.oversight()
 				if call.path != "/apps/spec" { // a spec can't take a database away
 					c.deployed()
 					c.flagged()
+					c.backedUp()
+					if strings.HasSuffix(call.path, "/download") && !strings.Contains(call.path, "/2/") { // not the ones that are ready
+						c.exec("DELETE FROM backup_runs WHERE `trigger` = 'export'")
+						c.exec("DELETE FROM platform_backup_runs WHERE `trigger` = 'export'")
+					}
 				}
 				c.exec("UPDATE projects SET app_limit = 9 WHERE id = 50")
 			}
 			if strings.HasSuffix(call.path, "apps/50/unsuspend") {
+				c.exec("UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 50")
+			}
+			if strings.HasPrefix(call.path, "/admin/backups/") { // nothing is restored over an app that runs
 				c.exec("UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 50")
 			}
 			if strings.HasSuffix(call.path, "/wake") {
@@ -238,7 +270,8 @@ func TestDatabaseFailures(t *testing.T) {
 			made := snapshot(t, c.db.RawForTests())
 			c.db.Close()
 			path := strings.TrimPrefix(c.api.cfg.DatabaseURL, "sqlite:///")
-			file, err := os.ReadFile(path) // copying it for each statement takes much less time than all of the above
+			c.api.cfg.DatabaseURL = "mysql://not-used" // for the platform's own backups
+			file, err := os.ReadFile(path)             // copying it for each statement takes much less time than all of the above
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -320,37 +353,43 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"POST /admin/projects/60/unsuspend":      {"apps", "projects"},
 		"POST /admin/projects/61/unsuspend":      {"apps", "projects"},
 
-		"POST /apps":                                {"app_env_vars", "apps"},
-		"PATCH /apps/50":                            {"app_env_vars", "apps"},
-		"POST /apps/spec":                           {"app_env_vars", "apps"},
-		"POST /apps/50/move":                        {"apps"},
-		"PUT /apps/50/domain":                       {"apps"},
-		"POST /apps/50/domain/verify":               {"apps"},
-		"DELETE /apps/50/domain":                    {"apps"},
-		"POST /apps/50/events/1/dismiss":            {"app_events"},
-		"DELETE /apps/50/events/2/dismiss":          {"app_events"},
-		"POST /apps/50/alerts/event/dismiss":        {"app_events"},
-		"POST /apps/50/alerts/image_update/dismiss": {"apps"},
-		"POST /apps/50/restart":                     {"apps"},
-		"POST /apps/50/check-image":                 {"apps"},
-		"POST /apps/50/rollback":                    {"apps"},
-		"POST /apps/50/storage/delete":              {"app_storage"},
-		"POST /apps/50/runs":                        {"app_runs", "apps"},
-		"POST /apps/50/sleep":                       {"app_runs", "apps"},
-		"POST /apps/50/wake":                        {"apps"},
-		"POST /apps/50/notifications":               {"notification_channels"},
-		"POST /apps/50/deploy-hook":                 {"apps"},
-		"POST /hooks/deploy/" + hookToken:           {"apps"},
-		"POST /admin/apps/20/suspend":               {"apps", "notification_outbox"},
-		"POST /admin/apps/50/suspend":               {"apps"},
-		"POST /admin/apps/66/suspend":               {"apps"},
-		"POST /admin/apps/50/unsuspend":             {"apps"},
-		"PUT /admin/apps/50/platform-host":          {"apps"},
-		"DELETE /admin/apps/50/platform-host":       {"apps"},
-		"PUT /admin/apps/50/replicas":               {"app_events", "apps"},
-		"PATCH /admin/apps/50/resources":            {"apps"},
-		"POST /admin/db-servers":                    {"db_servers"},
-		"PATCH /admin/db-servers/1":                 {"db_servers"},
+		"POST /apps":                                 {"app_env_vars", "apps"},
+		"PATCH /apps/50":                             {"app_env_vars", "apps"},
+		"POST /apps/spec":                            {"app_env_vars", "apps"},
+		"POST /apps/50/move":                         {"apps"},
+		"PUT /apps/50/domain":                        {"apps"},
+		"POST /apps/50/domain/verify":                {"apps"},
+		"DELETE /apps/50/domain":                     {"apps"},
+		"POST /apps/50/events/1/dismiss":             {"app_events"},
+		"DELETE /apps/50/events/2/dismiss":           {"app_events"},
+		"POST /apps/50/alerts/event/dismiss":         {"app_events"},
+		"POST /apps/50/alerts/image_update/dismiss":  {"apps"},
+		"POST /apps/50/restart":                      {"apps"},
+		"POST /apps/50/check-image":                  {"apps"},
+		"POST /apps/50/rollback":                     {"apps"},
+		"POST /apps/50/storage/delete":               {"app_storage"},
+		"POST /apps/50/runs":                         {"app_runs", "apps"},
+		"POST /apps/50/sleep":                        {"app_runs", "apps"},
+		"POST /apps/50/wake":                         {"apps"},
+		"POST /apps/50/notifications":                {"notification_channels"},
+		"POST /apps/50/deploy-hook":                  {"apps"},
+		"POST /hooks/deploy/" + hookToken:            {"apps"},
+		"POST /admin/apps/20/suspend":                {"apps", "notification_outbox"},
+		"POST /admin/apps/50/suspend":                {"apps"},
+		"POST /admin/apps/66/suspend":                {"apps"},
+		"POST /admin/apps/50/unsuspend":              {"apps"},
+		"PUT /admin/apps/50/platform-host":           {"apps"},
+		"DELETE /admin/apps/50/platform-host":        {"apps"},
+		"PUT /admin/apps/50/replicas":                {"app_events", "apps"},
+		"PATCH /admin/apps/50/resources":             {"apps"},
+		"POST /admin/db-servers":                     {"db_servers"},
+		"PATCH /admin/db-servers/1":                  {"db_servers"},
+		"PATCH /apps/50/backups":                     {"app_backup_config"},
+		"PUT /admin/apps/50/backups":                 {"app_backup_config"},
+		"POST /admin/platform-backups/1/download":    {"platform_backup_runs"},
+		"POST /apps/50/backups/2/download":           {"backup_runs"},
+		"POST /apps/50/backups/sets/1/download":      {"backup_runs"},
+		"POST /admin/apps/50/backup-sets/1/download": {"backup_runs"},
 	}[method+" "+path]
 	var changed []string
 	for k := range after { // a table that was empty has no entry in before

@@ -1,4 +1,6 @@
 tests/test_admin_abuse.py
+tests/test_admin_backup_download.py
+tests/test_admin_health.py
 tests/test_admin_health_diag.py
 tests/test_admin_limits.py
 tests/test_admin_ops_features.py
@@ -20,13 +22,17 @@ tests/test_backup_sweeper.py
 tests/test_backups.py
 tests/test_backups_audit.py
 tests/test_backups_coverage.py
+tests/test_backups_delete.py
 tests/test_backups_expired.py
 tests/test_backups_limits.py
+tests/test_backups_owner_restore.py
 tests/test_backups_race_exports.py
+tests/test_backups_security.py
 tests/test_backups_sets.py
 tests/test_backups_sets_security.py
 tests/test_banner.py
 tests/test_bootstrap_etag.py
+tests/test_cov_kaisen_advice_2026_11_13.py
 tests/test_cov_security_2026_11_18.py
 tests/test_cov_wave2.py
 tests/test_coverage_2026_10_23.py
@@ -48,6 +54,7 @@ tests/test_ephemeral_storage.py
 tests/test_feedback_round_security.py
 tests/test_gaps_authz_paths.py
 tests/test_health_check.py
+tests/test_health_statistics.py
 tests/test_healthz.py
 tests/test_host_routing.py
 tests/test_host_routing_edges.py
@@ -77,6 +84,7 @@ tests/test_pentest_wave_1118.py
 tests/test_pentest_wave_1129.py
 tests/test_perf_budgets.py
 tests/test_pg_optional.py
+tests/test_platform_backup_download.py
 tests/test_platform_host_api.py
 tests/test_platform_settings.py
 tests/test_platform_subdomain.py
@@ -85,6 +93,7 @@ tests/test_postgres.py
 tests/test_projects_api.py
 tests/test_projects_foundation.py
 tests/test_qa_admin_gaps.py
+tests/test_qa_backups_refusals.py
 tests/test_qa_coverage_dec03.py
 tests/test_quota_hardening.py
 tests/test_reject_user.py

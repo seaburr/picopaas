@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/seaburr/picopaas/server/internal/backup"
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/domains"
 	"github.com/seaburr/picopaas/server/internal/fernet"
@@ -40,6 +41,7 @@ type Server struct {
 	secrets   *fernet.Box
 	dns       domains.Lookup
 	work      *reconciler.Reconciler // its clients too: registry, database servers, object store
+	backups   *backup.Engine
 	cluster   Cluster
 	logs      *logReader
 	links     linkLimit
@@ -61,7 +63,7 @@ func New(cfg *config.Config, db *store.DB, static *os.Root, work *reconciler.Rec
 	}
 	set := work.Settings()
 	return &Server{cfg: cfg, db: db, set: set, limit: ratelimit.New(db, cfg), static: static, rules: &resources.Rules{Config: cfg, Settings: set},
-		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, work: work, cluster: cluster, logs: newLogReader(), dummyHash: h, suspended: map[string]hostState{}}, nil
+		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, work: work, backups: work.Backups, cluster: cluster, logs: newLogReader(), dummyHash: h, suspended: map[string]hostState{}}, nil
 }
 
 // request is one API call on its way through a guard into a handler.
@@ -175,6 +177,14 @@ var routes = []route{
 	{"POST", "/admin/db-servers", adminAction, true, (*Server).addServer},
 	{"PATCH", "/admin/db-servers/{server_id}", adminAction, true, (*Server).changeServer},
 	{"DELETE", "/admin/db-servers/{server_id}", adminAction, false, (*Server).deleteServer},
+	{"GET", "/admin/health", platformAdmin, false, (*Server).health},
+	{"GET", "/admin/health/backups", platformAdmin, false, (*Server).backupHealth},
+	{"POST", "/admin/health/backups/platform-db/run", adminSession, false, (*Server).backUpPlatform},
+	{"GET", "/admin/advice", platformAdmin, false, (*Server).allAdvice},
+	{"GET", "/admin/backups", platformAdmin, false, (*Server).backupsOverview},
+	{"POST", "/admin/backups/{run_id}/restore", platformAdmin, true, (*Server).restoreInto},
+	{"POST", "/admin/platform-backups/{run_id}/download", adminSession, true, (*Server).exportPlatform},
+	{"GET", "/admin/platform-backups/exports/{export_id}", adminSession, false, (*Server).getPlatformExport},
 	{"GET", "/admin/health/logs/pods", adminSession, false, (*Server).platformPods},
 	{"GET", "/admin/health/logs", adminSession, false, (*Server).platformLogs},
 	{"GET", "/admin/health/logs/download", adminSession, false, (*Server).downloadPlatformLogs},
@@ -209,6 +219,17 @@ var routes = []route{
 	{"POST", "/apps/{app_id}/storage/delete", activeUser, true, (*Server).deleteFiles},
 	{"GET", "/apps/{app_id}/database/usage", activeUser, false, onManaged((*Server).databaseUsage)},
 	{"GET", "/apps/{app_id}/wiring", activeUser, false, onManaged((*Server).appWiring)},
+	{"GET", "/apps/{app_id}/backups", activeUser, false, onManaged((*Server).appBackups)},
+	{"POST", "/apps/{app_id}/backups", activeUser, true, (*Server).backUp},
+	{"PATCH", "/apps/{app_id}/backups", activeUser, true, (*Server).configureBackups},
+	{"POST", "/apps/{app_id}/backups/{run_id}/restore", activeUser, true, (*Server).restoreBackup},
+	{"POST", "/apps/{app_id}/backups/{run_id}/download", activeUser, false, (*Server).exportBackup},
+	{"GET", "/apps/{app_id}/backups/exports", activeUser, false, onManaged((*Server).listExports)},
+	{"GET", "/apps/{app_id}/backups/exports/{export_id}", activeUser, false, (*Server).getExport},
+	{"DELETE", "/apps/{app_id}/backups/{run_id}", activeUser, false, (*Server).deleteBackup},
+	{"POST", "/apps/{app_id}/backups/sets/{set_id}/download", activeUser, false, (*Server).exportSet},
+	{"DELETE", "/apps/{app_id}/backups/sets/{set_id}", activeUser, false, (*Server).deleteSet},
+	{"GET", "/apps/{app_id}/advice", activeUser, false, onManaged((*Server).appAdvice)},
 	{"GET", "/apps/{app_id}/jobs", activeUser, false, (*Server).listJobs},
 	{"POST", "/apps/{app_id}/jobs", activeUser, true, (*Server).createJob},
 	{"GET", "/apps/{app_id}/jobs/{job_id}", activeUser, false, onJob(false, (*Server).getJob)},
@@ -238,6 +259,11 @@ var routes = []route{
 	{"POST", "/admin/apps/{app_id}/unsuspend", adminAction, false, onAnyApp((*Server).unsuspendApp)},
 	{"PUT", "/admin/apps/{app_id}/platform-host", adminAction, true, (*Server).setPlatformHost},
 	{"DELETE", "/admin/apps/{app_id}/platform-host", adminAction, false, onAnyApp((*Server).clearPlatformHost)},
+	{"GET", "/admin/apps/{app_id}/backups", platformAdmin, false, (*Server).adminBackups},
+	{"PUT", "/admin/apps/{app_id}/backups", platformAdmin, true, (*Server).limitBackups},
+	{"GET", "/admin/apps/{app_id}/backup-sets", adminSession, false, (*Server).adminSets},
+	{"POST", "/admin/apps/{app_id}/backup-sets/{set_id}/download", adminSession, false, (*Server).adminExportSet},
+	{"GET", "/admin/apps/{app_id}/backup-exports/{export_id}", adminSession, false, (*Server).adminGetExport},
 	{"PUT", "/admin/apps/{app_id}/replicas", adminAction, true, (*Server).setReplicas},
 	{"PATCH", "/admin/apps/{app_id}/resources", adminAction, true, (*Server).patchResources},
 	{"POST", "/root/admin-reset", rootKey, false, (*Server).adminReset},
@@ -381,7 +407,13 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 	var he *Error
 	var ve pyval.Errors
 	var de *ratelimit.Denied
+	var no *backup.Refusal
 	switch {
+	case errors.As(err, &no):
+		if no.Wait > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(no.Wait))
+		}
+		s.write(w, &response{status: no.Status, value: pyjson.Obj{{K: "detail", V: no.Text}}})
 	case errors.As(err, &he):
 		for k, v := range he.Header {
 			w.Header().Set(k, v)

@@ -34,6 +34,11 @@ func (s *Server) app(r *request, id int64) (*store.App, error) { return s.member
 
 // memberApp is app with the text for one that isn't there.
 func (s *Server) memberApp(r *request, id int64, missing string) (*store.App, error) {
+	return s.memberAppIf(r, id, missing, safeMethod(r.Method))
+}
+
+// memberAppIf is memberApp, where the app may also be in a suspended project if frozen is true.
+func (s *Server) memberAppIf(r *request, id int64, missing string, frozen bool) (*store.App, error) {
 	ctx := r.Context()
 	a, err := store.FindApp(ctx, s.db, "id = ? AND "+store.MemberApps, id, r.user.ID, r.user.ID)
 	if err != nil {
@@ -42,7 +47,7 @@ func (s *Server) memberApp(r *request, id int64, missing string) (*store.App, er
 	if a == nil {
 		return nil, fail(404, missing)
 	}
-	if a.ProjectID.Valid && !safeMethod(r.Method) {
+	if a.ProjectID.Valid && !frozen {
 		m, err := store.MembershipOf(ctx, s.db, a.ProjectID.Int64, r.user.ID)
 		if err != nil {
 			return nil, err

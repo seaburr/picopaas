@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/pyval"
@@ -276,4 +277,17 @@ func TestOldKeyWithoutScope(t *testing.T) {
 	_, key := c.key(c.signup("admin@example.com"), "")
 	c.exec("UPDATE api_keys SET scope = ''")
 	c.want(201, c.do("POST", "/projects", `{"name":"A"}`, "Authorization", "Bearer "+key))
+}
+
+func TestSnowing(t *testing.T) {
+	for day, want := range map[string]bool{"2026-12-23T23:59:59Z": false, "2026-12-24T00:00:00Z": true, "2026-12-31T12:00:00Z": true, "2027-01-01T23:59:59Z": true, "2027-01-02T00:00:00Z": false,
+		"2026-07-01T00:00:00Z": false, "2027-01-02T00:30:00+01:00": true} {
+		now, err := time.Parse(time.RFC3339, day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snowing(true, now) != want || snowing(false, now) {
+			t.Errorf("%s: %v, and %v when it is off", day, snowing(true, now), snowing(false, now))
+		}
+	}
 }

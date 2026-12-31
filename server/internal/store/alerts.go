@@ -161,6 +161,13 @@ func AllSamples(ctx context.Context, q Q, since Time) ([]*AppSample, error) {
 			"WHERE s.ts >= ? AND a.deleted_at IS NULL ORDER BY s.app_id, s.ts, s.id", since)
 }
 
+// SamplesOf is AllSamples for some apps.
+func SamplesOf(ctx context.Context, q Q, apps []int64, since Time) ([]*AppSample, error) {
+	in, args := In(apps)
+	return List(ctx, q, func(s *AppSample) []any { return []any{&s.App, &s.At, &s.CPUM, &s.MemMi, &s.Pods, &s.PerPod} },
+		"SELECT app_id, ts, cpu_m, mem_mi, pods, per_pod FROM app_metric_samples WHERE app_id IN "+in+" AND ts >= ? ORDER BY app_id, ts, id", append(args, since)...)
+}
+
 // SamplesSince returns the samples of one app since a time, the oldest first.
 func SamplesSince(ctx context.Context, q Q, appID int64, since Time, most int) ([]*Sample, error) {
 	return List(ctx, q, func(s *Sample) []any { return []any{&s.At, &s.CPUM, &s.MemMi, &s.Pods, &s.PerPod} },

@@ -63,6 +63,7 @@ for u in "$py_url" "$go_url"; do DATABASE_URL=$u .venv/bin/alembic "${upgrade[@]
 p=$(port) g=$(port) pk=$(port) gk=$(port)
 # a cluster for each, with the same in it. Python's client takes its address from a file
 for k in "$pk" "$gk"; do "$work/cluster" "127.0.0.1:$k" "$FAKE_SERVICES" & pids+=($!); done
+export BACKUPS_ENABLED=1 BACKUP_BUCKET=the-bucket BACKUP_REGION=nyc3 BACKUP_ACCESS_KEY_ID=k BACKUP_SECRET_ACCESS_KEY=not-the-password
 export PY_CLUSTER=http://127.0.0.1:$pk GO_CLUSTER=http://127.0.0.1:$gk KUBECONFIG=$work/kubeconfig
 printf 'apiVersion: v1\nkind: Config\ncurrent-context: c\nclusters: [{name: c, cluster: {server: "%s"}}]\ncontexts: [{name: c, context: {cluster: c, user: u}}]\nusers: [{name: u, user: {}}]\n' "$PY_CLUSTER" >"$KUBECONFIG"
 PYTHONPATH=$PWD DATABASE_URL=$py_url .venv/bin/uvicorn --app-dir server/parity pyserver:app --port "$p" --log-level warning >"$work/py.log" 2>&1 & pids+=($!)

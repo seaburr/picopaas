@@ -54,6 +54,8 @@ PAGES, GZIP = "the public pages aren't ported yet", "compression isn't ported ye
 COMMIT = "patches SQLAlchemy; TestRotationThatCannotBeStored covers it"
 CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
 NOT_HERE = {
+    "test_cached_15s": "sets Python's clock; TestLook covers it",
+    "test_background_mode_never_blocks_and_warms": "sets Python's module state; TestLook covers it",
     "test_patch_invalidates_health_cache": "reaches into Python's cache; TestDatabaseServers and TestServerHealth cover it",
     "test_diag_log_read_exceptions_map_to_status[exc0-403]": "Go checks the namespace before it asks the cluster; TestPlatformLogs covers it",
     "test_db_rotation_commit_failure_leaves_mysql_untouched": COMMIT,
@@ -107,7 +109,8 @@ class Go:
             return
         self.stop()
         full = {"RATE_LIMIT_ENABLED": "1" if self.base["RATE_LIMIT_ENABLED"] else "0", **env, "ENVIRONMENT": "dev",
-                "DATABASE_URL": f"sqlite:///{self.db}", "FAKE_SERVICES": FAKES}
+                "DATABASE_URL": f"sqlite:///{self.db}", "FAKE_SERVICES": FAKES,
+                "FAKE_PLATFORM_DB": "mysql" if self.config.DATABASE_URL.startswith("mysql") else ""}
         # The server picks the port and says which. If we picked one, a server of another worker could take it first.
         log = Path(f"{self.db}.log")
         with log.open("w") as f:
@@ -150,12 +153,12 @@ def _ask(service, method, args):
     """One call of the Go server (internal/servicetest/remote.go), answered by what the test put in place of the service."""
     from app import dependencies
     from app.main import app
-    from app.routers import apps
-    known = {"notifier": dependencies.get_notifier, "resolver": dependencies.get_notify_resolver, "kube": dependencies.get_kube, "checker": dependencies.get_db_server_checker, "registry": dependencies.get_registry, "store": apps.get_object_store}
+    from app.routers import apps, backups
+    known = {"runner": backups.get_backup_runner, "notifier": dependencies.get_notifier, "resolver": dependencies.get_notify_resolver, "kube": dependencies.get_kube, "checker": dependencies.get_db_server_checker, "registry": dependencies.get_registry, "store": apps.get_object_store}
     of = known.get(service, apps.get_mysql_admin_factory)
     fake = app.dependency_overrides.get(of, _registry if service == "registry" else of)()
     if service in ("mysql", "pg"):
-        fake = fake(SimpleNamespace(engine=service))
+        fake = fake(SimpleNamespace(engine=service, id=0))
         if method == "freeze":
             app_id, password, locked = args
             r = fake.set_read_only(app_id, True, password or None, **({"hard": locked} if service == "pg" else {}))
@@ -169,6 +172,9 @@ def _ask(service, method, args):
     if method == "delete_key":
         return fake.delete_key(next((a for a, keys in fake.valid_keys.items() if args[0] in keys), 0), args[0])
     r = getattr(fake, method)(*args)
+    if method == "server_health":
+        return {"Connected": r["threads_connected"], "Running": r["threads_running"], "MostConnected": r["max_used_connections"], "MaxConnections": r["max_connections"],
+                "DataBytes": r["data_size_bytes"], "UptimeSeconds": r.get("uptime_seconds")}
     if method == "list_jobs":
         return [{"Name": j["name"], "Kind": j["kind"], "Ref": j["ref_id"], "Created": _utc(j["created_at"]), "Started": _utc(j["started_at"]), "Finished": _utc(j["finished_at"]),
                  "Phase": j["phase"], "Reason": j["reason"], "ExitCode": j["exit_code"]} for j in r]
@@ -191,7 +197,7 @@ def _ask(service, method, args):
         return {"Size": r["size_bytes"], "Objects": r["objects"], "Top": [{"Name": p["prefix"], "Size": p["size_bytes"], "Objects": p["objects"]} for p in r["top_prefixes"]]}
     if service == "store" and method in ("rotate_key", "set_read_only"):
         return _creds(r)
-    return r if method in ("job_logs", "platform_log", "resolve_digest", "db_size_bytes", "bucket_size_bytes", "delete_objects", "presign") else None
+    return r if method in ("job_logs", "platform_log", "resolve_digest", "db_size_bytes", "bucket_size_bytes", "delete_objects", "presign", "presign_export", "cluster_snapshot") else None
 
 
 class Fakes(BaseHTTPRequestHandler):

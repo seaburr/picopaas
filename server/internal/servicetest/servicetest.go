@@ -18,6 +18,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
+
+	"github.com/seaburr/picopaas/server/internal/backup"
+	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
 	"github.com/seaburr/picopaas/server/internal/kube/kubetest"
 	"github.com/seaburr/picopaas/server/internal/notify"
@@ -93,6 +97,27 @@ func (s *Services) change(call string, app int64, args ...any) error {
 
 func (s *Services) files(app int64) map[string]int64 { return s.Files[strconv.FormatInt(app, 10)] }
 
+// Backups signs links as the real runner does, for a bucket that nobody asks: files that are to go are only noted.
+func (s *Services) Backups(cfg *config.Config) backup.Runner {
+	return signer{Runner: &backup.Cluster{Config: cfg}, s: s}
+}
+
+type signer struct {
+	backup.Runner
+	s *Services
+}
+
+func (r signer) DeleteExports(_ context.Context, keys []string) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	for _, key := range keys {
+		if slices.Contains(r.s.Broken, "delete_exports "+key) {
+			return errRefused
+		}
+	}
+	return r.s.change("delete_exports", 0, strings.Join(keys, " "))
+}
+
 // Notify delivers notifications. A call is "post", 0 and the address, with the signature's header if there is one.
 func (s *Services) Notify() notify.Client { return channels{s} }
 
@@ -145,6 +170,16 @@ func (d databases) Ping(context.Context) error {
 		return dbadmin.Refusal(why)
 	}
 	return d.s.change("ping", 0, d.on.Host, d.on.Password)
+}
+
+// Health is a busy server's, or that nobody can sign in.
+func (d databases) Health(context.Context) (*dbadmin.Health, error) {
+	d.s.mu.Lock()
+	defer d.s.mu.Unlock()
+	if d.s.Refused[d.on.Host] != "" {
+		return nil, &mysql.MySQLError{Number: 1045, Message: "Access denied for user 'root'"}
+	}
+	return &dbadmin.Health{Connected: 4, Running: 1, MostConnected: 9, MaxConnections: 25, DataBytes: 12 << 20, UptimeSeconds: 3600}, nil
 }
 
 func (d databases) SetPassword(_ context.Context, app int64, _ string) error {

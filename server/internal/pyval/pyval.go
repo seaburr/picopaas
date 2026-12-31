@@ -311,12 +311,30 @@ func (m *Model) OneOf(field string, required, nullable bool, values ...string) (
 	if !sent || (v == nil && nullable) {
 		return "", false
 	}
-	if s, isStr := v.(string); isStr {
-		for _, w := range values {
-			if s == w {
-				return s, true
-			}
-		}
+	return m.literal(m.at(field), v, values)
+}
+
+// OneOfList reads an optional list of Literals; ok is false when it is absent, null or refused.
+func (m *Model) OneOfList(field string, values ...string) (out []string, ok bool) {
+	v, sent := m.get(field, false)
+	if !sent || v == nil {
+		return nil, false
+	}
+	list, ok := v.([]any)
+	if !ok {
+		m.fail(field, "list_type", "Input should be a valid list", v, nil)
+		return nil, false
+	}
+	for i, x := range list {
+		s, good := m.literal(m.at(field, i), x, values)
+		out, ok = append(out, s), ok && good
+	}
+	return out, ok
+}
+
+func (m *Model) literal(loc []any, v any, values []string) (string, bool) {
+	if s, isStr := v.(string); isStr && slices.Contains(values, s) {
+		return s, true
 	}
 	quoted := make([]string, len(values))
 	for i, w := range values {
@@ -326,7 +344,7 @@ func (m *Model) OneOf(field string, required, nullable bool, values ...string) (
 	if n := len(quoted); n > 1 {
 		want = strings.Join(quoted[:n-1], ", ") + " or " + quoted[n-1]
 	}
-	m.fail(field, "literal_error", "Input should be "+want, v, pyjson.Obj{{K: "expected", V: want}})
+	m.errs = append(m.errs, Error{"literal_error", loc, "Input should be " + want, v, pyjson.Obj{{K: "expected", V: want}}})
 	return "", false
 }
 

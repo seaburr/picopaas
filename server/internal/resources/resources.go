@@ -98,6 +98,14 @@ func (c *choice) lowest(a *store.App, most int64) int64 {
 	return min(max(c.floor, c.volumeFloor(a)), most)
 }
 
+// Floors are the least that an app's owner can choose.
+func Floors(a *store.App, ceilings Limits) (l Limits) {
+	for _, c := range choices {
+		*c.of(&l) = c.lowest(a, *c.of(&ceilings))
+	}
+	return l
+}
+
 // Rules are the limits of this platform.
 type Rules struct {
 	Config   *config.Config

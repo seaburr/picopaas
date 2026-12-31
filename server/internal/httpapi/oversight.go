@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -55,12 +56,35 @@ func (s *Server) emails(ctx context.Context, ids []int64) (map[int64]any, error)
 	return out, err
 }
 
-// ownerEmails lists each project's owners who still have an account, by address.
-func (s *Server) ownerEmails(ctx context.Context, ps []*store.Project) (map[int64][]string, error) {
+func projectIDs(ps []*store.Project) []int64 {
 	ids := make([]int64, len(ps))
 	for i, p := range ps {
 		ids[i] = p.ID
 	}
+	return ids
+}
+
+// ownersOf names the people to tell about each app: the owners of its project, or who created it.
+func (s *Server) ownersOf(ctx context.Context, apps ...*store.App) (map[int64]any, error) {
+	var projects, creators []int64
+	for _, a := range apps {
+		if creators = append(creators, a.OwnerID); a.ProjectID.Valid {
+			projects = append(projects, a.ProjectID.Int64)
+		}
+	}
+	owners, err1 := s.ownerEmails(ctx, projects)
+	created, err2 := s.emails(ctx, creators)
+	out := make(map[int64]any, len(apps))
+	for _, a := range apps {
+		if out[a.ID] = created[a.OwnerID]; a.ProjectID.Valid && len(owners[a.ProjectID.Int64]) > 0 {
+			out[a.ID] = strings.Join(owners[a.ProjectID.Int64], ", ")
+		}
+	}
+	return out, errors.Join(err1, err2)
+}
+
+// ownerEmails lists each project's owners who still have an account, by address.
+func (s *Server) ownerEmails(ctx context.Context, ids []int64) (map[int64][]string, error) {
 	in, args := store.In(ids)
 	rows, err := store.List(ctx, s.db, (*idText).fields, "SELECT m.project_id, u.email FROM project_members m JOIN users u ON u.id = m.user_id "+
 		"WHERE m.project_id IN "+in+" AND m.role = 'owner' AND u.status NOT IN ('deleted', 'rejected') ORDER BY u.email", args...)
@@ -76,7 +100,7 @@ func (s *Server) adminProjectsOut(ctx context.Context, ps ...*store.Project) ([]
 	if err != nil {
 		return nil, err
 	}
-	owners, err := s.ownerEmails(ctx, ps)
+	owners, err := s.ownerEmails(ctx, projectIDs(ps))
 	if err != nil {
 		return nil, err
 	}
@@ -462,7 +486,7 @@ func (s *Server) suspendedProjects(ctx context.Context) ([]*suspension, error) {
 	if err != nil {
 		return nil, err
 	}
-	owners, err := s.ownerEmails(ctx, ps)
+	owners, err := s.ownerEmails(ctx, projectIDs(ps))
 	if err != nil {
 		return nil, err
 	}

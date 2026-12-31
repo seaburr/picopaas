@@ -72,6 +72,12 @@ var bodies = map[string]string{
 	"POST /hooks/deploy":                              `{"digest":"sha256:x"}`,
 	"POST /admin/db-servers":                          `{"name":"new","host":"db2","port":3307,"engine":"mysql","flavor":"self-managed","admin_user":"root","admin_password":"not-the-password","max_databases":5,"ca_cert":""}`,
 	"PATCH /admin/db-servers/{server_id}":             `{"status":"active","flavor":"self-managed","max_databases":9,"admin_password":"not-the-password-2","ca_cert":null}`,
+	"POST /apps/{app_id}/backups":                     `{"kinds":["db","bucket"]}`,
+	"PATCH /apps/{app_id}/backups":                    `{"enabled":true,"schedule":"weekly"}`,
+	"POST /apps/{app_id}/backups/{run_id}/restore":    `{"confirm":"a"}`,
+	"PUT /admin/apps/{app_id}/backups":                `{"admin_disabled":true,"reason":"x","max_bytes":2000000}`,
+	"POST /admin/backups/{run_id}/restore":            `{"target_app_id":50,"overwrite_source":true}`,
+	"POST /admin/platform-backups/{run_id}/download":  `{"password":"not-the-password"}`,
 	"PATCH /admin/apps/{app_id}/resources":            `{"cpu_limit_m":300,"mem_limit_mi":400,"egress_mbit":null}`,
 }
 
@@ -87,6 +93,7 @@ var queries = map[string][]string{
 	"GET /apps/{app_id}/jobs/{job_id}/logs":   {"tail"},
 	"GET /apps/{app_id}/runs/{run_id}/logs":   {"tail"},
 	"GET /admin/security-alerts":              {"status"},
+	"GET /admin/health/backups":               {"days"},
 	"GET /admin/abuse/apps":                   {"status"},
 	"GET /admin/health/logs":                  {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
 	"GET /admin/health/logs/download":         {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
@@ -97,7 +104,7 @@ const oneLog = "namespace=traefik&pod=t-0&container=traefik"
 // needed are the query parameters without which a route does nothing. A later one of the same name counts.
 var needed = map[string]string{"GET /admin/health/logs": oneLog + "&", "GET /admin/health/logs/download": oneLog + "&"}
 
-var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": hookToken, "{job_id}": "1", "{run_id}": "1", "{channel_id}": "2", "{event_id}": "1", "{kind}": "event", "{pod}": "web", "{alert_id}": "1", "{server_id}": "1"}
+var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": hookToken, "{job_id}": "1", "{run_id}": "1", "{channel_id}": "2", "{event_id}": "1", "{kind}": "event", "{pod}": "web", "{alert_id}": "1", "{server_id}": "1", "{set_id}": "1", "{export_id}": "3"}
 
 func fillPath(path string) string {
 	for k, v := range ids {
@@ -153,6 +160,9 @@ type attack struct {
 	admin string
 	sent  int
 	want  string
+
+	backups bool // a route about backups, which an attack may have changed
+	restore bool // over an app, which has to be suspended
 }
 
 // state is what no request below may change: who exists, what they may do, and the tables themselves.
@@ -175,8 +185,8 @@ func (a *attack) state() string {
 }
 
 func newAttack(t testing.TB) *attack {
-	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": strings.Repeat("root-key-for-tests-", 2), "VOLUMES_ENABLED": "1", "OWNER_RESOURCE_CHANGES_PER_HOUR": "100000",
-		"DEPLOY_HOOK_TOKEN_MAX": "100000", "RUN_MAX_PER_DAY": "100000"})
+	c := start(t, withBackupsOn(map[string]string{"ROOT_MANAGEMENT_KEY": strings.Repeat("root-key-for-tests-", 2), "VOLUMES_ENABLED": "1", "OWNER_RESOURCE_CHANGES_PER_HOUR": "100000",
+		"DEPLOY_HOOK_TOKEN_MAX": "100000", "RUN_MAX_PER_DAY": "100000"}))
 	a := &attack{client: c, admin: c.signup("admin@example.com")}
 	c.signup("two@example.com")
 	c.signup("three@example.com")
@@ -184,6 +194,8 @@ func newAttack(t testing.TB) *attack {
 	c.oversight()
 	c.deployed()
 	c.flagged()
+	c.backedUp()
+	c.api.cfg.DatabaseURL = "mysql://not-used" // for the platform's own backups
 	c.exec("INSERT INTO project_members (project_id, user_id, role, added_at) VALUES (50, 1, 'owner', '2026-01-01 00:00:00')")
 	c.exec("UPDATE projects SET app_limit = 90 WHERE id = 50")
 	a.want = a.state()
@@ -205,6 +217,12 @@ func (a *attack) ready() {
 	a.exec("DELETE FROM app_runs WHERE id > 1")
 	a.exec("DELETE FROM notification_channels WHERE id > 2")
 	a.exec("DELETE FROM auth_throttle")
+	if a.backups {
+		a.backedUp()
+		if a.restore {
+			a.exec("UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 50")
+		}
+	}
 	a.api.links.hit = nil
 	a.exec("DELETE FROM projects WHERE id > 66 AND id NOT IN (SELECT project_id FROM project_members)")
 }
@@ -258,6 +276,7 @@ func attackRoutes(t *testing.T, routes []route) {
 	root := strings.Repeat("root-key-for-tests-", 2)
 	for _, r := range routes {
 		route := r.method + " " + r.path
+		a.backups, a.restore = strings.Contains(r.path, "backup"), strings.HasPrefix(r.path, "/admin/backups/")
 		as := []string{"Cookie", a.admin}
 		if r.guard == rootKey {
 			as = []string{"Authorization", "Bearer " + root}

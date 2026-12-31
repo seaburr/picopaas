@@ -104,7 +104,7 @@ func (r *Reconciler) Server(ctx context.Context, s *store.DBServer) *ServerHealt
 		h.Health, err = admin.Health(ctx)
 	}
 	if err != nil { // its text can have addresses and names
-		slog.Warn("a database server doesn't say how it is", "server", s.ID, "err", err)
+		slog.Warn("a database server doesn't say how it is", "server", s.ID, "why", dbadmin.Why(err))
 		h.Health, h.Failed = nil, "unreachable or query failed"
 		if e, ok := errors.AsType[*mysql.MySQLError](err); ok {
 			h.Failed = fmt.Sprintf("server_health failed (mysql error %d)", e.Number)

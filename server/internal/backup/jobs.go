@@ -80,7 +80,7 @@ func (e *Engine) scratch(ctx context.Context, r *store.BackupRun) (int64, error)
 func (e *Engine) volume(ctx context.Context, a *store.App) (*Volume, error) {
 	switch {
 	case !e.Config.Work.VolumeBackups:
-		return nil, impossible(needsKey)
+		return nil, impossible(NeedsKey)
 	case !e.HasVolume(a):
 		return nil, impossible("the app has no volume")
 	case a.VolumePhase.String != "Bound":

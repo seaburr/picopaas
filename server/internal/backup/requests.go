@@ -134,7 +134,7 @@ func (e *Engine) Restore(ctx context.Context, app, from int64, now time.Time) (r
 		case missing(b):
 			return refuse(410, purgedText)
 		case b.Locked:
-			return refuse(403, lockedText+" Existing backups are kept.")
+			return refuse(403, LockedText)
 		}
 		if err := room(s, src.Kind, "This app", "The app's"); err != nil {
 			return err
@@ -157,7 +157,7 @@ func (e *Engine) Restore(ctx context.Context, app, from int64, now time.Time) (r
 		}
 		if all, err := store.AllBackupBytes(ctx, tx); err != nil {
 			return err
-		} else if all >= e.total(ctx) {
+		} else if all >= e.Total(ctx) {
 			return refuse(409, platformFull)
 		}
 		set, runs, err := e.queueSet(ctx, tx, s.App, []string{src.Kind}, "manual", at)

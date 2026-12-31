@@ -118,7 +118,7 @@ func (c *client) connect(cfg *config.Config, db *store.DB) {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	d := reconciler.Deps{Kube: kube.New(c.cluster.URL), Databases: c.services.Databases, Objects: c.services.Store(), Images: knownImages, Notify: c.services.Notify()}
+	d := reconciler.Deps{Kube: kube.New(c.cluster.URL), Databases: c.services.Databases, Objects: c.services.Store(), Images: knownImages, Notify: c.services.Notify(), Runner: c.services.Backups(cfg)}
 	if c.api, err = New(cfg, db, nil, reconciler.New(cfg, db, box, d), d.Kube); err != nil {
 		c.t.Fatal(err)
 	}

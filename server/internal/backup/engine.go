@@ -30,11 +30,17 @@ const (
 	tooLong         = "the backup took too long and was stopped"
 	interrupted     = "interrupted (platform restart or job lost)"
 	notStarted      = "the backup job could not be started"
-	lockedText      = "Backups for this app were disabled by a platform admin."
 	platformFull    = "Backup storage for the platform is full; new scheduled backups are paused until an administrator frees space."
-	needsKey        = "Volume backups need a bucket-scoped backup key; ask the admin."
 	snapshotGone    = "snapshot not found" // the job's text for a snapshot that the retention rules removed
 	retentionFailed = "retention cleanup failed"
+)
+
+const (
+	// LockedText is what an owner reads after an administrator turned an app's backups off.
+	LockedText = lockedText + " Existing backups are kept."
+	lockedText = "Backups for this app were disabled by a platform admin."
+	// NeedsKey is why volumes aren't backed up, when they aren't.
+	NeedsKey = "Volume backups need a bucket-scoped backup key; ask the admin."
 )
 
 const (
@@ -140,7 +146,8 @@ func (e *Engine) Most(ctx context.Context, b *store.Backups) int64 {
 	return int64(e.Settings.Int(ctx, "backup_max_bytes_per_app"))
 }
 
-func (e *Engine) total(ctx context.Context) int64 {
+// Total is how much the backups of all apps may take.
+func (e *Engine) Total(ctx context.Context) int64 {
 	return int64(e.Settings.Int(ctx, "backup_max_bytes_total"))
 }
 
@@ -392,7 +399,7 @@ func (e *Engine) schedule(ctx context.Context, now store.Time) error {
 	if err != nil {
 		return err
 	}
-	full := all >= e.total(ctx)
+	full := all >= e.Total(ctx)
 	for _, c := range due {
 		s, err := e.source(ctx, e.DB, c.AppID)
 		if err != nil {
@@ -530,28 +537,29 @@ func (e *Engine) retain(ctx context.Context, now store.Time) error {
 		} else if r != nil {
 			continue
 		}
-		logged("removing the oldest backup of an app", e.rollOff(ctx, b.AppID, max(over, 1), why, now), "app", b.AppID)
+		_, err := e.rollOff(ctx, b.AppID, max(over, 1), why, now)
+		logged("removing the oldest backup of an app", err, "app", b.AppID)
 	}
 	return nil
 }
 
-// rollOff deletes up to a number of an app's backups. It stops after one that needs a job, because then the repository is busy.
-func (e *Engine) rollOff(ctx context.Context, app int64, want int, why string, now store.Time) error {
+// rollOff deletes up to a number of an app's backups and says how many. It stops after one that needs a job, because then the repository is busy.
+func (e *Engine) rollOff(ctx context.Context, app int64, want int, why string, now store.Time) (done int, err error) {
 	sets, err := expendable(ctx, e.DB, app)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, s := range sets {
-		if want <= 0 {
+		if done >= want {
 			break
 		}
 		runs, _, err := e.DeleteSet(ctx, app, s.ID, now)
 		if _, refused := errors.AsType[*Refusal](err); refused {
 			continue
 		} else if err != nil {
-			return err
+			return done, err
 		}
-		want--
+		done++
 		ids := make([]string, len(runs))
 		for i, r := range runs {
 			ids[i] = fmt.Sprint(r.ID)
@@ -561,7 +569,7 @@ func (e *Engine) rollOff(ctx context.Context, app int64, want int, why string, n
 			break
 		}
 	}
-	return nil
+	return done, nil
 }
 
 // purge removes the repositories of apps that were deleted some time ago.
@@ -810,7 +818,7 @@ func (e *Engine) ready(ctx context.Context, r *store.BackupRun, s *source, b *st
 		why = lockedText
 	case b.Size() >= e.Most(ctx, b):
 		why = e.fullText(ctx, b)
-	case all >= e.total(ctx):
+	case all >= e.Total(ctx):
 		why = platformFull
 	case r.Kind == "bucket" && s.Bucket != nil && s.Bucket.Size > most:
 		why = fmt.Sprintf("the bucket is larger than the %d MB a backup can copy", most>>20)

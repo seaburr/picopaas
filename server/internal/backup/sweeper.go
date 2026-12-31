@@ -94,6 +94,26 @@ func (e *Engine) Sweep(ctx context.Context, now time.Time) (*Sweeping, error) {
 	return s, e.DB.SaveSetting(ctx, sweptKey, doc, s.At, false)
 }
 
+// LastSweep is what the last sweep stored, in the API's form.
+func (e *Engine) LastSweep(ctx context.Context) (pyjson.Obj, error) {
+	out := pyjson.Obj{{K: "last_run_at", V: nil}, {K: "cleaned", V: pyjson.Obj{}}, {K: "errors", V: []any{}}, {K: "orphan_repos", V: []any{}}}
+	raw, err := store.Setting(ctx, e.DB, sweptKey)
+	if err != nil || raw == "" {
+		return out, err
+	}
+	doc, err := pyjson.Unmarshal([]byte(raw))
+	known, _ := doc.(pyjson.Obj)
+	if err != nil {
+		return out, nil // unreadable is like never
+	}
+	for i := range out {
+		if v, ok := known.Get(out[i].K); ok {
+			out[i].V = v
+		}
+	}
+	return out, nil
+}
+
 // sweepRuns ends the runs that nobody ended. One whose time isn't up yet is left alone.
 func (e *Engine) sweepRuns(ctx context.Context, s *Sweeping) error {
 	o := e.options()

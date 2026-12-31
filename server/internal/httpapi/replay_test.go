@@ -46,10 +46,19 @@ var masks = []struct {
 	{regexp.MustCompile(`/invite/[\w-]{43}`), "/invite/<random>"},
 	{regexp.MustCompile(`("slug":"[a-z0-9-]*-)[0-9a-f]{4}"`), `$1<random>"`},
 	{regexp.MustCompile(`\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b`), "<hostname>"},
-	{regexp.MustCompile(`"uptime_seconds":\d+`), `"uptime_seconds":"<seconds>"`},
+	{regexp.MustCompile(`"(uptime_seconds|age_s|age_seconds)":\d+`), `"$1":"<seconds>"`},
+	{regexp.MustCompile(`-\d{4}-\d\d-\d\d\.`), "-<day>."},
+	{regexp.MustCompile(`\b\d\d:\d\d UTC`), "<clock> UTC"},
+	{regexp.MustCompile(`\b[\d.]+ \w+ ago\b`), "<age> ago"},
+	{regexp.MustCompile(`X-Amz-Credential=[^&"]+`), "X-Amz-Credential=<key and day>"},
+	{regexp.MustCompile(`X-Amz-Date=\w+`), "X-Amz-Date=<time>"},
+	{regexp.MustCompile(`X-Amz-Signature=[0-9a-f]{64}`), "X-Amz-Signature=<signature>"},
 }
 
 var day = regexp.MustCompile(`\b20\d{6}\b`)
+
+// snow falls for a few weeks a year, and the recording was made in one of them.
+var snow = regexp.MustCompile(`"snow":(true|false)`)
 
 func mask(s string) string {
 	for _, m := range masks {
@@ -75,7 +84,8 @@ func TestReplay(t *testing.T) {
 		t.Fatalf("only %d steps", len(steps))
 	}
 	root := strings.Repeat("root-key-for-tests-", 2)
-	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root, "VOLUMES_ENABLED": "1"})
+	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root, "VOLUMES_ENABLED": "1", "BACKUPS_ENABLED": "1", "BACKUP_BUCKET": "the-bucket", "BACKUP_REGION": "nyc3",
+		"BACKUP_ACCESS_KEY_ID": "k", "BACKUP_SECRET_ACCESS_KEY": "not-the-password"})
 	vars := map[string]string{"host": "127.0.0.1:8000", "root": root, "now": time.Now().UTC().Format(time.DateTime)}
 	other, err := fernet.New(base64.URLEncoding.EncodeToString([]byte("not-the-key-of-this-server-01234")))
 	if err != nil {
@@ -100,6 +110,9 @@ func TestReplay(t *testing.T) {
 			name := strings.Trim(m, "{}")
 			if minutes, err := strconv.Atoi(strings.TrimPrefix(name, "ago")); err == nil && strings.HasPrefix(name, "ago") {
 				return time.Now().UTC().Add(-time.Duration(minutes) * time.Minute).Format(time.DateTime)
+			}
+			if minutes, err := strconv.Atoi(strings.TrimPrefix(name, "mid")); err == nil && strings.HasPrefix(name, "mid") {
+				return time.Now().UTC().Add(30*time.Second - time.Duration(minutes)*time.Minute).Format(time.DateTime)
 			}
 			return vars[name]
 		})
@@ -214,7 +227,13 @@ func check(t *testing.T, st step, w *httptest.ResponseRecorder) {
 			t.Errorf("%s: unexpected header %s", st.Name, http.CanonicalHeaderKey(k))
 		}
 	}
-	if got := mask(w.Body.String()); got != st.Want.Body {
-		t.Errorf("%s: body\n got  %.500s\n want %.500s", st.Name, got, st.Want.Body)
+	st.Want.Body = snow.ReplaceAllString(st.Want.Body, `"snow":"<season>"`)
+	if got := snow.ReplaceAllString(mask(w.Body.String()), `"snow":"<season>"`); got != st.Want.Body {
+		at := 0 // where they part
+		for at < len(got) && at < len(st.Want.Body) && got[at] == st.Want.Body[at] {
+			at++
+		}
+		at = max(0, at-150)
+		t.Errorf("%s: body\n got  %.500s\n want %.500s", st.Name, got[at:], st.Want.Body[at:])
 	}
 }

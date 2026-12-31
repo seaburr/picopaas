@@ -215,6 +215,21 @@ func (a *App) RetryAt() Time {
 	return At(a.LastAttempt.Add(backoff[n-1]))
 }
 
+// FailingFor is how long an app has been failing at least: the waits before each retry so far, and the time since the last one.
+func (a *App) FailingFor(now time.Time) (d time.Duration, known bool) {
+	if a.Status != "error" || !a.LastAttempt.Valid {
+		return 0, false
+	}
+	if a.Retryable && a.ErrorCount > 1 {
+		most := int64(len(backoff))
+		for _, wait := range backoff[:min(a.ErrorCount-1, most)] {
+			d += wait
+		}
+		d += time.Duration(max(0, min(a.ErrorCount, 1<<20)-1-most)) * backoff[most-1]
+	}
+	return d + max(0, now.Sub(a.LastAttempt.Time)), true
+}
+
 // Requeue is the part of an UPDATE that has the reconciler render the app again.
 const Requeue = "status = 'pending', error_count = 0, last_attempt_at = NULL, error_retryable = TRUE"
 

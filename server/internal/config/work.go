@@ -23,7 +23,8 @@ type Work struct {
 	SampleEvery                     time.Duration // of what apps use
 	Traffic, KubeletTLS             bool          // measure what apps send and receive, and check the nodes' certificates for that
 	FlowRelay                       string        // address of the Hubble relay; "" = don't watch what apps connect to
-	Backups, VolumeBackups          bool          // set up, and allowed to put their key into apps' namespaces
+	BackupStore                     bool          // the bucket for backups and its key are known
+	Backups, VolumeBackups          bool          // that and turned on, and allowed to put their key into apps' namespaces
 	BackupEndpoint                  string        // URL
 	Backup                          Backup
 }
@@ -122,8 +123,8 @@ func loadWork(provider string, str func(k, def string) string, num func(string, 
 	} else if w.BackupEndpoint == "" && region != "" {
 		w.BackupEndpoint = "https://" + region + ".digitaloceanspaces.com"
 	}
-	w.Backups = str("BACKUPS_ENABLED", "0") == "1" && w.BackupEndpoint != "" && str("BACKUP_BUCKET", "") != "" &&
-		str("BACKUP_ACCESS_KEY_ID", "") != "" && str("BACKUP_SECRET_ACCESS_KEY", "") != ""
+	w.BackupStore = w.BackupEndpoint != "" && str("BACKUP_BUCKET", "") != "" && str("BACKUP_ACCESS_KEY_ID", "") != "" && str("BACKUP_SECRET_ACCESS_KEY", "") != ""
+	w.Backups = w.BackupStore && str("BACKUPS_ENABLED", "0") == "1"
 	w.VolumeBackups = w.Backups && str("BACKUP_KEY_SCOPED", "0") == "1"
 	w.Backup = Backup{Bucket: str("BACKUP_BUCKET", ""), Prefix: str("BACKUP_PREFIX", "backups/"), Region: str("BACKUP_REGION", ""), KeyID: str("BACKUP_ACCESS_KEY_ID", ""),
 		Secret: str("BACKUP_SECRET_ACCESS_KEY", ""), PathStyle: provider == "generic", Image: str("BACKUP_IMAGE", "ghcr.io/seaburr/picopaas-backup:latest"),

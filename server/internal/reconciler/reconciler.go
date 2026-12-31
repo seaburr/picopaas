@@ -59,6 +59,7 @@ type Deps struct {
 	Databases func(dbadmin.Server) dbadmin.Admin
 	Objects   objectstore.Store // nil when the platform has none
 	Images    Images
+	Runner    backup.Runner                                                // nil = jobs in Kube
 	Resolve   func(ctx context.Context, host string) ([]netip.Addr, error) // nil = DNS
 
 	// LastBackup makes the backup that a deleted app's data gets before it goes, and reports whether that is over. nil = Backups
@@ -112,10 +113,12 @@ func New(cfg *config.Config, db *store.DB, box *fernet.Box, d Deps) *Reconciler 
 	for _, c := range cfg.Cluster.PrivateCIDRs {
 		r.inside.private = append(r.inside.private, netip.MustParsePrefix(c)) // checked by config
 	}
-	r.Backups = &backup.Engine{DB: db, Config: cfg, Settings: set, Limits: r.limits, Box: box, Runner: &backup.Cluster{Kube: d.Kube, Config: cfg,
-		Policy: func(ctx context.Context) (manifests.M, bool) {
+	if r.Runner == nil {
+		r.Runner = &backup.Cluster{Kube: d.Kube, Config: cfg, Policy: func(ctx context.Context) (manifests.M, bool) {
 			return manifests.StoreRule(&cfg.Cluster, r.endpoint(ctx, cfg.Work.BackupEndpoint))
-		}}}
+		}}
+	}
+	r.Backups = &backup.Engine{DB: db, Config: cfg, Settings: set, Limits: r.limits, Box: box, Runner: r.Runner}
 	if r.LastBackup == nil {
 		r.LastBackup = func(ctx context.Context, d *store.Deploy) (bool, error) { return r.Backups.Final(ctx, d, time.Now()) }
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"time"
 )
 
 // Backups are the backup settings of an app and how its last ones went.
@@ -348,4 +349,28 @@ func WithoutBackups(ctx context.Context, q Q, ids []int64) ([]int64, error) {
 	return slices.DeleteFunc(slices.Clone(ids), func(id int64) bool {
 		return slices.ContainsFunc(known, func(k *int64) bool { return *k == id })
 	}), err
+}
+
+// ConfigureBackups stores what an app's owner and the administrators set for its backups.
+func ConfigureBackups(ctx context.Context, tx *Tx, b *Backups) error {
+	_, err := tx.ExecContext(ctx, "UPDATE app_backup_config SET enabled = ?, schedule = ?, next_backup_at = ?, admin_disabled = ?, admin_disabled_reason = ?, max_bytes_override = ? "+
+		"WHERE app_id = ?", b.Enabled, b.Schedule, b.Next, b.Locked, b.Why, b.Most, b.AppID)
+	return err
+}
+
+// ManualBackups are the times since when an app's backups were asked for, the oldest first; with all, those of its whole project.
+func ManualBackups(ctx context.Context, q Q, a *App, all bool, since Time) (out []time.Time, err error) {
+	var where literal = "s.app_id = ?"
+	id := a.ID
+	if all {
+		if where, id = "a.owner_id = ?", a.OwnerID; a.ProjectID.Valid {
+			where, id = "a.project_id = ?", a.ProjectID.Int64
+		}
+	}
+	times, err := List(ctx, q, func(t *Time) []any { return []any{t} }, "SELECT s.created_at FROM backup_sets s JOIN apps a ON a.id = s.app_id WHERE "+where+
+		" AND s.`trigger` = 'manual' AND s.created_at > ? ORDER BY s.created_at", id, since)
+	for _, t := range times {
+		out = append(out, t.Time)
+	}
+	return out, err
 }

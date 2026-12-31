@@ -40,7 +40,15 @@ MASKS = [
     (re.compile(r"/invite/[\w-]{43}"), "/invite/<random>"),
     (re.compile(r'("slug":"[a-z0-9-]*-)[0-9a-f]{4}"'), r'\1<random>"'),
     (re.compile(r"\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b"), "<hostname>"),
-    (re.compile(r'"uptime_seconds":\d+'), '"uptime_seconds":"<seconds>"'),
+    (re.compile(r'"(uptime_seconds|age_s|age_seconds)":\d+'), r'"\1":"<seconds>"'),
+    (re.compile(r"-\d{4}-\d\d-\d\d\."), "-<day>."),
+    (re.compile(r"\b\d\d:\d\d UTC"), "<clock> UTC"),
+    (re.compile(r"\b[\d.]+ \w+ ago\b"), "<age> ago"),
+    (re.compile(r"X-Amz-Credential=[^&\"]+"), "X-Amz-Credential=<key and day>"),
+    (re.compile(r"X-Amz-Date=\w+"), "X-Amz-Date=<time>"),
+    (re.compile(r"X-Amz-Signature=[0-9a-f]{64}"), "X-Amz-Signature=<signature>"),
+    (re.compile(r"(response-content-disposition=[^&\"]+)&(X-Amz-Algorithm=[^\"]+)(&X-Amz-Signature)"), r"\2&\1\3"),  # the order means nothing
+    (re.compile(r" \(\w*(Error|Exception|Timeout)\)"), ""),  # Go's errors have no such names
 ]
 
 
@@ -62,6 +70,8 @@ class Side:
         def value(m):
             if ago := re.fullmatch(r"ago(\d+)", m[1]):  # that many minutes ago
                 return (datetime.now(timezone.utc) - timedelta(minutes=int(ago[1]))).strftime("%Y-%m-%d %H:%M:%S")
+            if mid := re.fullmatch(r"mid(\d+)", m[1]):  # half a minute later, for answers that count whole minutes
+                return (datetime.now(timezone.utc) - timedelta(minutes=int(mid[1]) - 0.5)).strftime("%Y-%m-%d %H:%M:%S")
             return self.vars[m[1]]
         return re.sub(r"\{\{(\w+)\}\}", value, s)
 
@@ -568,7 +578,7 @@ def app_steps():
     for key, value, secret in [("Z_PLAIN", "{{enc_plain}}", "false"), ("SECRET", "{{enc_secret}}", "true"), ("A_BROKEN", "nonsense", "false"), ("BYTES", "{{enc_bytes}}", "false"), ("OTHER_KEY", "{{enc_other}}", "true")]:
         yield sql(f"env {key}", f"INSERT INTO app_env_vars (app_id, `key`, value_encrypted, is_secret) VALUES ({of('full')}, '{key}', '{value}', {secret})")
     yield sql("a database server", "INSERT INTO db_servers (id, name, host, port, admin_user, admin_password_encrypted, status, engine, max_databases, created_at) "
-              "VALUES (900, 'pg-parity', 'db', 5432, 'x', 'x', 'full', 'pg', 5, '2026-01-01 00:00:00')")
+              "VALUES (900, 'pg-parity', 'db', 5432, 'x', '{{enc_secret}}', 'full', 'pg', 5, '2026-01-01 00:00:00')")
     yield sql("a database", f"INSERT INTO app_databases (app_id, db_server_id, db_name, db_user, password_encrypted, size_bytes, over_quota, created_at) VALUES ({of('full')}, 900, 'd', 'u', 'x', 123, true, '2026-01-01 00:00:00')")
     yield sql("a bucket", f"INSERT INTO app_storage (app_id, bucket, endpoint, region, access_key, secret_key_encrypted, size_bytes, over_quota, created_at) VALUES ({of('full')}, 'b', 'e', 'r', 'k', 'x', 456, false, '2026-01-01 00:00:00')")
     for app, kind, at, dismissed in [("full", "oom", "{{now}}", "NULL"), ("full", "scaled", "{{now}}", "NULL"), ("full", "crashed", "2026-01-01 00:00:00", "NULL"), ("failed", "crashed", "{{now}}", "'{{now}}'"), ("plain", "disk", "2026-01-01 00:00:00", "NULL")]:
@@ -1207,6 +1217,224 @@ def platform_steps():
     yield "logs of nothing", "GET", L, None, A, None
 
 
+def backup_steps():
+    """Backups, the health page and the advice. Nothing starts the jobs here, so what is queued stays queued."""
+    B, O = {"Cookie": "{{two}}"}, {"Cookie": "{{three}}"}
+    READ, KEY, OWN = {"Authorization": "Bearer {{opsread}}"}, {"Authorization": "Bearer {{oversight}}"}, {"Authorization": "Bearer {{backupkey}}"}
+
+    def sql(name, text):
+        return name, "SQL", text, None, None, None
+
+    def when(minutes):
+        return "'{{mid%d}}'" % minutes
+
+    def put(table, **cols):
+        return sql(f"{table} {next(iter(cols.values()))}", f"INSERT INTO {table} ({', '.join(f'`{c}`' for c in cols)}) VALUES ({', '.join('NULL' if v is None else str(v) for v in cols.values())})")
+
+    def app(n, name, db=False, bucket=False, **cols):
+        yield put("apps", **{"id": n, "owner_id": 2, "project_id": "{{bk}}", "name": f"'{name}'", "hostname": f"'backup-{n}'", "image": "'reg.example.com/app:1'", "port": 8080, "want_db": str(db).lower(),
+                             "want_storage": str(bucket).lower(), "status": "'running'", "created_at": "'2026-02-01 00:00:00'", **cols})
+        if db:
+            yield put("app_databases", app_id=n, db_server_id=901, db_name=f"'app_{n}'", db_user=f"'u{n}'", password_encrypted="'{{enc_secret}}'", size_bytes=5, over_quota="false", created_at="'2026-01-01 00:00:00'")
+        if bucket:
+            yield put("app_storage", app_id=n, bucket=f"'pp-{n}'", endpoint="'e'", region="'r'", access_key="'k'", secret_key_encrypted="'x'", size_bytes=6, over_quota="false", created_at="'2026-01-01 00:00:00'")
+
+    def config(n, **cols):
+        return put("app_backup_config", **{"app_id": n, "enabled": "true", "schedule": "'daily'", "db_repo_bytes": 0, "vol_repo_bytes": 0, "bucket_repo_bytes": 0, "created_at": when(5000), **cols})
+
+    def backup_set(n, app_id, ago, *parts, trigger="scheduled", **cols):
+        yield put("backup_sets", id=n, app_id=app_id, trigger=f"'{trigger}'", created_at=when(ago), **cols)
+        for i, (kind, status, extra) in enumerate(parts):
+            done = status in ("succeeded", "failed", "deleting", "deleted")
+            yield put("backup_runs", **{"id": n * 10 + i, "app_id": app_id, "kind": f"'{kind}'", "trigger": f"'{trigger}'", "status": f"'{status}'", "created_at": when(ago), "set_id": n,
+                                        "started_at": when(ago - 1) if status != "queued" else None, "finished_at": when(ago - 2 - i) if done else None, "bytes_added": 100 + i if done else None,
+                                        "repo_bytes": 5000 if done else None, "snapshot_id": f"'snap{n * 10 + i}'" if status in ("succeeded", "deleting") else None,
+                                        "error": "'the dump failed'" if status == "failed" else None, **extra})
+
+    def export(n, app_id, kind, status, ago, source=None, of=None, **cols):
+        ext = {"db": "sql.gz", "bucket": "tar.gz", "volume": "tar.gz", "package": "tar.gz"}[kind]
+        return put("backup_runs", **{"id": n, "app_id": app_id, "kind": f"'{kind}'", "trigger": "'export'", "status": f"'{status}'", "created_at": when(ago), "source_run_id": source, "set_id": of,
+                                     "finished_at": when(ago - 1) if status in ("succeeded", "failed", "expired") else None, "bytes_added": 77 if status == "succeeded" else None,
+                                     "export_key": f"'exports/{app_id}/{n}.{ext}'" if status != "failed" else None, "error": "'the file is too big'" if status == "failed" else None, **cols})
+
+    yield "a key of two", "POST", "/api/keys", {}, B, "key:backupkey"
+    yield sql("a project for backups", "INSERT INTO projects (name, slug, is_personal, created_by, created_at, status, app_limit) VALUES ('Backups', 'parity-backups', false, 1, '2026-01-01 00:00:00', 'active', 20)")
+    yield "its id", "ID", "SELECT id FROM projects WHERE slug = 'parity-backups'", None, None, "sql:bk"
+    yield sql("two and one own it", "INSERT INTO project_members (project_id, user_id, role, added_at) VALUES ({{bk}}, 2, 'owner', '2026-01-01 00:00:00'), ({{bk}}, 1, 'owner', '2026-01-01 00:00:00')")
+    yield from app(9501, "all kinds", True, True, volume_size_gi=1, volume_mount_path="'/srv'")
+    yield from app(9502, "b\u00fccher & \"co\"/x", True, True)
+    yield from app(9503, "locked", True)
+    yield from app(9504, "nothing")
+    yield from app(9505, "no database yet", want_db="true")
+    yield from app(9506, "deleted", True, status="'deleted'", deleted_at="'2026-02-03 00:00:00'")
+    yield from app(9507, "stopped", True, status="'suspended'", suspended_via="'admin'")
+    yield from app(9508, "full", True)
+    yield from app(9509, "only a volume", volume_size_gi=1, volume_mount_path="'/srv'")
+    yield from app(9510, "no bucket yet", want_storage="true")
+    yield from app(9511, "of nobody", True, project_id=None)
+    yield from app(9512, "weekly", True)
+    yield config(9502, next_backup_at=when(3), last_backup_at=when(100), last_success_at=when(100), last_status="'succeeded'", db_last_backup_at=when(100), db_last_status="'succeeded'", db_last_bytes=100,
+                 db_repo_bytes=5000, bucket_last_backup_at=when(200), bucket_last_status="'failed'", bucket_last_error="'the copy failed'", bucket_repo_bytes=70)
+    yield config(9503, admin_disabled="true", admin_disabled_reason="'too big'", db_repo_bytes=9)
+    yield config(9506, enabled="false", schedule="'off'", db_repo_bytes=4000, deleted_retention_until="'2099-01-01 00:00:00'")
+    yield config(9508, db_repo_bytes=2 * 1024**3, max_bytes_override=1 << 20, last_success_at=when(3000), last_status="'succeeded'")
+    yield config(9512, schedule="'weekly'", last_success_at=when(9 * 1440), last_status="'succeeded'", vol_repo_bytes=1)
+    ok, bad = "succeeded", "failed"
+    yield from backup_set(951, 9502, 900, ("db", ok, {}), ("bucket", ok, {}))
+    yield from backup_set(952, 9502, 800, ("db", ok, {"snapshot_expired_at": when(20)}), ("bucket", bad, {}), trigger="manual")
+    yield from backup_set(953, 9502, 700, ("db", bad, {"error": None}))
+    yield from backup_set(954, 9502, 600, ("db", "deleted", {}), delete_status="'deleted'")
+    yield from backup_set(955, 9502, 500, ("db", ok, {}))
+    yield from backup_set(956, 9502, 400)
+    yield from backup_set(957, 9502, 300, ("db", ok, {}), ("bucket", ok, {}))
+    yield from backup_set(961, 9506, 9000, ("db", ok, {}), trigger="final")
+    yield from backup_set(962, 9508, 2000, ("db", ok, {}))
+    yield from backup_set(963, 9508, 1000, ("db", ok, {}))
+    yield from backup_set(964, 9507, 1000, ("db", ok, {}))
+    yield from backup_set(965, 9503, 1000, ("db", ok, {}))
+    yield from backup_set(966, 9512, 5000, ("db", "running", {}))
+    yield put("backup_runs", id=9700, app_id=9502, kind="'db'", trigger="'restore'", status="'succeeded'", created_at=when(450), finished_at=when(440), source_run_id=9510)
+    yield put("backup_runs", id=9701, app_id=9502, kind="'db'", trigger="'manual'", status="'succeeded'", created_at=when(5000), finished_at=when(4999), snapshot_id="'old'")
+    yield export(9710, 9502, "db", "succeeded", 30, 9510)
+    yield export(9711, 9502, "package", "succeeded", 20, of=951)
+    yield export(9712, 9502, "package", "failed", 25, of=957)
+    yield export(9713, 9502, "db", "failed", 90, 9570)
+    yield export(9714, 9502, "bucket", "failed", 40, 9571, error=None)
+    yield export(9715, 9502, "db", "succeeded", 100, 9550)
+    yield export(9716, 9502, "db", "succeeded", 10, 99999)
+
+    P, R = "/apps/9502/backups", "/admin/apps/9502"
+    calls = [("GET", P, None), ("POST", "/apps/9504/backups", {}), ("PATCH", P, {}), ("POST", P + "/9999/restore", {"confirm": "x"}), ("POST", P + "/9999/download", None), ("GET", P + "/exports", None),
+             ("GET", P + "/exports/9999", None), ("DELETE", P + "/9999", None), ("POST", P + "/sets/9999/download", None), ("DELETE", P + "/sets/9999", None), ("GET", "/apps/9502/advice", None),
+             ("GET", R + "/backups", None), ("PUT", R + "/backups", {}), ("GET", R + "/backup-sets", None), ("POST", R + "/backup-sets/9999/download", None), ("GET", R + "/backup-exports/9999", None),
+             ("GET", "/admin/backups", None), ("POST", "/admin/backups/9999/restore", {"target_app_id": 9501}), ("GET", "/admin/health", None), ("GET", "/admin/health/backups", None), ("GET", "/admin/advice", None),
+             ("POST", "/admin/platform-backups/9999/download", {"password": PW + "-2"}), ("GET", "/admin/platform-backups/exports/9999", None), ("POST", "/admin/health/backups/platform-db/run", None)]
+    for m, path, body in calls:
+        for who, h in [("nobody", None), ("member", B), ("other user", O), ("their read key", READ), ("their key", OWN), ("read key", {"Authorization": "Bearer {{read}}"}), ("key", KEY), ("admin", A)]:
+            yield f"backups, {who}: {m} {path}", m, path, body, h, None
+    for m, path, body in calls:
+        if "/apps/9502" in path:
+            for n in ("999999", "x", "9506", "9511", "99999999999"):
+                yield f"of app {n}: {m} {path}", m, path.replace("9502", n), body, A, None
+        if "/9999" in path:
+            yield f"no number: {m} {path}", m, path.replace("9999", "x"), body and {**body, "more": 1}, A, None
+    for n in range(9501, 9513):
+        yield f"backups of {n}", "GET", f"/apps/{n}/backups", None, B, None
+        yield f"for an admin {n}", "GET", f"/admin/apps/{n}/backup-sets", None, A, None
+        yield f"advice for {n}", "GET", f"/apps/{n}/advice", None, B, None
+    for q in ["", "?days=1", "?days=30", "?days=0", "?days=31", "?days=x", "?days=", "?days=7&days=2"]:
+        yield f"health of backups {q}", "GET", "/admin/health/backups" + q, None, A, None
+
+    # downloads
+    for n in (9710, 9711, 9712, 9713, 9715, 9716, 9510, "x"):
+        yield f"download {n}", "GET", f"{P}/exports/{n}", None, B, None
+        yield f"download {n}, as an admin", "GET", f"{R}/backup-exports/{n}", None, A, None
+    for n in (9510, 9520, 9521, 9530, 9540, 9550, 9570, 9571, 9700, 9701, 9650):
+        yield f"prepare {n}", "POST", f"{P}/{n}/download", None, B, None
+    yield sql("those are over", "UPDATE backup_runs SET status = 'failed', finished_at = '{{now}}' WHERE `trigger` = 'export' AND status = 'queued'")
+    for n in (951, 952, 953, 954, 955, 956, 957, 962):
+        yield f"prepare set {n}", "POST", f"{P}/sets/{n}/download", None, B, None
+    yield sql("those too", "UPDATE backup_runs SET status = 'succeeded', finished_at = '{{now}}' WHERE `trigger` = 'export' AND status = 'queued'")
+    for n in (9571, 9550, 9510):
+        yield f"an hour's worth {n}", "POST", f"{P}/{n}/download", None, B, None
+        yield sql("next", "UPDATE backup_runs SET status = 'succeeded', finished_at = '{{now}}' WHERE `trigger` = 'export' AND status = 'queued'")
+    yield "a deleted app's backup", "POST", "/admin/apps/9506/backup-sets/961/download", None, A, None
+    yield "again", "POST", "/admin/apps/9506/backup-sets/961/download", None, A, None
+    yield "of the owner", "POST", "/apps/9506/backups/sets/961/download", None, B, None
+
+    # making them
+    for i, body in enumerate([None, "null", "", "[]", "{", {"kinds": None}, {"kinds": "db"}, {"kinds": ["db", "x", 5, None]}, {"kinds": {}}, {"kinds": ["db"], "x": 1}]):
+        yield f"back up, body {i}", "POST", "/apps/9504/backups", body, B, None
+    for n in (9501, 9504, 9505, 9509, 9510):
+        for kinds in (["volume"], ["bucket"], ["db"], ["db", "bucket", "volume"], []):
+            if n != 9501 or "volume" in kinds:
+                yield f"back up {kinds} of {n}", "POST", f"/apps/{n}/backups", {"kinds": kinds}, B, None
+    yield "one with doubles", "POST", "/apps/9501/backups", {"kinds": ["bucket", "db", "db"]}, B, None
+    yield "it is queued", "GET", "/apps/9501/backups", None, B, None
+    yield "while one waits", "POST", "/apps/9501/backups", None, B, None
+    yield sql("they end", "UPDATE backup_runs SET status = 'succeeded', finished_at = '{{now}}', snapshot_id = 'made' WHERE app_id = 9501")
+    yield "too soon", "POST", "/apps/9501/backups", {}, B, None
+    for n in (9503, 9507, 9508, 9511, 9512):
+        yield f"back up {n}", "POST", f"/apps/{n}/backups", {}, B, None
+    yield "the oldest is on its way out", "GET", "/apps/9508/backups", None, B, None
+    yield sql("everything is full", "UPDATE app_backup_config SET bucket_repo_bytes = 200000000000 WHERE app_id = 9512")
+    yield "the platform is full", "POST", "/apps/9507/backups", {}, B, None
+    yield "the platform is full 2", "POST", "/apps/9502/backups", {}, B, None
+    for path in ("/admin/health/backups", "/admin/backups", "/admin/health"):
+        yield f"full: {path}", "GET", path, None, A, None
+    yield sql("and isn't", "UPDATE app_backup_config SET bucket_repo_bytes = 0 WHERE app_id = 9512")
+
+    # settings
+    for i, body in enumerate([None, [], {"enabled": None, "schedule": None}, {"enabled": "maybe"}, {"schedule": "hourly"}, {"schedule": 5, "x": 1}, {"schedule": "off"}, {"enabled": True}, {"schedule": "weekly"},
+                              {"enabled": False}, {"schedule": "daily"}, {"enabled": True, "schedule": "daily"}]):
+        for n in (9501, 9502, 9503, 9504, 9509):
+            yield f"configure {n} {i}", "PATCH", f"/apps/{n}/backups", body, B, None
+    big = 11 * 1024**3
+    for i, body in enumerate([None, [], {"admin_disabled": True}, {"admin_disabled": True, "reason": "  "}, {"admin_disabled": True, "reason": "x" * 256}, {"admin_disabled": True, "reason": " noisy "}, {"admin_disabled": True, "reason": "noisy"},
+                              {"admin_disabled": True, "reason": "noisier", "max_bytes": 1 << 20}, {"max_bytes": 1 << 20}, {"max_bytes": (1 << 20) - 1}, {"max_bytes": big}, {"max_bytes": 10**30}, {"max_bytes": "2000000"}, {"max_bytes": None},
+                              {"max_bytes": 1.5}, {"admin_disabled": None, "reason": None}, {"reason": "alone"}, {"admin_disabled": False, "reason": 5}, {"admin_disabled": False, "max_bytes": 5000000}, {"admin_disabled": False, "x": 1}]):
+        yield f"limit {i}", "PUT", "/admin/apps/9502/backups", body, A, None
+    yield "limit one without settings", "PUT", "/admin/apps/9505/backups", {"admin_disabled": True, "reason": "x"}, KEY, None
+
+    # restoring
+    name = "b\u00fccher & \"co\"/x"
+    for i, body in enumerate([None, {}, {"confirm": None}, {"confirm": "x" * 254}, {"confirm": name, "x": 1}, {"confirm": "other"}]):
+        yield f"restore, body {i}", "POST", f"{P}/9510/restore", body, B, None
+    for n in (9520, 9521, 9540, 9700, 9701, 9710, 9650, 9510, 9510):
+        yield f"restore {n}", "POST", f"{P}/{n}/restore", {"confirm": name}, B, None
+    yield "restore into a stopped app", "POST", "/apps/9507/backups/9640/restore", {"confirm": "stopped"}, B, None
+    yield "restore while locked", "POST", "/apps/9503/backups/9650/restore", {"confirm": "locked"}, B, None
+    yield "prepare while it restores", "POST", f"{P}/9571/download", None, B, None
+    yield "delete while it restores", "DELETE", f"{P}/9571", None, B, None
+    for i, body in enumerate([None, {}, {"target_app_id": "9501"}, {"target_app_id": 0}, {"target_app_id": 999999}, {"target_app_id": 9502}, {"target_app_id": 9507}, {"target_app_id": 9504}, {"target_app_id": 9506},
+                              {"target_app_id": 9512, "overwrite_source": None}, {"target_app_id": 9512, "overwrite_source": "x"}, {"target_app_id": 9512, "x": 1}, {"target_app_id": 9512}]):
+        for n in (9510, 9521, 9610):
+            yield f"admin restores {n} {i}", "POST", f"/admin/backups/{n}/restore", body, A, None
+    yield "over itself", "POST", "/admin/backups/9640/restore", {"target_app_id": 9507}, A, None
+    yield "over itself, on purpose", "POST", "/admin/backups/9640/restore", {"target_app_id": 9507, "overwrite_source": True}, A, None
+    yield sql("all of that ends", "UPDATE backup_runs SET status = 'succeeded', finished_at = '{{now}}' WHERE status IN ('queued', 'running') AND app_id != 9512")
+
+    # deleting
+    for n in (9510, 9510, 9530, 9540, 9700, 9710, 9650, "x"):
+        yield f"delete {n}", "DELETE", f"{P}/{n}", None, B, None
+    yield "delete one whose download can't be removed", "DELETE", f"{P}/9511", None, B, None
+    yield sql("the deletion ends", "UPDATE backup_runs SET status = 'succeeded', finished_at = '{{now}}' WHERE `trigger` = 'delete'")
+    for n in (957, 957, 953, 953, 954, 955, 962, "x"):
+        yield f"delete set {n}", "DELETE", f"{P}/sets/{n}", None, B, None
+    yield "backups at the end", "GET", P, None, B, None
+    yield "downloads at the end", "GET", P + "/exports", None, B, None
+    yield "one of a stopped app", "DELETE", "/apps/9507/backups/9640", None, B, None
+
+    # a suspended project: its people can still take their data
+    yield sql("the project is suspended", "UPDATE projects SET status = 'suspended', suspended_reason = 'spam' WHERE id = {{bk}}")
+    yield sql("without downloads", "DELETE FROM backup_runs WHERE `trigger` = 'export' AND app_id IN (9503, 9508)")
+    for who, h in [("member", B), ("admin", A)]:
+        for m, path, body in [("GET", "/apps/9503/backups", None), ("POST", "/apps/9503/backups", {}), ("PATCH", "/apps/9503/backups", {}), ("POST", "/apps/9503/backups/9650/download", None),
+                              ("DELETE", "/apps/9503/backups/9650", None), ("POST", "/apps/9508/backups/sets/962/download", None), ("DELETE", "/apps/9508/backups/sets/962", None), ("GET", "/apps/9503/backups/exports", None)]:
+            yield f"suspended project, {who}: {m} {path}", m, path, body, h, None
+    yield sql("and isn't any more", "UPDATE projects SET status = 'active', suspended_reason = NULL WHERE id = {{bk}}")
+
+    # the platform's own. Only MySQL has any, so elsewhere every request is refused
+    for n, (trigger, status, ago, extra) in enumerate([("scheduled", ok, 6000, {}), ("manual", ok, 3000, {}), ("scheduled", bad, 2900, {"snapshot_id": None, "error": "'no room'"}), ("export", ok, 5, {"snapshot_id": "'p1'", "requested_by": 1}),
+                                                     ("export", ok, 5, {"snapshot_id": "'p0'", "requested_by": 2}), ("export", bad, 9, {"snapshot_id": "'p1'", "requested_by": 1, "error": "'too big'"}),
+                                                     ("prune", ok, 4, {}), ("export", ok, 50, {"snapshot_id": "'p0'", "requested_by": 1})]):
+        yield put("platform_backup_runs", **{"id": 980 + n, "trigger": f"'{trigger}'", "status": f"'{status}'", "created_at": when(ago), "finished_at": when(ago - 1), "bytes_added": n, "repo_bytes": 1000 + n,
+                                             "snapshot_id": f"'p{n}'", **extra})
+    yield "health with the platform's own", "GET", "/admin/health/backups", None, A, None
+    for n in range(980, 989):
+        yield f"platform download {n}", "GET", f"/admin/platform-backups/exports/{n}", None, A, None
+    for i, body in enumerate([None, {}, {"password": ""}, {"password": "x" * 1025}, {"password": PW, "x": 1}, {"password": "wrong"}]):
+        yield f"platform prepare, body {i}", "POST", "/admin/platform-backups/981/download", body, A, None
+    for n in (980, 981, 982, 983, 986, 989, "x"):
+        yield f"platform prepare {n}", "POST", f"/admin/platform-backups/{n}/download", {"password": PW + "-2"}, A, None
+    for i in range(2):
+        yield f"platform run {i}", "POST", "/admin/health/backups/platform-db/run", None, A, None
+    yield "health at the end", "GET", "/admin/health/backups", None, A, None
+    yield "all backups at the end", "GET", "/admin/backups", None, A, None
+    yield "advice at the end", "GET", "/admin/advice", None, A, None
+    yield sql("two is only a member now", "UPDATE project_members SET role = 'member' WHERE project_id = {{bk}} AND user_id = 2")  # owners can have only so many projects
+
+
 def hostile_steps():
     """Text that would hurt inside a query: both servers keep it as text and answer the same."""
     E = {"Cookie": "{{eve}}"}  # a new account, which has no projects yet: there's a cap
@@ -1389,7 +1617,7 @@ def record(name, method, path, body, headers, save, want):
 def main():
     py, go = Side("python", sys.argv[1], sys.argv[3]), Side("go", sys.argv[2], sys.argv[4])
     total = bad = 0
-    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), ops_steps(), job_steps(), platform_steps(), hostile_steps(), admin_steps(), flood_steps()):
+    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), ops_steps(), job_steps(), platform_steps(), backup_steps(), hostile_steps(), admin_steps(), flood_steps()):
         want = py.send(method, path, body, headers, save)
         diff = compare(want, go.send(method, path, body, headers, save))
         record(name, method, path, body, headers, save, want)

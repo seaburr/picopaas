@@ -670,6 +670,81 @@ def tools():
     return {n: abuse_signals.denylisted_tool(n) or "" for n in names}
 
 
+def advice():
+    """What Python advises about apps in many states: the rows, and the findings for an owner and for an administrator."""
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+
+    from app import advisor, models as m
+
+    r, now = random.Random(21), datetime(2031, 5, 6, 7, 8, 9)
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+
+    def ago(*choices):
+        return now - timedelta(minutes=r.choice(choices) + r.choice((0, 0, 0, 1, -1)), seconds=r.choice((0, 0, 29, 30, 31)))
+
+    digests = [f"sha256:{hashlib.sha256(bytes([i])).hexdigest()}" for i in range(4)]
+    with Session(engine) as db:
+        db.add(m.User(id=1, email="o@example.com", password_hash="-"))
+        db.add(m.DbServer(id=1, name="s", host="h", admin_user="u", admin_password_encrypted="-"))
+        db.flush()
+        for i in range(1, 181):
+            status = r.choice(("running", "running", "running", "error", "error", "pending", "suspended", "sleeping"))
+            crashing = r.random() < 0.3
+            a = m.App(id=i, owner_id=1, name=f"a{i}", hostname=f"h{i}", port=r.choice((80, 8080)), status=status, created_at=ago(59, 60, 61, 1439, 1441, 90000),
+                      image=r.choice(("a", "a:latest", "a:1", "r:5/a", "r:5/a:latest", "a:latest@" + digests[0], "g.io/x/y:2")), auto_update=r.random() < 0.8,
+                      image_digest=r.choice((None, *digests[:3])), rejected_digest=r.choice((None, None, None, digests[3])), image_update_error=r.choice((None, None, None, "It is too big.")),
+                      image_update_error_dismissed=r.random() < 0.3, health_check_enabled=r.random() < 0.5, health_check_path=r.choice(("/healthz", "/up")),
+                      status_reason=r.choice((None, "crash_loop", "not_ready", "timeout")) if status == "error" else "crash_loop" if crashing and r.random() < 0.3 else None,
+                      last_attempt_at=r.choice((None, ago(5, 60, 9000, 10080, 20000))), error_count=r.choice((0, 1, 2, 5, 170, 200)), error_retryable=r.random() < 0.7,
+                      volume_size_gi=r.choice((None, 1, 5)), volume_used_bytes=r.choice((None, 0, 858993459, 858993460, 966367642, 5 << 30)),
+                      cpu_limit_m=r.choice((None, None, 100, 400)), mem_limit_mi=r.choice((None, None, 64, 512)), ephemeral_limit_mi=r.choice((None, 100, 1024)), storage_quota_mb=r.choice((None, 3, 200)),
+                      db_quota_mb=r.choice((None, 10)), owner_cpu_limit_m=r.choice((None, 50, 99, 150)), owner_mem_limit_mi=r.choice((None, 64, 130, 300)), owner_ephemeral_limit_mi=r.choice((None, 64, 200)),
+                      owner_storage_quota_mb=r.choice((None, 1, 50)))
+            db.add(a)
+            db.flush()
+            sizes = (0, 0, 1, 8 << 20, 9961472, 41943040, 49807360, 50 << 20, 99 << 20)
+            if r.random() < 0.6:
+                db.add(m.AppDatabase(app_id=i, db_server_id=1, db_name="d", db_user="u", password_encrypted="-", size_bytes=r.choice(sizes), over_quota=r.random() < 0.15, created_at=ago(60, 10079, 10080, 90000)))
+            if r.random() < 0.6:
+                db.add(m.AppStorage(app_id=i, bucket=f"b{i}", endpoint="e", region="r", access_key="k", secret_key_encrypted="-", size_bytes=r.choice(sizes), over_quota=r.random() < 0.15, created_at=ago(60, 10079, 10080, 90000)))
+            update = ago(20, 40, 700)
+            for n, d in enumerate(r.sample(digests[:3], r.randrange(4))):
+                db.add(m.AppImageHistory(app_id=i, digest=d, image_ref="a", created_at=update - timedelta(hours=n * r.randrange(3))))
+            seen = [(k, ago(*when)) for k, when, odds in (("oom", (5, 600, 1439, 1441), 0.08), ("disk", (5, 10079, 10081), 0.06), ("evicted", (5,), 0.1)) for _ in range(5) if r.random() < odds]
+            if crashing:
+                first = r.choice((update + timedelta(minutes=r.choice((0, 5, 29, 31))), ago(35, 1430)))
+                seen += [("crashed", first + timedelta(minutes=n * r.choice((1, 4, 6)))) for n in range(r.randrange(1, 6))]
+            for n, (kind, at) in enumerate(seen):
+                db.add(m.AppEvent(app_id=i, at=at, kind=kind, dedupe_key=str(n), message=r.choice(("The app exited with code 137.", "The app exited with code 1 and restarted.", "gone"))))
+            limit, pods = advisor.resources.effective(a, db), ["p1", "p2"]
+            busy = r.random()
+            for n in range(r.choice((0, 3, 5, 12, 25))):
+                if r.random() < 0.05:
+                    pods = [pods[-1], f"q{n}"]
+                use = [[int(limit[k] * r.choice((0.2, 0.89, 0.9, 1) if busy < 0.5 else (0.1, 0.5) if busy < 0.8 else (0.9, 0.95))) for k in ("cpu_limit_m", "mem_limit_mi")] for _ in pods]
+                db.add(m.AppMetricSample(app_id=i, ts=now - timedelta(minutes=190 - 7 * n), cpu_m=sum(u[0] for u in use), mem_mi=sum(u[1] for u in use), pods=r.choice((0, 2)),
+                                         per_pod=r.choice((None, "not json", '{"p1": [1]}')) if r.random() < 0.2 else json.dumps(dict(zip(pods, use)))))
+            if r.random() < 0.6:
+                def last():
+                    return r.choice((None, "succeeded", "succeeded", "succeeded", "failed"))
+                db.add(m.AppBackupConfig(app_id=i, enabled=r.random() < 0.85, admin_disabled=r.random() < 0.1, schedule=r.choice(("daily", "daily", "weekly", "off")), created_at=ago(60, 2880, 20160, 90000),
+                                         last_success_at=r.choice((None, ago(60, 2879, 2880, 20160, 30000))), last_status=last(), last_error=r.choice((None, "No room.")), db_last_status=last(), db_last_error="No answer.",
+                                         vol_last_status=last(), bucket_last_status=last()))
+        db.commit()
+        rows = {}
+        for t in (m.User, m.DbServer, m.App, m.AppDatabase, m.AppStorage, m.AppImageHistory, m.AppEvent, m.AppMetricSample, m.AppBackupConfig):
+            rows[t.__tablename__] = [{k: v if not isinstance(v, datetime) else v.isoformat(" ", "microseconds") for k, v in x.items() if v is not None} for x in db.execute(select(t.__table__).order_by(*t.__table__.primary_key)).mappings()]
+        apps = db.query(m.App).order_by(m.App.id).all()
+        facts = advisor.load_facts(db, apps, now)
+        want = [[[f.as_dict() for f in advisor.evaluate(facts[a.id], admin=admin)] for admin in (False, True)] for a in apps]
+    found = [f["rule"] for w in want for f in w[1]]
+    assert all(found.count(rule) > 3 for rule, _, _ in advisor.RULES), {rule: found.count(rule) for rule, _, _ in advisor.RULES}
+    return {"now": now.isoformat(), "tables": [[t, x] for t, x in rows.items()], "want": want}
+
+
 def main():
     if "--clusters" in sys.argv:
         print(json.dumps(clusters()))
@@ -707,6 +782,7 @@ def main():
     clean = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME")} | {"ENVIRONMENT": "dev", "DATABASE_URL": "sqlite://"}
     (OUT / "clusters.json").write_text(json.dumps(clusters()) + "\n", encoding="utf-8")
     dump("presigned.json", presigned())
+    (OUT / "advice.json").write_text(json.dumps(advice(), separators=(",", ":")) + "\n", encoding="utf-8")
     dump("manifests.json", [{"env": e, "cases": json.loads(subprocess.run([sys.executable, __file__, "--manifests"], env=clean | e, check=True, capture_output=True).stdout)} for e in CLUSTERS])
     (ROOT / "server" / "internal" / "settings" / "registry.json").write_text(json.dumps(registry(), indent=1) + "\n", encoding="utf-8")
     (ROOT / "server" / "internal" / "domains" / "cloudflare.txt").write_text("\n".join(cloudflare_ips.CLOUDFLARE_IPV4 + cloudflare_ips.CLOUDFLARE_IPV6) + "\n", encoding="utf-8")

@@ -235,7 +235,7 @@ func TestTroubles(t *testing.T) {
 		"big bucket":        {[]string{"UPDATE app_storage SET size_bytes = 5000000000", never, add("bucket", "manual", "", "")}, nil, lastError, "the bucket is larger than the 512 MB a backup can copy"},
 		"no volume":         {[]string{"UPDATE apps SET volume_size_gi = NULL", never, add("volume", "manual", "", "")}, nil, lastError, "the app has no volume"},
 		"no volume yet":     {[]string{"UPDATE apps SET volume_phase = 'Pending'", never, add("volume", "manual", "", "")}, nil, lastError, "the volume isn't ready yet"},
-		"no key for them":   {[]string{never, add("volume", "manual", "", "")}, func(l *lab) { l.Config.Work.VolumeBackups = false }, lastError, needsKey},
+		"no key for them":   {[]string{never, add("volume", "manual", "", "")}, func(l *lab) { l.Config.Work.VolumeBackups = false }, lastError, NeedsKey},
 		"locked":            {[]string{"UPDATE app_backup_config SET admin_disabled = TRUE", add("db", "manual", "", "")}, nil, lastError, lockedText},
 		"app full":          {[]string{"UPDATE app_backup_config SET max_bytes_override = 300 WHERE app_id = 1"}, nil, "SELECT error FROM backup_runs WHERE status = 'failed' AND `trigger` = 'scheduled' ORDER BY id DESC LIMIT 1", ""}, // the oldest goes first
 		"platform full":     {nil, func(l *lab) { l.setting("backup_max_bytes_total", "1") }, lastError, platformFull},

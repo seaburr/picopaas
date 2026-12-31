@@ -8,9 +8,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
+
+	"github.com/seaburr/picopaas/server/internal/backup"
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
 	"github.com/seaburr/picopaas/server/internal/kube"
 	"github.com/seaburr/picopaas/server/internal/notify"
@@ -171,6 +176,22 @@ func (d remoteDB) Ping(ctx context.Context) error {
 	return dbadmin.Refusal(why)
 }
 
+var mysqlCode = regexp.MustCompile(`\(mysql error (\d+)\)`)
+
+// Health asks the test's server, whose errors may have a number in their text.
+func (d remoteDB) Health(ctx context.Context) (*dbadmin.Health, error) {
+	out := &dbadmin.Health{}
+	err := d.r.ask(ctx, d.engine, "server_health", out)
+	if err == nil {
+		return out, nil
+	}
+	if code := mysqlCode.FindStringSubmatch(err.Error()); code != nil {
+		n, _ := strconv.Atoi(code[1])
+		return nil, &mysql.MySQLError{Number: uint16(n), Message: err.Error()}
+	}
+	return nil, err
+}
+
 func (d remoteDB) SetPassword(ctx context.Context, app int64, password string) error {
 	return d.r.ask(ctx, d.engine, "set_password", nil, app, password)
 }
@@ -190,6 +211,28 @@ func (d remoteDB) Freeze(ctx context.Context, app int64, password string, locked
 
 func (d remoteDB) Unfreeze(ctx context.Context, app int64) error {
 	return d.r.ask(ctx, d.engine, "set_read_only", nil, app, false)
+}
+
+// Backups signs links as the test's runner does. Requests need nothing else of it.
+func (r Remote) Backups() backup.Runner { return remoteRunner{r: r} }
+
+type remoteRunner struct {
+	backup.Runner
+	r Remote
+}
+
+func (b remoteRunner) Link(ctx context.Context, key, name string, expires time.Duration) (out string, err error) {
+	return out, b.r.ask(ctx, "runner", "presign_export", &out, key, int64(expires/time.Second), name)
+}
+
+func (b remoteRunner) DeleteExports(ctx context.Context, keys []string) error {
+	return b.r.ask(ctx, "runner", "delete_exports", nil, keys)
+}
+
+// Snapshot asks the test's cluster.
+func (r Remote) Snapshot(ctx context.Context) (*kube.Snapshot, error) {
+	out := &kube.Snapshot{}
+	return out, r.ask(ctx, "kube", "cluster_snapshot", out)
 }
 
 // Store asks the test's object store.

@@ -71,3 +71,22 @@ func BucketSize(ctx context.Context, q Q, appID, size int64) error {
 	_, err := q.ExecContext(ctx, "UPDATE app_storage SET size_bytes = ? WHERE app_id = ?", size, appID)
 	return err
 }
+
+// VersionsOf are the Versions of some apps.
+func VersionsOf(ctx context.Context, q Q, apps []int64) ([]*Version, error) {
+	in, args := In(apps)
+	return List(ctx, q, (*Version).fields, versionsOf+"app_id IN "+in+" ORDER BY created_at DESC, id DESC", args...)
+}
+
+// AppEvent is an Event with the app it happened to.
+type AppEvent struct {
+	App int64
+	Event
+}
+
+// EventsSince returns what happened to some apps since a time, the oldest first.
+func EventsSince(ctx context.Context, q Q, apps []int64, since Time) ([]*AppEvent, error) {
+	in, args := In(apps)
+	return List(ctx, q, func(e *AppEvent) []any { return []any{&e.App, &e.ID, &e.At, &e.Dismissed, &e.Kind, &e.Message} },
+		"SELECT app_id, id, at, dismissed_at, kind, message FROM app_events WHERE app_id IN "+in+" AND at >= ? ORDER BY at, id", append(args, since)...)
+}

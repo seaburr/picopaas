@@ -37,6 +37,7 @@ type Database struct {
 	Size              int64
 	Over              bool
 	Limit             sql.NullInt64 // the connection limit that was set last
+	CreatedAt         Time
 	Server            DBServer
 }
 
@@ -47,6 +48,7 @@ type Bucket struct {
 	KeyID, Token           string
 	Size                   int64
 	Over                   bool
+	CreatedAt              Time
 }
 
 // Version is an image that an app has been running.
@@ -88,16 +90,16 @@ func RoomiestServer(ctx context.Context, q Q, engine string) (*DBServer, error) 
 // Databases lists the databases that match a condition on d.
 func Databases(ctx context.Context, q Q, where literal, args ...any) ([]*Database, error) {
 	return List(ctx, q, func(d *Database) []any {
-		return append([]any{&d.AppID, &d.Name, &d.User, &d.Token, &d.Size, &d.Over, &d.Limit}, d.Server.fields()...)
-	}, "SELECT d.app_id, d.db_name, d.db_user, d.password_encrypted, d.size_bytes, d.over_quota, d.db_conn_limit_applied, "+serverCols+
+		return append([]any{&d.AppID, &d.Name, &d.User, &d.Token, &d.Size, &d.Over, &d.Limit, &d.CreatedAt}, d.Server.fields()...)
+	}, "SELECT d.app_id, d.db_name, d.db_user, d.password_encrypted, d.size_bytes, d.over_quota, d.db_conn_limit_applied, d.created_at, "+serverCols+
 		" FROM app_databases d JOIN db_servers s ON s.id = d.db_server_id WHERE "+where+" ORDER BY d.id", args...)
 }
 
 // Buckets lists the buckets that match a condition.
 func Buckets(ctx context.Context, q Q, where literal, args ...any) ([]*Bucket, error) {
 	return List(ctx, q, func(b *Bucket) []any {
-		return []any{&b.AppID, &b.Name, &b.Endpoint, &b.Region, &b.KeyID, &b.Token, &b.Size, &b.Over}
-	}, "SELECT app_id, bucket, endpoint, region, access_key, secret_key_encrypted, size_bytes, over_quota FROM app_storage WHERE "+where+" ORDER BY id", args...)
+		return []any{&b.AppID, &b.Name, &b.Endpoint, &b.Region, &b.KeyID, &b.Token, &b.Size, &b.Over, &b.CreatedAt}
+	}, "SELECT app_id, bucket, endpoint, region, access_key, secret_key_encrypted, size_bytes, over_quota, created_at FROM app_storage WHERE "+where+" ORDER BY id", args...)
 }
 
 // Deploys loads the rest of each app, with one query for each kind however many apps there are.
@@ -116,7 +118,7 @@ func Deploys(ctx context.Context, q Q, apps []*App) ([]*Deploy, error) {
 		"SELECT app_id, `key`, value_encrypted, is_secret FROM app_env_vars WHERE app_id IN "+in+" ORDER BY `key`", args...)
 	dbs, err2 := Databases(ctx, q, "d.app_id IN "+in, args...)
 	buckets, err3 := Buckets(ctx, q, "app_id IN "+in, args...)
-	versions, err4 := List(ctx, q, (*Version).fields, versionsOf+"app_id IN "+in+" ORDER BY created_at DESC, id DESC", args...)
+	versions, err4 := VersionsOf(ctx, q, ids)
 	if err := errors.Join(err1, err2, err3, err4); err != nil {
 		return nil, err
 	}

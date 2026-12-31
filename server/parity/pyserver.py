@@ -7,10 +7,12 @@ from urllib.parse import urlsplit
 
 from app.dependencies import get_db_server_checker, get_notifier, get_notify_resolver, get_registry
 from app.main import app
+from app.providers.backup import BackupRunnerError, KubeBackupRunner
 from app.providers.base import MySQLAdminError, NotifyError, ObjectStoreError
 from app.providers.dbcheck import DbServerCheckError
 from app.providers.fake import FakeMySQLAdmin, FakeObjectStore, FakeRegistry
 from app.routers.apps import get_mysql_admin_factory, get_object_store
+from app.routers.backups import get_backup_runner
 
 with open(os.environ["FAKE_SERVICES"], encoding="utf-8") as f:
     KNOWN = json.load(f)
@@ -19,8 +21,13 @@ with open(os.environ["FAKE_SERVICES"], encoding="utf-8") as f:
 class Breaking:
     """A fake whose calls fail for the apps listed as broken."""
 
-    def __init__(self, fake, error):
-        self.fake, self.error = fake, error
+    def __init__(self, fake, error, host=None):
+        self.fake, self.error, self.host = fake, error, host
+
+    def server_health(self):
+        if self.host in KNOWN["refused"]:
+            raise self.error("server_health failed (mysql error 1045)")
+        return self.fake.server_health()
 
     def __getattr__(self, name):
         def call(app_id, *a, **kw):
@@ -38,6 +45,17 @@ for app_id, files in KNOWN["files"].items():
     BUCKETS.create_bucket_and_key(int(app_id))
     for key, size in files.items():
         BUCKETS.put_object(int(app_id), key, size)
+
+
+class Signer(KubeBackupRunner):
+    """Signs links as the real one does, for a bucket that nobody asks."""
+
+    def __init__(self):
+        pass
+
+    def delete_exports(self, keys):
+        if any(f"delete_exports {k}" in KNOWN["broken"] for k in keys):
+            raise BackupRunnerError("refused by the test")
 
 
 def registry():
@@ -65,5 +83,6 @@ app.dependency_overrides[get_db_server_checker] = lambda: SimpleNamespace(check=
 app.dependency_overrides[get_notifier] = lambda: SimpleNamespace(post=post)
 app.dependency_overrides[get_notify_resolver] = lambda: lambda host: KNOWN["names"].get(host, [])
 app.dependency_overrides[get_registry] = registry
-app.dependency_overrides[get_mysql_admin_factory] = lambda: lambda server: Breaking(DATABASES, MySQLAdminError)
+app.dependency_overrides[get_mysql_admin_factory] = lambda: lambda server: Breaking(DATABASES, MySQLAdminError, server.host)
 app.dependency_overrides[get_object_store] = lambda: Breaking(BUCKETS, ObjectStoreError)
+app.dependency_overrides[get_backup_runner] = Signer
