@@ -35,7 +35,7 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 
 ## What's built
 
-184 of 209 routes:
+201 of 209 routes:
 
 - **Slice 1:** `/healthz`, `/auth/*` and `/api/keys`, plus what every later route needs: encryption, password hashes,
   sessions, API keys, throttles, audit log, account guards, CSRF guard, host routing, security headers, static files and
@@ -68,6 +68,11 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
   file and diff views, the download, and the bundle that a preview fetches. A run is queued as before, and Python's worker
   still does the work. The credential scan, the masking of secrets, the app foundation, diffs, restore points and every message
   to the model are compared with Python on thousands of made-up cases (`server/testdata/kaisen_*.json`).
+- **Slice 8b:** what a Kaisen build does outside: uploads, pushes to GitHub, deploying the preview, *Improve brief*, and the tests
+  of a project's key and token. A deployment goes the way of every other spec, but now in one transaction: it happens
+  completely or not at all, and the preview that runs keeps its files when a new deployment is refused.
+  `server/internal/servicetest/outside.go` stands in for GitHub and the model. Both servers talk to it over HTTP with their
+  real clients, and the comparison also checks what each of them sent.
 
 `server/parity/reconcile.py` gives both reconcilers the same random apps, cluster and failures, and compares the rows, the
 cluster's objects and every call after each step. It's part of `server/parity/run.sh`.
@@ -78,7 +83,7 @@ cluster's objects and every call after each step. It's part of `server/parity/ru
 
 In this order, because each step needs the one before it:
 
-1. Kaisen: uploads, pushes to GitHub, deploys and *Improve brief* (slice 8b), then the worker (8c).
+1. Kaisen's worker (slice 8c), which does the runs.
 2. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
 
 The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` stays in the repo for one more release, because
@@ -87,8 +92,8 @@ The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` st
 ## How it's checked
 
 `server/parity/run.sh` sends the same requests to both servers and compares status, headers and bodies. It then compares
-every table of the two databases row by row, audit log included, and tries each server's session on the other. All 4,805
-checks pass on SQLite, and all 4,807 on MySQL 8.4 and PostgreSQL 17. No check asks a real service: both servers read their
+every table of the two databases row by row, audit log included, and tries each server's session on the other. All 5,679
+checks pass on SQLite, and so does the same run on MySQL 8.4 and PostgreSQL 17. No check asks a real service: both servers read their
 images from `server/parity/registry.json`, their pods from a stand-in cluster (`server/parity/cluster`), and what is in
 databases and buckets from `server/parity/services.json`. Each server has a cluster of its own, and what they wrote to it must
 be the same too. The two extra ones send requests at the same moment: one

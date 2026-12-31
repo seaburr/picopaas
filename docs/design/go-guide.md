@@ -51,7 +51,7 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | `app/backups.py`, `backup_sweeper.py`, `platform_backup.py`, `app/providers/backup.py` | `internal/backup` | Schedules, queues and starts backups, restores and downloads, keeps the right ones, and cleans up |
 | `app/routers/backups.py` | `internal/httpapi/backups.go` | The routes for that, for owners and administrators |
 | `app/security_alerts.py`, `abuse_signals.py`, `abuse_flows.py` | `internal/alerts`, `internal/hubble` | The rules for security alerts, and which addresses apps connect to |
-| `app/kaisen/` (settings, builds, runs, files, restore points, foundation, spend, masking) | `internal/kaisen` | Kaisen's builds without the worker, which is still Python's |
+| `app/kaisen/` (settings, builds, runs, files, uploads, restore points, foundation, spend, masking, pushes, deploys) | `internal/kaisen` | Kaisen's builds without the worker, which is still Python's |
 | `app/health.py`, `app/admin_diag.py` | `internal/reconciler/health.go`, `internal/httpapi/health.go` | How the cluster, the database servers and the backups are doing |
 | `app/advisor.py`, `app/routers/advice.py` | `internal/advisor`, `internal/httpapi/advice.go` | The rules that give advice about an app |
 | `json.dumps` behavior | `internal/pyjson` | Byte-identical JSON, which ETags and hashes depend on |
@@ -80,6 +80,8 @@ buckets and notification channels in memory, and a bridge to the fakes of Python
 | Kubernetes | kubernetes | our `kube`, on `net/http` | No |
 | Object storage | boto3 | our `s3`, on `net/http` | No |
 | Network flows | grpclib | our `hubble`, on `net/http` | No |
+| Anthropic API | anthropic | `anthropics/anthropic-sdk-go/v2`, the official one | Yes |
+| GitHub | httpx | our `kaisen/github.go`, on `net/http` | No |
 | Scheduler | APScheduler | a goroutine with a timer per job | No |
 | Logs | logging | `log/slog` | No |
 | Tests | pytest | `testing` | No |
@@ -98,13 +100,17 @@ against what Python's client made of the same objects, and once by hand against 
 `hubble` makes one call, a stream of network flows, and reads seven fields of each. `net/http` already speaks the protocol
 underneath (HTTP/2), so gRPC and protobuf weren't worth two more packages. It's checked against messages made by Python.
 
+The model is the exception: `anthropic-sdk-go` is the official library, and Python uses the official one too. The API changes
+often, answers arrive in pieces, and the worker has to send the model's own blocks back unchanged, so our own client would be a
+lot to keep up with. It needs 15 more packages. A project's key is passed in with each call, and the library is told to ignore
+keys in the server's environment.
+
 ## Packages the later slices will probably need
 
 None of these are added yet. Each gets checked when its slice starts.
 
 | Job | Python | Likely Go choice |
 |---|---|---|
-| Anthropic API | anthropic | `anthropics/anthropic-sdk-go`, official |
 | Metrics | prometheus-client | `prometheus/client_golang`, official |
 | Brotli | brotli | `andybalholm/brotli` |
 | Cron expressions of apps' jobs | our own parser | None: the parser gets ported as is |
