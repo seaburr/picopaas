@@ -151,3 +151,40 @@ func MountPath(p string) (string, error) {
 	}
 	return p, nil
 }
+
+// JobNameMax is in characters.
+const JobNameMax = 40
+
+const commandArgs, commandArg, commandLength = 32, 1024, 4096
+
+var jobName = regexp.MustCompile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+
+// JobName reports whether a scheduled job can be called that.
+func JobName(s string) bool { return len(s) <= JobNameMax && jobName.MatchString(s) }
+
+// Command checks a program and its arguments. There is no shell unless it names one.
+func Command(command []string) error {
+	switch {
+	case len(command) == 0:
+		return Error("The command must be a non-empty list of arguments.")
+	case len(command) > commandArgs:
+		return Error(fmt.Sprintf("The command can have at most %d arguments.", commandArgs))
+	}
+	total := 0
+	for _, a := range command {
+		n := utf8.RuneCountInString(a)
+		switch {
+		case n == 0:
+			return Error("Every argument must be a non-empty string.")
+		case n > commandArg:
+			return Error(fmt.Sprintf("An argument can be at most %d characters.", commandArg))
+		case strings.Contains(a, "\x00"):
+			return Error("Arguments can't contain NUL characters.")
+		}
+		total += n
+	}
+	if total > commandLength {
+		return Error(fmt.Sprintf("The command can be at most %d characters in total.", commandLength))
+	}
+	return nil
+}

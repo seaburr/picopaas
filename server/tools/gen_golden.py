@@ -938,6 +938,100 @@ def kaisen_runs():
             "names": [[n, told(buildsecrets.validate_name, n)] for n in names], "values": [[v, told(buildsecrets.validate_value, v)] for v in values], "outputs": outputs, "runs": runs, "talks": talks}
 
 
+def kaisen_uploads():
+    """What an upload is, what it is called, whether it fits, and how the answers of the image service are read."""
+    from unittest.mock import patch
+    from app.kaisen import uploads
+    from app.providers.imgproc import HttpImageProcessor
+    from app.providers.base import ImageProcessError
+    r = random.Random(11)
+
+    def told(fn, *a, **kw):
+        try:
+            return {"ok": fn(*a, **kw)}
+        except uploads.Refused as e:
+            return {"error": e.message, "status": e.status, "reason": e.reason}
+    starts = [b"", b"\x89PNG\r\n\x1a\n", b"\x89PNG", b"\xff\xd8\xff", b"\xff\xd8", b"RIFF1234WEBP", b"RIFF1234WEB", b"RIFF1234WAVE", b"<svg ", b"<SVG>", b"<?xml version='1.0'?><svg/>", b"x<svg>", b"<html>", b"<!DOCTYPE html>", b"<p>", b"\xef\xbb\xbf", b" \t\r\n", b"\xbb<svg>", b"\xc2\xa0<svg>", b"\xe2\x84\xaa", b"\xff\x00", b"text", b"\x00", b"\x7f", b"caf\xc3\xa9", b"\x0b",
+              b"x" * 4090, b"<" + b"x" * 4090]
+    files = ["", "a", "a.css", "a.CSS", "a.html.txt", "a.md", "a.exe", ".md", "a.", "a.t\u212at", "a.md "]
+    sniffed = []
+    for _ in range(300):
+        b = b"".join(r.choice(starts) for _ in range(r.randint(1, 3)))
+        kind, name = r.choice(["asset", "reference"]), r.choice(files)
+        got = told(uploads.sniff, b, kind, name)
+        if "ok" in got:
+            got["ok"] = [got["ok"].family, got["ok"].ext]
+        text = told(uploads.decode_text, b)
+        sniffed.append([base64.b64encode(b).decode(), kind, name, got, {**text, "ok": "ok" in text}])
+    long_ = [[n, told(uploads.decode_text, b"x" * n).get("error")] for n in (config.KAISEN_UPLOAD_TEXT_BYTES, config.KAISEN_UPLOAD_TEXT_BYTES + 1, config.KAISEN_UPLOAD_TEXT_BYTES + 150)]
+    bits = ["photo", "Caf\u00e9", " ", "  ", ".", ".png", ".JPEG", ".tar.gz", "/", "\\", "..", "\u200b", "\u202e", "\n", "\t", "\r", "<b>", ">", "\x00", "\x1c", "\x85", "\ufb01", "\u212b", "\u4e2d", "\ue000", "\u2028", "con", "NUL", "uploads", "kaisen", "x" * 39, "-", "_", "\U0001f600", "A1", "\u00bd", "\u0130", "\u0378", '"']
+    texts = [*bits, *("".join(r.choice(bits) for _ in range(r.randint(2, 6))) for _ in range(500)), "x" * 300, " " * 5 + "y" * 100 + " z"]
+    names = [[t, uploads.clean_description(t), uploads.clean_orig(t), uploads.base_name(t, "other")] for t in texts]
+    paths = []
+    for _ in range(100):
+        root, base = r.choice([("asset", "photo.png"), ("reference", "x" * 50), ("asset", "x" * 39 + " y"), ("asset", "")]), None
+        root, base = root
+        ext = r.choice(["png", "txt"])
+        first = uploads.stored_path(SimpleNamespace(execute=lambda q: []), 1, root, base, ext)
+        stem = first.rsplit(".", 1)[0]
+        taken = [first] * (r.random() < 0.8) + [f"{stem[:len(stem) - 2 if len(stem) > 48 else None]}-{i}.{ext}" for i in range(2, r.randint(2, 14)) if r.random() < 0.9]
+        taken = [t.upper() if r.random() < 0.1 else t for t in taken]
+        paths.append([taken, root, base, ext, uploads.stored_path(SimpleNamespace(execute=lambda q: [(t,) for t in taken]), 1, root, base, ext)])
+    mb, fits = 1 << 20, []
+    for _ in range(600):
+        q = {"count": r.choice([0, 19, 20]), "max_files": config.KAISEN_UPLOAD_MAX_FILES, "asset_bytes": r.randint(0, 7 * mb), "ref_bytes": r.randint(0, mb + 9999), "project_bytes": r.choice([0, r.randint(36 * mb, 41 * mb)]), "user_bytes": r.choice([0, r.randint(96 * mb, 101 * mb)]),
+             "asset_limit_bytes": config.KAISEN_UPLOAD_BUILD_BYTES, "ref_limit_bytes": config.KAISEN_UPLOAD_REF_BYTES, "project_limit_bytes": config.KAISEN_UPLOAD_PROJECT_BYTES, "user_limit_bytes": config.KAISEN_UPLOAD_USER_BYTES}
+        platform = r.choice([0, 0, config.KAISEN_UPLOAD_PLATFORM_BYTES - r.randint(0, 5 * mb)])
+        kind, size = r.choice(["asset", "reference"]), r.choice([1, 5000, r.randint(1, 4 * mb)])
+        old = r.choice([None, SimpleNamespace(size=r.randint(1, 2 * mb), created_by=r.choice([None, 7, 8]))])
+        with patch.object(uploads, "quota", lambda *a: q), patch.object(uploads, "platform_bytes", lambda *a: platform):
+            fits.append([[q["count"], q["asset_bytes"], q["ref_bytes"], q["project_bytes"], q["user_bytes"]], platform, kind, size, old and [old.size, old.created_by], told(uploads.check_quota, None, None, 7, kind, size, replacing=old).get("error")])
+    answers = []
+    heads = [{}, {"X-Mime": "image/png", "X-Width": "3", "X-Height": "2", "X-Notes": '["Metadata removed", 5, null, "' + "n" * 201 + '"]'}, {"X-Width": "x"}, {"X-Width": ""}, {"X-Width": " 5"}, {"X-Height": "2.0"}, {"X-Notes": "{}"}, {"X-Notes": "["}, {"X-Notes": ""}, {"X-Notes": json.dumps(["n"] * 12)}]
+    bodies = [b"", b"not json", b"[]", b'{"code": "busy"}', b'{"code": "busy", "message": "Wait."}', b'{"code": "new", "message": "' + b"m" * 400 + b'"}', b'{"code": 5, "message": null}', b'{"code": "too_big", "message": "Big.", "x": "' + b"m" * 2000 + b'"}', b'{"code": "animated", "message": "It moves."}']
+    for status, head, body in [*((200, h, b"bytes") for h in heads), *((s, {}, b) for s in (400, 503) for b in bodies), (302, {"Location": "http://127.0.0.1:1/"}, b""), (204, {}, b""), (200, {}, b"")]:
+        p = HttpImageProcessor("http://x", transport=httpx.MockTransport(lambda _: httpx.Response(status, headers=head, content=body)))
+        try:
+            x = p.process(b"in", "raster")
+            got = {"image": [x.mime, x.data.decode(), x.width, x.height, x.notes]}
+        except ImageProcessError as e:
+            got = {"code": e.code, "text": e.message}
+        answers.append([status, head, body.decode(), got])
+    svg = b"<svg "
+    valid = [[m, base64.b64encode(b).decode(), n, uploads.valid_output(m, b + b"x" * n)] for m in ("image/png", "image/jpeg", "image/webp", "image/svg+xml", "text/html", "") for b in starts[:9] for n in (0, 1)] + [["image/svg+xml", base64.b64encode(svg).decode(), n, uploads.valid_output("image/svg+xml", svg + b"x" * n)] for n in (config.KAISEN_UPLOAD_SVG_BYTES - 5, config.KAISEN_UPLOAD_SVG_BYTES - 4)]
+    return {"sniffed": sniffed, "long": long_, "names": names, "paths": paths, "fits": fits, "answers": answers, "valid": valid}
+
+
+def kaisen_deploy():
+    """What a kaisen.json asks the platform for or why it can't, what is said about GitHub's errors, and prices."""
+    from unittest.mock import patch
+    from app.kaisen import builder, deploy, github
+    r = random.Random(12)
+    values = [None, False, True, 0, 1, 1.0, 1.5, 2, "", " ", "x", "yes", "mysql", "postgres", "pg", "it's", 'say "x"', "caf\u00e9\n", [], {}, ["mysql"], {"path": "/data"}, {"path": "/a/b/"}, {"path": " /srv/x "}, {"path": "data"}, {"path": "/etc/x"}, {"path": "/a//b"}, {"path": "/a/../b"},
+              {"path": 5}, {"path": None}, {"path": ""}, {"path": "/" + "x" * 300}, {"path": "/data", "size": 1}, "x" * 300, "x" * 301, "\U0001f375" * 300, 10 ** 30]
+    good = {"name": "a-1", "schedule": "0 3 * * *", "command": ["sh", "-c", "x"]}
+    jobs = [[], [good], [good, good], [good, good | {"name": "b"}], [good | {"name": n} for n in "abcdefgh"], [good, 5], [good | {"x": 1}], [{}], "x"]
+    jobs += [[good | {k: v}] for k in good for v in [*values, "A", "-a", "a-", "a" * 40, "a" * 41, "* * * * *", "*/5 * * * *", " 1  2 * * 1 ", "@daily", "61 * * * *", "0 0 30 2 *", "0 " * 100, ["a", 5], ["a", ""], ["a"] * 32, ["a"] * 33, ["b" * 1024], ["b" * 1025], ["a\0"], ["\u00e9" * 600]]]
+    manifests = [{k: v} for k in ("database", "bucket", "volume", "jobs", "test", "runtime", "other") for v in values] + [{"jobs": j} for j in jobs]
+    manifests += [{k: r.choice(values[:24]) for k in r.sample(["database", "bucket", "volume", "test", "runtime"], 3)} | {"runtime": r.choice(["static", "python"])} for _ in range(150)]
+    wanted = []
+    for volumes in (True, False):
+        with patch.object(config, "VOLUMES_ENABLED", volumes):
+            for m in manifests if volumes else [{"volume": True}, {"volume": {}}, {"volume": False}, {"volume": {"path": "x"}}]:
+                try:
+                    w = deploy.wanted_from_manifest(json.loads(json.dumps(m)))
+                    got = [w.database or "", w.bucket, w.volume_path or "", [[j["name"], j["schedule"], j["command"]] for j in w.jobs]]
+                except deploy.DeployError as e:
+                    got = {"error": str(e), "final": e.final, "status": e.status}
+                wanted.append([json.dumps(m), volumes, got])
+    says = ["", "x", "Bad credentials", "API Rate Limit exceeded", "You have triggered an abuse detection mechanism", "Git Repository is empty.", "Update is not a fast forward", "not a Fast-Forward", "Protected branch hook declined", "Required status check", "file is too large", "caf\u00e9 " + "m" * 300]
+    bodies = [json.dumps({"message": m}) for m in says] + ["", "not json", "[]", "5", "null", '{"message": null}', "h" * 300]
+    hub = [[status, left, body, *github._plain(status, body, {} if left is None else {"x-ratelimit-remaining": left})] for status in (301, 400, 401, 403, 404, 409, 413, 422, 429, 500, 503) for body in bodies for left in ((None, "0", "5") if status == 403 else (None,))]
+    names = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "web_search_requests")
+    costs = [[m, *u, builder.cost_usd(m, dict(zip(names, u, strict=True)))] for m in config.KAISEN_PRICES for u in ((0, 0, 0, 0, 0), (1, 1, 1, 1, 1), (123456, 7890, 50000, 999999, 3))]
+    return {"wanted": wanted, "hub": hub, "costs": costs}
+
+
 def kaisen_foundation():
     """Builds before and after the platform laid its library into them, or took it out."""
     from sqlalchemy import create_engine, select
@@ -1038,7 +1132,10 @@ def main():
     (OUT / "advice.json").write_text(json.dumps(advice(), separators=(",", ":")) + "\n", encoding="utf-8")
     extra = sorted(["~" + m for m in appfoundation._SHADOW_EXTRA] + list(sys.stdlib_module_names))  # ~ in any case
     (ROOT / "server" / "internal" / "kaisen" / "foundation.json").write_text(json.dumps({"version": appfoundation.VERSION, "modules": extra, "files": appfoundation.LIBRARY}, indent=1) + "\n", encoding="utf-8")
+    (ROOT / "server" / "internal" / "kaisen" / "improve_brief.md").write_text((ROOT / "app" / "kaisen" / "prompts" / "improve_brief.md").read_text(encoding="utf-8"), encoding="utf-8")
     (OUT / "kaisen_foundation.json").write_text(json.dumps(kaisen_foundation(), separators=(",", ":")) + "\n", encoding="utf-8")
+    (OUT / "kaisen_deploy.json").write_text(json.dumps(kaisen_deploy(), separators=(",", ":")) + "\n", encoding="utf-8")
+    (OUT / "kaisen_uploads.json").write_text(json.dumps(kaisen_uploads(), separators=(",", ":")) + "\n", encoding="utf-8")
     (OUT / "kaisen_runs.json").write_text(json.dumps(kaisen_runs(), separators=(",", ":")) + "\n", encoding="utf-8")
     (OUT / "kaisen_text.json").write_text(json.dumps(kaisen_text(), separators=(",", ":")) + "\n", encoding="utf-8")
     dump("manifests.json", [{"env": e, "cases": json.loads(subprocess.run([sys.executable, __file__, "--manifests"], env=clean | e, check=True, capture_output=True).stdout)} for e in CLUSTERS])

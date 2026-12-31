@@ -261,8 +261,12 @@ func (s *Server) pushOut(ctx context.Context, build int64, now time.Time) (any, 
 	if p == nil {
 		return nil, err
 	}
+	return pushView(p), err
+}
+
+func pushView(p *kaisen.Push) pyjson.Obj {
 	return pyjson.Obj{{K: "id", V: p.ID}, {K: "build_id", V: p.Build}, {K: "status", V: p.Status}, {K: "message", V: nullable(p.Message)}, {K: "error_code", V: nullable(p.Code)}, {K: "url", V: nullable(p.URL)},
-		{K: "pr_url", V: nullable(p.PR)}, {K: "created_at", V: p.CreatedAt.JSON()}, {K: "finished_at", V: p.FinishedAt.JSON()}}, err
+		{K: "pr_url", V: nullable(p.PR)}, {K: "created_at", V: p.CreatedAt.JSON()}, {K: "finished_at", V: p.FinishedAt.JSON()}}
 }
 
 // buildOut is everything about one build, as it is now.

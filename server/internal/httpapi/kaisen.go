@@ -57,23 +57,27 @@ func (s *Server) noCredentials(r *request, field, text string, build int64) erro
 	return fail(422, hit.InChat())
 }
 
-// build finds a build of one of the caller's projects. A suspended project's builds can only be read.
-func (s *Server) build(r *request, id int64) (*kaisen.Build, *store.Membership, error) {
-	b, err := kaisen.BuildByID(r.Context(), s.db, id)
+// readableBuild finds a build of one of the caller's projects, suspended ones too.
+func (s *Server) readableBuild(r *request, id int64) (b ownBuild, err error) {
+	if b.Build, err = kaisen.BuildByID(r.Context(), s.db, id); err != nil {
+		return b, err
+	}
+	if b.Build == nil || b.DeletedAt.Valid {
+		return b, fail(404, noBuild)
+	}
+	if b.in, err = store.MembershipOf(r.Context(), s.db, b.ProjectID, r.user.ID); err == nil && b.in == nil {
+		return b, fail(404, noBuild)
+	}
+	return b, err
+}
+
+// build is readableBuild for a request that may change the build. A suspended project's builds can only be read.
+func (s *Server) build(r *request, id int64) (ownBuild, error) {
+	b, err := s.readableBuild(r, id)
 	if err != nil {
-		return nil, nil, err
+		return b, err
 	}
-	if b == nil || b.DeletedAt.Valid {
-		return nil, nil, fail(404, noBuild)
-	}
-	m, err := store.MembershipOf(r.Context(), s.db, b.ProjectID, r.user.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	if m == nil {
-		return nil, nil, fail(404, noBuild)
-	}
-	return b, m, r.writable(&m.Project, m.Role == "owner")
+	return b, r.writable(&b.in.Project, b.in.Role == "owner")
 }
 
 // ownBuild is the build of a request, and the caller's place in its project.
@@ -105,8 +109,8 @@ func (s *Server) buildPath(r *request, second string, bodies ...error) (ownBuild
 	if err := pyval.Join(append([]error{e1, e2}, bodies...)...); err != nil {
 		return ownBuild{}, 0, err
 	}
-	b, m, err := s.build(r, id)
-	return ownBuild{b, m}, other, err
+	b, err := s.build(r, id)
+	return b, other, err
 }
 
 // lockBuild runs fn while nobody else can start, stop or change anything in the build's project.
@@ -1072,7 +1076,7 @@ func (s *Server) downloadBuild(r *request, b ownBuild) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	images, err := kaisen.Images(ctx, s.db, b.ID)
+	images, err := kaisen.ImageFiles(ctx, s.db, b.ID)
 	if err != nil {
 		return nil, err
 	}

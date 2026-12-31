@@ -254,25 +254,35 @@ func (l *Limiter) HookUnknown(ctx context.Context, ip string) {
 	_ = l.safe("record_deploy_hook_invalid", func() error { return l.bump(ctx, key("deploy-hook-invalid-ip", ip), config.HookInvalidWindow) })
 }
 
-// CheckInviteAccept counts an attempt to accept an invite, with a valid token or not, against the user and the client IP.
-func (l *Limiter) CheckInviteAccept(ctx context.Context, ip string, userID int64) error {
-	return l.safe("check_invite_accept", func() error {
-		keys := []string{key("invite-user", strconv.FormatInt(userID, 10)), key("invite-ip", ip)}
+// several counts one attempt against each of the keys, unless one of them is past the cap.
+func (l *Limiter) several(ctx context.Context, what string, keys []string, most, window int) error {
+	return l.safe(what, func() error {
 		var limits []limit
 		wait := 0
 		for _, k := range keys {
-			w, err := l.remaining(ctx, k, l.cfg.InviteAcceptMax, config.InviteAcceptWindow)
+			w, err := l.remaining(ctx, k, most, window)
 			if err != nil {
 				return err
 			}
 			wait = max(wait, w)
-			limits = append(limits, limit{key: k, window: config.InviteAcceptWindow})
+			limits = append(limits, limit{key: k, window: window})
 		}
 		if wait > 0 {
 			return &Denied{tooMany, wait}
 		}
 		return l.bumpAll(ctx, limits)
 	})
+}
+
+// CheckInviteAccept counts an attempt to accept an invite, with a valid token or not, against the user and the client IP.
+func (l *Limiter) CheckInviteAccept(ctx context.Context, ip string, userID int64) error {
+	return l.several(ctx, "check_invite_accept", []string{key("invite-user", strconv.FormatInt(userID, 10)), key("invite-ip", ip)}, l.cfg.InviteAcceptMax, config.InviteAcceptWindow)
+}
+
+// CheckUpload counts an attempt to upload a file, also one that gets refused, against the user, the project and the client IP.
+func (l *Limiter) CheckUpload(ctx context.Context, ip string, user, project int64) error {
+	keys := []string{key("kaisen-upload-user", strconv.FormatInt(user, 10)), key("kaisen-upload-project", strconv.FormatInt(project, 10)), key("kaisen-upload-ip", ip)}
+	return l.several(ctx, "check_upload", keys, config.KaisenUploadMax, config.HourWindow)
 }
 
 // RootKeyFailed counts a wrong root key against the client IP and refuses past the cap. The right key never gets here, so
@@ -368,4 +378,9 @@ func (l *Limiter) RecordInvalidKey(ctx context.Context) {
 		}
 		return nil
 	})
+}
+
+// CheckImprove counts a press of Improve brief, which calls the model.
+func (l *Limiter) CheckImprove(ctx context.Context, user int64) error {
+	return l.several(ctx, "check_improve_brief", []string{key("kaisen-improve-user", strconv.FormatInt(user, 10))}, l.cfg.KaisenImproveMax, config.HourWindow)
 }

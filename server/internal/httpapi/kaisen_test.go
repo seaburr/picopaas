@@ -20,7 +20,7 @@ import (
 
 const bundleToken = "a-bundle-token-of-the-tests"
 
-var kaisenTables = []string{"kaisen_inbox", "kaisen_files", "kaisen_secrets", "kaisen_snapshots", "kaisen_bundles", "kaisen_assets", "kaisen_events", "kaisen_settings", "kaisen_member_limits", "kaisen_runs", "kaisen_builds"} // what refers to others first
+var kaisenTables = []string{"kaisen_pushes", "kaisen_inbox", "kaisen_files", "kaisen_secrets", "kaisen_snapshots", "kaisen_bundles", "kaisen_assets", "kaisen_upload_blocklist", "kaisen_events", "kaisen_settings", "kaisen_member_limits", "kaisen_runs", "kaisen_builds"} // what refers to others first
 
 func (c *client) seal(s string) string {
 	c.t.Helper()
@@ -47,7 +47,7 @@ func (c *client) building() {
 	}
 	c.exec("UPDATE kaisen_builds SET app_id = 50 WHERE id = 1")
 	c.exec("UPDATE apps SET kaisen_build_id = 1 WHERE id = 50")
-	c.exec("UPDATE projects SET kaisen_browser_errors_enabled = TRUE WHERE id = 50")
+	c.exec("UPDATE projects SET kaisen_browser_errors_enabled = TRUE, kaisen_uploads_enabled = TRUE WHERE id = 50")
 	for path, text := range map[string]string{"index.html": "<h1>Tea</h1> not-the-password", "kaisen.json": `{"runtime": "static"}`} {
 		c.exec("INSERT INTO kaisen_files (build_id, path, content, size) VALUES (1, ?, ?, ?)", path, text, len(text))
 	}
@@ -57,7 +57,8 @@ func (c *client) building() {
 	c.exec("INSERT INTO kaisen_secrets (build_id, name, value_enc, updated_at) VALUES (1, 'TOKEN', ?, ?)", c.seal("not-the-password"), at)
 	c.exec("INSERT INTO kaisen_events (id, project_id, model, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, web_searches, user_id, usd, kind, at) VALUES (1, 50, 'm', 1, 0, 0, 1, 0, 1, 0.01, 'improve', ?)", store.Now())
 	c.exec("INSERT INTO kaisen_bundles (build_id, token_hash, sha256, data, created_at) VALUES (1, ?, 'abc', ?, ?)", security.HashAPIKey(bundleToken), []byte("the code"), at)
-	c.exec("INSERT INTO kaisen_assets (id, build_id, kind, path, name_orig, mime, ext, size, sha256, orig_sha256, description, version, data, created_at, updated_at) VALUES (1, 1, 'asset', 'uploads/a.png', 'a.png', 'image/png', 'png', 3, 'x', 'x', '', 1, ?, ?, ?)", []byte("png"), at, at)
+	c.exec("INSERT INTO kaisen_assets (id, build_id, kind, path, name_orig, mime, ext, size, sha256, orig_sha256, description, version, data, created_at, updated_at) VALUES (1, 1, 'asset', 'uploads/a.png', 'a.png', 'image/png', 'png', 3, ?, ?, '', 1, ?, ?, ?)", strings.Repeat("a", 64), strings.Repeat("b", 64), []byte("png"), at, at)
+	c.exec("INSERT INTO kaisen_assets (id, build_id, kind, path, name_orig, mime, ext, size, sha256, orig_sha256, description, version, data, created_by, created_at, updated_at) VALUES (2, 1, 'reference', 'references/a.txt', 'a.txt', 'text/plain', 'txt', 4, ?, ?, '', 1, ?, 2, ?, ?)", strings.Repeat("c", 64), strings.Repeat("c", 64), []byte("text"), at, at)
 	if err := c.db.LockProjects(context.Background(), []int64{50}, func(tx *store.Tx) error {
 		_, err := kaisen.TakeSnapshot(context.Background(), c.db, tx, 1, "auto", sql.NullInt64{Int64: 1, Valid: true})
 		return err
@@ -65,9 +66,12 @@ func (c *client) building() {
 		c.t.Fatal(err)
 	}
 	c.exec("UPDATE kaisen_snapshots SET id = 1")
+	c.exec("UPDATE kaisen_builds SET output_mode = 'github', github_repo = 'me/app', github_auth = 'project' WHERE id = 1")
+	c.exec("INSERT INTO kaisen_pushes (id, build_id, started_by, status, message, created_at, finished_at) VALUES (1, 1, 2, 'done', 'Pushed.', ?, ?)", at, at)
+	c.api.cfg.KaisenRuntime = "reg.example.com/kaisen-runtime:1"
 	c.exec("UPDATE kaisen_files SET content = 'new' WHERE path = 'index.html'")
 	if c.db.Dialect == store.Postgres {
-		for _, table := range []string{"kaisen_builds", "kaisen_runs", "kaisen_inbox", "kaisen_events", "kaisen_assets", "kaisen_snapshots"} {
+		for _, table := range []string{"kaisen_builds", "kaisen_runs", "kaisen_inbox", "kaisen_events", "kaisen_assets", "kaisen_snapshots", "kaisen_pushes", "kaisen_bundles"} {
 			c.text("SELECT setval(pg_get_serial_sequence('" + table + "', 'id'), 1000)")
 		}
 	}
@@ -87,7 +91,7 @@ func TestBuildsOfOthers(t *testing.T) {
 	c, _, three := builders(t, nil)
 	before := snapshot(t, c.db.RawForTests())
 	for _, r := range routes {
-		if !strings.Contains(r.path, "kaisen") || !strings.Contains(r.path, "{build_id}") && !strings.Contains(r.path, "{project_id}") {
+		if !strings.Contains(r.path, "kaisen") || strings.HasPrefix(r.path, "/admin/") || !strings.Contains(r.path, "{build_id}") && !strings.Contains(r.path, "{project_id}") {
 			continue
 		}
 		route := r.method + " " + r.path

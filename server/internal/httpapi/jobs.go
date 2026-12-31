@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/cron"
@@ -19,6 +17,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/pyval"
 	"github.com/seaburr/picopaas/server/internal/reconciler"
 	"github.com/seaburr/picopaas/server/internal/redact"
+	"github.com/seaburr/picopaas/server/internal/spec"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
 
@@ -26,51 +25,21 @@ import (
 // members of the app's project, not for administrators: a command runs with the app's secrets.
 
 const (
-	jobNameMax, jobsShown                  = 40, 10 // characters; of the runs of a job
-	commandArgs, commandArg, commandLength = 32, 1024, 4096
-	runLogTail, runLogTailMax              = 200, 1000
-	runLogBytes                            = 64 << 10
+	jobsShown                 = 10 // runs of a job
+	runLogTail, runLogTailMax = 200, 1000
+	runLogBytes               = 64 << 10
 
 	noJob, noRun = "Job not found.", "Run not found."
 	noCluster    = "Couldn't reach the cluster right now. Try again in a moment."
 )
-
-var jobName = regexp.MustCompile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
-
-// checkCommand returns what is wrong with a program and its arguments, or "". There is no shell unless it names one.
-func checkCommand(command []string) string {
-	switch {
-	case len(command) == 0:
-		return "The command must be a non-empty list of arguments."
-	case len(command) > commandArgs:
-		return fmt.Sprintf("The command can have at most %d arguments.", commandArgs)
-	}
-	total := 0
-	for _, a := range command {
-		n := utf8.RuneCountInString(a)
-		switch {
-		case n == 0:
-			return "Every argument must be a non-empty string."
-		case n > commandArg:
-			return fmt.Sprintf("An argument can be at most %d characters.", commandArg)
-		case strings.Contains(a, "\x00"):
-			return "Arguments can't contain NUL characters."
-		}
-		total += n
-	}
-	if total > commandLength {
-		return fmt.Sprintf("The command can be at most %d characters in total.", commandLength)
-	}
-	return ""
-}
 
 func readCommand(m *pyval.Model, required bool) []string {
 	command, ok := m.StrList("command", required, !required, 0)
 	if !ok {
 		return nil
 	}
-	if msg := checkCommand(command); msg != "" {
-		m.Refuse("command", msg)
+	if err := spec.Command(command); err != nil {
+		m.Refuse("command", err.Error())
 	}
 	return command
 }
@@ -221,7 +190,7 @@ func (s *Server) createJob(r *request) (*response, error) {
 	j := &store.Job{}
 	if e2 == nil {
 		var ok bool
-		if j.Name, ok = m.Str("name", pyval.Str{Required: true, Min: 1, Max: jobNameMax}); ok && !jobName.MatchString(j.Name) {
+		if j.Name, ok = m.Str("name", pyval.Str{Required: true, Min: 1, Max: spec.JobNameMax}); ok && !spec.JobName(j.Name) {
 			m.Refuse("name", "The name can use lowercase letters, digits and hyphens, and must start and end with a letter or digit.")
 		}
 		if schedule := s.readSchedule(m, true); schedule != nil {

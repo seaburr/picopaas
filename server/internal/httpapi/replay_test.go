@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/seaburr/picopaas/server/internal/fernet"
 	"github.com/seaburr/picopaas/server/internal/store/storetest"
@@ -40,6 +42,7 @@ var masks = []struct {
 	{regexp.MustCompile(`eyJ[\w-]+\.[\w-]+\.[\w-]+`), "<jwt>"},
 	{regexp.MustCompile(`expires=[^;]+`), "expires=<time>"},
 	{regexp.MustCompile(`"(token|temporary_password|challenge_token)":"[\w-]{16,}"`), `"$1":"<random>"`},
+	{regexp.MustCompile(`(KAISEN_BUNDLE_SHA256","undecryptable":false,"value":")[0-9a-f]{64}`), "${1}<hash>"},
 	{regexp.MustCompile(`pp_dh_[0-9a-f]{64}`), "<hook>"},
 	{regexp.MustCompile(`pp_dh_[0-9a-f]+`), "<hook prefix>"},
 	{regexp.MustCompile(`whsec_[\w-]+`), "<signing secret>"},
@@ -86,7 +89,7 @@ func TestReplay(t *testing.T) {
 	}
 	root := strings.Repeat("root-key-for-tests-", 2)
 	c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root, "VOLUMES_ENABLED": "1", "BACKUPS_ENABLED": "1", "BACKUP_BUCKET": "the-bucket", "BACKUP_REGION": "nyc3",
-		"BACKUP_ACCESS_KEY_ID": "k", "BACKUP_SECRET_ACCESS_KEY": "not-the-password"})
+		"BACKUP_ACCESS_KEY_ID": "k", "BACKUP_SECRET_ACCESS_KEY": "not-the-password", "KAISEN_RUNTIME_IMAGE": "reg.example.com/kaisen-runtime:1"})
 	vars := map[string]string{"host": "127.0.0.1:8000", "root": root, "now": time.Now().UTC().Format(time.DateTime)}
 	other, err := fernet.New(base64.URLEncoding.EncodeToString([]byte("not-the-key-of-this-server-01234")))
 	if err != nil {
@@ -190,6 +193,19 @@ func remember(vars map[string]string, save string, w *httptest.ResponseRecorder)
 	}
 }
 
+// readable writes bytes that aren't text the way the recording does.
+func readable(s string) string {
+	var b strings.Builder
+	for i, r := range s {
+		if _, n := utf8.DecodeRuneInString(s[i:]); r == utf8.RuneError && n == 1 {
+			fmt.Fprintf(&b, `\x%02x`, s[i])
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func check(t *testing.T, st step, w *httptest.ResponseRecorder) {
 	t.Helper()
 	if w.Code != st.Want.Status {
@@ -229,7 +245,7 @@ func check(t *testing.T, st step, w *httptest.ResponseRecorder) {
 		}
 	}
 	st.Want.Body = snow.ReplaceAllString(st.Want.Body, `"snow":"<season>"`)
-	if got := snow.ReplaceAllString(mask(w.Body.String()), `"snow":"<season>"`); got != st.Want.Body {
+	if got := snow.ReplaceAllString(mask(readable(w.Body.String())), `"snow":"<season>"`); got != st.Want.Body {
 		at := 0 // where they part
 		for at < len(got) && at < len(st.Want.Body) && got[at] == st.Want.Body[at] {
 			at++

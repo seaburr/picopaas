@@ -256,6 +256,25 @@ func TestDatabaseFailures(t *testing.T) {
 		{"PUT", "/kaisen/builds/1/output", bodies["PUT /kaisen/builds/{build_id}/output"], "two", 200},
 		{"GET", "/kaisen/builds/1/browser-errors", "", "two", 200},
 		{"PUT", "/kaisen/builds/1/browser-errors", `{"enabled":true}`, "two", 200},
+		{"GET", "/kaisen/builds/1/uploads", "", "two", 200},
+		{"POST", "/kaisen/builds/1/uploads?kind=reference&filename=b.txt", "b", "two", 201},
+		{"POST", "/kaisen/builds/1/uploads?kind=asset&filename=b.png", redPicture, "two", 201},
+		{"PUT", "/kaisen/builds/1/uploads/1?description=x", redPicture, "two", 200},
+		{"PATCH", "/kaisen/builds/1/uploads/1", `{"description":"A logo"}`, "two", 200},
+		{"DELETE", "/kaisen/builds/1/uploads/1", "", "two", 204},
+		{"GET", "/kaisen/builds/1/uploads/1/content", "", "two", 200},
+		{"POST", "/projects/50/kaisen/test/anthropic", "", "two", 200},
+		{"POST", "/kaisen/improve-brief", `{"project_id":50,"brief":"Tea."}`, "two", 200},
+		{"POST", "/kaisen/builds/1/output/test", "", "two", 200},
+		{"POST", "/kaisen/builds/1/push", "", "two", 202},
+		{"GET", "/kaisen/builds/1/push/1", "", "two", 200},
+		{"POST", "/kaisen/builds/1/deploy", "", "two", 200},
+		{"POST", "/kaisen/builds/2/deploy", "", "two", 200},
+		{"GET", "/admin/projects/50/kaisen-uploads", "", "admin", 200},
+		{"PUT", "/admin/projects/50/kaisen-uploads", `{"enabled":false}`, "admin", 200},
+		{"GET", "/admin/kaisen/uploads", "", "admin", 200},
+		{"GET", "/admin/kaisen/uploads/summary", "", "admin", 200},
+		{"DELETE", "/admin/kaisen/builds/1/uploads/1?reason=x&suspend_app=1", "", "admin", 200},
 		{"GET", "/kaisen/bundles/" + bundleToken + ".tar.gz", "", "", 200},
 	}
 	root := strings.Repeat("root-key-for-tests-", 2)
@@ -307,6 +326,10 @@ func TestDatabaseFailures(t *testing.T) {
 			if strings.HasSuffix(call.path, "/foundation-admin") {
 				c.exec("UPDATE kaisen_files SET content = '{\"runtime\": \"python\", \"database\": true, \"foundation\": true}' WHERE path = 'kaisen.json'")
 				c.exec("INSERT INTO kaisen_secrets (build_id, name, value_enc, updated_at) VALUES (1, 'KAISEN_ADMIN_PASSWORD', ?, '2026-01-01 00:00:00')", c.seal("not-the-password"))
+			}
+			if strings.HasSuffix(call.path, "/deploy") { // 1 has an app with resources, 2 has none yet and brings a foundation
+				c.exec(`UPDATE kaisen_files SET content = '{"runtime": "python", "database": "mysql", "bucket": true, "jobs": [{"name": "a", "schedule": "0 3 * * *", "command": ["b"]}]}' WHERE path = 'kaisen.json'`)
+				c.exec(`INSERT INTO kaisen_files (build_id, path, content, size) VALUES (2, 'kaisen.json', '{"runtime": "python", "database": "mysql", "foundation": true, "test": "x"}', 9), (2, 'fastapi.py', 'x', 1)`)
 			}
 			if strings.Contains(call.path, "/interrupt") {
 				c.exec("UPDATE kaisen_runs SET status = 'running'")
@@ -450,11 +473,13 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"PUT /kaisen/builds/1/secrets/NEW":           {"kaisen_secrets"},
 		"DELETE /kaisen/builds/1/secrets/TOKEN":      {"kaisen_secrets"},
 		"POST /kaisen/builds/1/inbox/1/dismiss":      {"kaisen_inbox"},
+		"PATCH /kaisen/builds/1/uploads/1":           {"kaisen_assets"},
 		"POST /kaisen/builds/1/inbox/1/answer":       {"kaisen_builds", "kaisen_inbox", "kaisen_runs"},
 		"POST /kaisen/builds/1/runs/1/stop":          {"kaisen_builds", "kaisen_inbox", "kaisen_runs"},
 		"POST /kaisen/builds/1/runs/1/interrupt":     {"kaisen_builds", "kaisen_inbox", "kaisen_runs"},
 		"POST /kaisen/builds/1/run":                  {"kaisen_assets", "kaisen_builds", "kaisen_runs", "kaisen_snapshots"},
 		"POST /kaisen/builds/1/fork":                 {"kaisen_builds", "kaisen_files"},
+		"POST /kaisen/builds/1/snapshots/1/restore":  {"kaisen_files", "kaisen_snapshots"}, // which uploads are gone is looked up last
 	}[method+" "+path]
 	changed := changes(before, after)
 	// approving an account without a personal project creates that first; it is complete and harmless on its own
@@ -464,6 +489,14 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 	}
 	if path == "/kaisen/builds" { // started or not, with what it claims
 		return slices.Equal(changed, []string{"kaisen_builds"}) || slices.Equal(changed, []string{"kaisen_builds", "kaisen_events", "kaisen_runs"})
+	}
+	if strings.HasSuffix(path, "/push") { // running, or done
+		return slices.Equal(changed, []string{"kaisen_pushes"}) || slices.Equal(changed, []string{"kaisen_inbox", "kaisen_pushes"})
+	}
+	if strings.HasSuffix(path, "/deploy") { // the deployment, without or with the note about it
+		all := map[string][]string{"/kaisen/builds/1/deploy": {"app_env_vars", "app_jobs", "apps", "kaisen_bundles"},
+			"/kaisen/builds/2/deploy": {"app_env_vars", "apps", "kaisen_builds", "kaisen_bundles", "kaisen_files", "kaisen_inbox", "kaisen_secrets", "kaisen_snapshots"}}[path]
+		return slices.Equal(changed, all) || slices.Equal(changed, append(slices.Clone(all), "kaisen_inbox"))
 	}
 	if strings.HasSuffix(path, "/feedback") { // a question or a change
 		return slices.Equal(changed, []string{"kaisen_builds", "kaisen_runs"}) || slices.Equal(changed, []string{"kaisen_assets", "kaisen_builds", "kaisen_runs", "kaisen_snapshots"})

@@ -78,6 +78,7 @@ tests/test_kaisen_fork.py
 tests/test_kaisen_harness.py
 tests/test_kaisen_improve_brief.py
 tests/test_kaisen_instructions.py
+tests/test_kaisen_jobs.py
 tests/test_kaisen_models_56.py
 tests/test_kaisen_packages.py
 tests/test_kaisen_packages_requested.py
@@ -86,8 +87,10 @@ tests/test_kaisen_push_jobs.py
 tests/test_kaisen_qa_phase4.py
 tests/test_kaisen_review_flows.py
 tests/test_kaisen_reviewer.py
+tests/test_kaisen_secret_guards.py
 tests/test_kaisen_snapshots.py
 tests/test_kaisen_stop.py
+tests/test_kaisen_uploads_agent.py
 tests/test_kaisen_uploads_api.py
 tests/test_kaisen_uploads_convo.py
 tests/test_kaisen_watchdog.py
@@ -147,6 +150,7 @@ tests/test_rotation_repair.py
 tests/test_sec_2026_11_10.py
 tests/test_sec_artex.py
 tests/test_sec_cookie_prefix.py
+tests/test_sec_uploads.py
 tests/test_security_alerts.py
 tests/test_sensitive_paths.py
 tests/test_sleep_wake.py
@@ -159,6 +163,7 @@ tests/test_suspensions.py
 tests/test_templates.py
 tests/test_undecryptable.py
 tests/test_updating_and_request.py
+tests/test_uploads_coverage_2026_11_03.py
 tests/test_usage_errors.py
 tests/test_user_timezone.py
 tests/test_ux_backend.py

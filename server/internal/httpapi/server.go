@@ -20,6 +20,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/domains"
 	"github.com/seaburr/picopaas/server/internal/fernet"
+	"github.com/seaburr/picopaas/server/internal/kaisen"
 	"github.com/seaburr/picopaas/server/internal/pyjson"
 	"github.com/seaburr/picopaas/server/internal/pyval"
 	"github.com/seaburr/picopaas/server/internal/ratelimit"
@@ -43,6 +44,10 @@ type Server struct {
 	work      *reconciler.Reconciler // its clients too: registry, database servers, object store
 	backups   *backup.Engine
 	cluster   Cluster
+	images    *kaisen.Images
+	github    kaisen.GitHub
+	model     kaisen.Model
+	later     func(job func())
 	logs      *logReader
 	links     linkLimit
 	dummyHash string // compared against when a login names no account, so timing doesn't reveal which emails exist
@@ -51,8 +56,18 @@ type Server struct {
 	suspended map[string]hostState
 }
 
+// Outside are the services that only requests ask. The reconciler has the others.
+type Outside struct {
+	Cluster Cluster
+	Images  kaisen.ImageService
+	GitHub  kaisen.GitHub
+	Model   kaisen.Model
+	// Later runs what a request leaves behind when it has answered: go, but tests can wait for it.
+	Later func(job func())
+}
+
 // New builds the server. It works with the services that the reconciler has, whether or not that is started. static may be nil.
-func New(cfg *config.Config, db *store.DB, static *os.Root, work *reconciler.Reconciler, cluster Cluster) (*Server, error) {
+func New(cfg *config.Config, db *store.DB, static *os.Root, work *reconciler.Reconciler, out Outside) (*Server, error) {
 	h, err := security.HashPassword("not-a-real-account-password")
 	if err != nil {
 		return nil, err
@@ -63,7 +78,7 @@ func New(cfg *config.Config, db *store.DB, static *os.Root, work *reconciler.Rec
 	}
 	set := work.Settings()
 	return &Server{cfg: cfg, db: db, set: set, limit: ratelimit.New(db, cfg), static: static, rules: &resources.Rules{Config: cfg, Settings: set},
-		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, work: work, backups: work.Backups, cluster: cluster, logs: newLogReader(), dummyHash: h, suspended: map[string]hostState{}}, nil
+		secrets: box, dns: domains.DNS{Resolver: &net.Resolver{PreferGo: true}}, work: work, backups: work.Backups, cluster: out.Cluster, images: &kaisen.Images{Service: out.Images}, github: out.GitHub, model: out.Model, later: out.Later, logs: newLogReader(), dummyHash: h, suspended: map[string]hostState{}}, nil
 }
 
 // request is one API call on its way through a guard into a handler.
@@ -303,6 +318,23 @@ var routes = []route{
 	{"PUT", "/kaisen/builds/{build_id}/output", kaisenUser, true, (*Server).putOutput},
 	{"GET", "/kaisen/builds/{build_id}/browser-errors", kaisenUser, false, onBuild((*Server).getBrowserErrors)},
 	{"PUT", "/kaisen/builds/{build_id}/browser-errors", kaisenUser, true, (*Server).putBrowserErrors},
+	{"POST", "/projects/{project_id}/kaisen/test/{what}", kaisenUser, false, (*Server).testKaisen},
+	{"POST", "/kaisen/improve-brief", kaisenUser, true, (*Server).improveBrief},
+	{"POST", "/kaisen/builds/{build_id}/deploy", kaisenUser, false, onBuild((*Server).startDeploy)},
+	{"POST", "/kaisen/builds/{build_id}/output/test", kaisenUser, false, onBuild((*Server).testOutput)},
+	{"POST", "/kaisen/builds/{build_id}/push", kaisenUser, false, onBuild((*Server).pushBuild)},
+	{"GET", "/kaisen/builds/{build_id}/push/{push_id}", kaisenUser, false, (*Server).getPush},
+	{"GET", "/kaisen/builds/{build_id}/uploads", kaisenUser, false, onBuild((*Server).listUploads)},
+	{"POST", "/kaisen/builds/{build_id}/uploads", kaisenUser, false, (*Server).createUpload},
+	{"PUT", "/kaisen/builds/{build_id}/uploads/{upload_id}", kaisenUser, false, (*Server).replaceUpload},
+	{"PATCH", "/kaisen/builds/{build_id}/uploads/{upload_id}", kaisenUser, true, (*Server).describeUpload},
+	{"DELETE", "/kaisen/builds/{build_id}/uploads/{upload_id}", kaisenUser, false, (*Server).deleteUpload},
+	{"GET", "/kaisen/builds/{build_id}/uploads/{upload_id}/content", kaisenUser, false, (*Server).uploadContent},
+	{"GET", "/admin/projects/{project_id}/kaisen-uploads", platformAdmin, false, (*Server).getUploadSwitch},
+	{"PUT", "/admin/projects/{project_id}/kaisen-uploads", adminAction, true, (*Server).putUploadSwitch},
+	{"GET", "/admin/kaisen/uploads", adminSession, false, (*Server).findUploads},
+	{"GET", "/admin/kaisen/uploads/summary", platformAdmin, false, (*Server).uploadTotals},
+	{"DELETE", "/admin/kaisen/builds/{build_id}/uploads/{upload_id}", platformAdmin, false, (*Server).takeDownUpload},
 	{"GET", "/kaisen/bundles/{token}.tar.gz", kaisenOpen, false, (*Server).bundle},
 }
 

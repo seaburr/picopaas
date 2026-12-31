@@ -5,7 +5,7 @@
 #   server/parity/run.sh postgres PostgreSQL 17, likewise. Its schema comes from the models: alembic's chain is MySQL's
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-export ENVIRONMENT=dev PYTHONDONTWRITEBYTECODE=1 VOLUMES_ENABLED=1 FAKE_REGISTRY=$PWD/server/parity/registry.json FAKE_SERVICES=$PWD/server/parity/services.json
+export ENVIRONMENT=dev PYTHONDONTWRITEBYTECODE=1 VOLUMES_ENABLED=1 KAISEN_RUNTIME_IMAGE=reg.example.com/kaisen-runtime:1 FAKE_REGISTRY=$PWD/server/parity/registry.json FAKE_SERVICES=$PWD/server/parity/services.json
 unset FERNET_KEY SECRET_KEY RECONCILER_ENABLED
 ROOT_MANAGEMENT_KEY=$(openssl rand -hex 24); export ROOT_MANAGEMENT_KEY
 work=$(mktemp -d) mode=${1:-}

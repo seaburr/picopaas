@@ -14,6 +14,7 @@ The services around the platform stay the test's own fakes: the Go server calls 
 A test is skipped, with the reason, when it can't say anything about the Go server: it calls a route that isn't ported,
 patches Python code, or never sends a request. A binary built with -cover writes its coverage to GOCOVERDIR.
 """
+import base64
 import json
 import os
 import re
@@ -52,12 +53,13 @@ def _match(routes, method, path):
     return any(m == method and re.fullmatch(pattern(p), path) for m, p in routes)
 
 
-WORKER = {"KAISEN_RUNTIME_IMAGE"}  # only Python's worker reads these today, and it runs in the test's process
 THREADS = "runs Python's worker in two sessions at once, which one SQLite file doesn't take; Go has no worker yet"
 PAGES, GZIP = "the public pages aren't ported yet", "compression isn't ported yet"
 COMMIT = "patches SQLAlchemy; TestRotationThatCannotBeStored covers it"
 CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
 NOT_HERE = {
+    "test_auto_redeploy_unchanged_keeps_live_bundle_url": "compares an archive that Go compressed with Python's; TestDeployAgain covers it",
+    "test_listing_never_selects_the_blob_column": "reads SQLAlchemy's queries; TestUploadListsLeaveDataAlone covers it",
     "test_late_tool_result_from_an_abandoned_attempt_is_discarded": THREADS,
     "test_threaded_waiter_abandons_a_hung_tool_and_requeues": THREADS,
     "test_threaded_waiter_abandons_when_interrupted_elsewhere": THREADS,
@@ -68,6 +70,7 @@ NOT_HERE = {
     "test_db_rotation_commit_failure_leaves_mysql_untouched": COMMIT,
     "test_storage_rotation_commit_failure_discards_new_key": COMMIT,
     "test_storage_rotation_commit_and_discard_both_fail_old_key_still_valid": COMMIT,
+    "test_a_garbage_content_length_is_a_400": "httpx refuses to send that, and a real server refuses it before the app sees it",
     "test_presign_rate_limit_window_slides": "sets Python's clock; TestLinkLimit covers it",
     "test_suspension_during_an_image_check_stays": "Go refuses the change with a 403 then; TestImageRaces covers it",
     "test_hostname_reservation_race_is_409": "patches SQLAlchemy; TestHostnameTaken covers it",
@@ -104,8 +107,6 @@ class Go:
         for k, was in self.base.items():
             v = getattr(self.config, k, was)
             if v is was or v == was:
-                continue
-            if k in WORKER:
                 continue
             if f'"{k}"' not in CONFIG_GO:
                 pytest.skip(f"go: config.{k} isn't an environment variable of the Go server")
@@ -158,12 +159,41 @@ def _registry():
     return FakeRegistry(default_size_bytes=10 << 20)
 
 
+def _outside(app, service, method, args):
+    """A call to GitHub or the model. An error with words for people comes back as those, any other as a service that fails."""
+    from app.kaisen.github import GitHubError
+    from app.kaisen.llm import ModelError, ModelTimeout
+    from app.routers import kaisen
+    of = kaisen.get_github_factory if service == "github" else kaisen.get_model_factory
+    fake = app.dependency_overrides[of]()(args.pop(0))  # without a stand-in nothing is asked
+    try:
+        if method == "push":
+            c = args[0]
+            files = [(f["Path"], base64.b64decode(f["Data"] or "")) for f in c["Files"]]
+            r = fake.push(c["Repo"], [(p, d if p.startswith("uploads/") else d.decode()) for p, d in files], c["Slug"], c["Branch"] or None, c["Message"], c["OpenPR"])
+            return {"URL": r.url, "PR": r.pr_url or "", "Seeded": r.seeded}
+        if method == "create":
+            r = fake.create(**args[0])
+            u = r.usage
+            return {"Text": "".join(b.get("text", "") for b in r.content if b["type"] == "text"), "Usage": {
+                "In": u.get("input_tokens", 0), "Out": u.get("output_tokens", 0), "CacheWrite": u.get("cache_creation_input_tokens", 0),
+                "CacheRead": u.get("cache_read_input_tokens", 0), "Searches": u.get("web_search_requests", 0)}}
+        return {"Said": getattr(fake, method)(*args)}
+    except GitHubError as e:
+        return {"Refused": str(e), "Code": e.code, "Status": e.status or 0}
+    except ModelError as e:
+        return {"Refused": str(e)}
+    except ModelTimeout:
+        return {"Silent": True}
+
+
 def _ask(service, method, args):
     """One call of the Go server (internal/servicetest/remote.go), answered by what the test put in place of the service."""
     from app import dependencies
     from app.main import app
-    from app.routers import apps, backups
-    known = {"runner": backups.get_backup_runner, "notifier": dependencies.get_notifier, "resolver": dependencies.get_notify_resolver, "kube": dependencies.get_kube, "checker": dependencies.get_db_server_checker, "registry": dependencies.get_registry, "store": apps.get_object_store}
+    from app.providers.base import ImageProcessError
+    from app.routers import apps, backups, kaisen_uploads
+    known = {"images": kaisen_uploads.get_image_processor, "runner": backups.get_backup_runner, "notifier": dependencies.get_notifier, "resolver": dependencies.get_notify_resolver, "kube": dependencies.get_kube, "checker": dependencies.get_db_server_checker, "registry": dependencies.get_registry, "store": apps.get_object_store}
     of = known.get(service, apps.get_mysql_admin_factory)
     fake = app.dependency_overrides.get(of, _registry if service == "registry" else of)()
     if service in ("mysql", "pg"):
@@ -172,6 +202,14 @@ def _ask(service, method, args):
             app_id, password, locked = args
             r = fake.set_read_only(app_id, True, password or None, **({"hard": locked} if service == "pg" else {}))
             return {"Listed": r["listed"], "Killed": r["killed"], "Failed": r["failed"], "ListFailed": r["list_error"], "Path": r.get("path", "")}
+    if service in ("github", "model"):
+        return _outside(app, service, method, args)
+    if service == "images":
+        try:
+            r = fake.process(base64.b64decode(args[0]), args[1])
+        except ImageProcessError as e:
+            return {"Code": e.code, "Text": e.message}
+        return {"MIME": r.mime, "Data": base64.b64encode(r.data).decode(), "Width": r.width, "Height": r.height, "Notes": r.notes}
     if method == "resolve":
         return fake(args[0])
     if service == "checker":

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 
 	"github.com/seaburr/picopaas/server/internal/pyjson"
 )
@@ -232,4 +233,44 @@ func NeedsRoom(ctx context.Context, q Q, appID int64) (bool, error) {
 	n, err := Count(ctx, q, "SELECT (SELECT COUNT(*) FROM app_jobs WHERE app_id = ? AND enabled = TRUE AND pending_delete = FALSE) + "+
 		"(SELECT COUNT(*) FROM app_runs WHERE app_id = ? AND active_slot IS NOT NULL)", appID, appID)
 	return n > 0, err
+}
+
+// HandMadeJobs are the names of the jobs of an app that a person made, not Kaisen.
+func HandMadeJobs(ctx context.Context, q Q, app int64) ([]string, error) {
+	rows, err := List(ctx, q, func(s *string) []any { return []any{s} }, "SELECT name FROM app_jobs WHERE app_id = ? AND source = 'user' AND pending_delete = FALSE", app)
+	out := make([]string, len(rows))
+	for i, s := range rows {
+		out[i] = *s
+	}
+	return out, err
+}
+
+// DeclareJobs makes the jobs that Kaisen has in an app these ones. The reconciler brings them to the cluster.
+func (db *DB) DeclareJobs(ctx context.Context, tx *Tx, app int64, want []Job) error {
+	have, err := List(ctx, tx, func(s *string) []any { return []any{s} }, "SELECT name FROM app_jobs WHERE app_id = ? AND source = 'kaisen'", app)
+	if err != nil {
+		return err
+	}
+	for _, name := range have {
+		if !slices.ContainsFunc(want, func(j Job) bool { return j.Name == *name }) {
+			if _, err := tx.ExecContext(ctx, "UPDATE app_jobs SET pending_delete = TRUE WHERE app_id = ? AND name = ? AND source = 'kaisen'", app, *name); err != nil {
+				return err
+			}
+		}
+	}
+	for _, j := range want {
+		command, err := jsonList(j.Command)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(have, func(name *string) bool { return *name == j.Name }) { // one that was to go comes back
+			_, err = tx.ExecContext(ctx, "UPDATE app_jobs SET schedule = ?, command = ?, pending_delete = FALSE WHERE app_id = ? AND name = ? AND source = 'kaisen'", j.Schedule, command, app, j.Name)
+		} else {
+			_, err = db.Insert(ctx, tx, "INSERT INTO app_jobs (app_id, name, schedule, command, enabled, pending_delete, source, created_at) VALUES (?, ?, ?, ?, TRUE, FALSE, 'kaisen', ?)", app, j.Name, j.Schedule, command, Now())
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

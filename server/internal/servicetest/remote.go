@@ -17,6 +17,7 @@ import (
 
 	"github.com/seaburr/picopaas/server/internal/backup"
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
+	"github.com/seaburr/picopaas/server/internal/kaisen"
 	"github.com/seaburr/picopaas/server/internal/kube"
 	"github.com/seaburr/picopaas/server/internal/notify"
 	"github.com/seaburr/picopaas/server/internal/objectstore"
@@ -128,6 +129,21 @@ func (r Remote) Jobs(ctx context.Context, namespace string) (out []kube.Job, err
 
 func (r Remote) JobLogs(ctx context.Context, namespace, job string, tail int) (out []string, err error) {
 	return out, r.ask(ctx, "kube", "job_logs", &out, namespace, job, tail)
+}
+
+// Process asks the test's image processor.
+func (r Remote) Process(ctx context.Context, data []byte, family string) (*kaisen.Image, error) {
+	out := struct {
+		kaisen.Image
+		Code, Text string
+	}{}
+	if err := r.ask(ctx, "images", "process", &out, data, family); err != nil {
+		return nil, err
+	}
+	if out.Code != "" {
+		return nil, &kaisen.ImageError{Code: out.Code, Text: out.Text}
+	}
+	return &out.Image, nil
 }
 
 // Notify sends through the test's notifier.
@@ -286,4 +302,11 @@ func (o remoteStore) RevokeOthers(ctx context.Context, app int64, keep string) e
 
 func (o remoteStore) DeleteKey(ctx context.Context, id string) error {
 	return o.r.ask(ctx, "store", "delete_key", nil, id)
+}
+
+// both reads one answer into two values: what was asked for, and why it wasn't given.
+type both struct{ a, b any }
+
+func (x *both) UnmarshalJSON(raw []byte) error {
+	return errors.Join(json.Unmarshal(raw, x.a), json.Unmarshal(raw, x.b))
 }

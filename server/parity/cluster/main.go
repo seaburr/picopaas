@@ -1,4 +1,5 @@
-// Command cluster serves the Kubernetes objects of a file, for the comparison of the two servers: cluster ADDRESS FILE.
+// Command cluster serves the Kubernetes objects of a file, and stands in for GitHub and the model, for the comparison of the two
+// servers: cluster ADDRESS FILE.
 package main
 
 import (
@@ -38,6 +39,10 @@ func main() {
 	k := s.Cluster()
 	mux.Handle("/", k)
 	mux.HandleFunc("GET /all", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(k.All()) }) // what is in it by now
+	out := servicetest.NewOutside()
+	mux.Handle("/github/", out)
+	mux.Handle("/model/", out)
+	mux.HandleFunc("GET /asked", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(out.Asked()) })
 	srv := &http.Server{Addr: os.Args[1], Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }

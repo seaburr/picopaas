@@ -21,25 +21,6 @@ const (
 	perHour        = 3 // interruptions of a build: the provider bills an abandoned call, but nobody meters it
 )
 
-// Asset is a file that somebody uploaded, without its bytes.
-type Asset struct {
-	Kind, Path, Ext string
-	Size            int64
-	Width, Height   sql.NullInt64
-	Description     string
-	RunID           sql.NullInt64
-	UpdatedAt       store.Time
-}
-
-func (a *Asset) fields() []any {
-	return []any{&a.Kind, &a.Path, &a.Ext, &a.Size, &a.Width, &a.Height, &a.Description, &a.RunID, &a.UpdatedAt}
-}
-
-// Assets lists a build's uploads.
-func Assets(ctx context.Context, q store.Q, build int64) ([]*Asset, error) {
-	return store.List(ctx, q, (*Asset).fields, "SELECT kind, path, ext, size, width, height, description, run_id, updated_at FROM kaisen_assets WHERE build_id = ? ORDER BY kind, path", build)
-}
-
 // Uploaded sums up a build's uploads.
 type Uploaded struct {
 	Images                     int

@@ -14,6 +14,7 @@ import (
 
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/fernet"
+	"github.com/seaburr/picopaas/server/internal/kaisen"
 	"github.com/seaburr/picopaas/server/internal/kube"
 	"github.com/seaburr/picopaas/server/internal/kube/kubetest"
 	"github.com/seaburr/picopaas/server/internal/reconciler"
@@ -111,6 +112,7 @@ type client struct {
 	db       *store.DB
 	services *servicetest.Services
 	cluster  *kubetest.Server
+	outside  *servicetest.Outside // GitHub and the model
 }
 
 // connect makes the server that c asks, with stand-ins for everything around it.
@@ -121,7 +123,7 @@ func (c *client) connect(cfg *config.Config, db *store.DB) {
 		c.t.Fatal(err)
 	}
 	d := reconciler.Deps{Kube: kube.New(c.cluster.URL), Databases: c.services.Databases, Objects: c.services.Store(), Images: knownImages, Notify: c.services.Notify(), Runner: c.services.Backups(cfg)}
-	if c.api, err = New(cfg, db, nil, reconciler.New(cfg, db, box, d), d.Kube); err != nil {
+	if c.api, err = New(cfg, db, nil, reconciler.New(cfg, db, box, d), Outside{Cluster: d.Kube, Images: c.services, GitHub: kaisen.GitHubAPI(c.cluster.URL + "/github"), Model: kaisen.Anthropic{Config: cfg, Base: c.cluster.URL + "/model"}, Later: func(job func()) { job() }}); err != nil {
 		c.t.Fatal(err)
 	}
 	c.api.dns, c.db = fakeDNS{}, db
@@ -149,7 +151,12 @@ func start(t testing.TB, env map[string]string) *client {
 		t.Fatal(err)
 	}
 	c.cluster = c.services.Cluster()
-	srv := httptest.NewServer(c.cluster)
+	c.outside = servicetest.NewOutside()
+	mux := http.NewServeMux()
+	mux.Handle("/", c.cluster)
+	mux.Handle("/github/", c.outside)
+	mux.Handle("/model/", c.outside)
+	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	c.cluster.URL = srv.URL
 	c.connect(cfg, db)

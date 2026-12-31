@@ -125,13 +125,19 @@ func SecretView(v string) pyjson.Obj {
 	return pyjson.Obj{{K: "set", V: v != ""}, {K: "last4", V: end}}
 }
 
+// Why a build takes no files.
+const (
+	UploadsNotAllowed = "File uploads are not enabled for this project yet. Ask a platform administrator."
+	UploadsOff        = "File uploads are switched off on this platform at the moment."
+)
+
 // Uploads says whether a project's builds take files, and why not.
 func Uploads(project, platform bool) pyjson.Obj {
 	var why any
 	if !project {
-		why = "File uploads are not enabled for this project yet. Ask a platform administrator."
+		why = UploadsNotAllowed
 	} else if !platform {
-		why = "File uploads are switched off on this platform at the moment."
+		why = UploadsOff
 	}
 	return pyjson.Obj{{K: "uploads_enabled", V: project && platform}, {K: "uploads_project_enabled", V: project}, {K: "uploads_platform_enabled", V: platform}, {K: "uploads_disabled_reason", V: why},
 		{K: "uploads_not_enabled_label", V: "Not enabled for this project yet"},

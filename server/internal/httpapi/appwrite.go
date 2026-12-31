@@ -338,33 +338,38 @@ type draft struct {
 // create inserts the app, once its project has room and still has no app that clash finds.
 func (s *Server) create(r *request, p *store.Project, d *draft, clash func(*store.Tx) error) error {
 	ctx := r.Context()
-	env, err := s.seal(d.env, fresh)
-	if err != nil {
-		return err
-	}
-	d.OwnerID, d.ProjectID = r.user.ID, sql.NullInt64{Int64: p.ID, Valid: true}
-	err = s.roomForApp(r, p, d.volume != nil, func(tx *store.Tx) (err error) {
+	err := s.roomForApp(r, p, d.volume != nil, func(tx *store.Tx) error {
 		if err := clash(tx); err != nil {
 			return err
 		}
-		if d.Hostname, err = s.freeHostname(ctx, tx); err != nil {
-			return err
-		}
-		if d.volume != nil {
-			if err := s.setVolume(ctx, tx, &d.App, d.volume); err != nil {
-				return err
-			}
-		}
-		if err := s.checkChoices(ctx, tx, &d.App, d.choices, d.inline); err != nil {
-			return err
-		}
-		s.rules.Apply(ctx, &d.App, d.choices)
-		return s.db.CreateApp(ctx, tx, &d.App, env)
+		return s.add(ctx, tx, p.ID, r.user.ID, d)
 	})
 	if store.IsIntegrity(err) {
 		return fail(409, appChanged)
 	}
 	return err
+}
+
+// add stores a new app. The caller holds the project's lock, and the platform's for a volume.
+func (s *Server) add(ctx context.Context, tx *store.Tx, project, owner int64, d *draft) error {
+	env, err := s.seal(d.env, fresh)
+	if err != nil {
+		return err
+	}
+	d.OwnerID, d.ProjectID = owner, sql.NullInt64{Int64: project, Valid: true}
+	if d.Hostname, err = s.freeHostname(ctx, tx); err != nil {
+		return err
+	}
+	if d.volume != nil {
+		if err := s.setVolume(ctx, tx, &d.App, d.volume); err != nil {
+			return err
+		}
+	}
+	if err := s.checkChoices(ctx, tx, &d.App, d.choices, d.inline); err != nil {
+		return err
+	}
+	s.rules.Apply(ctx, &d.App, d.choices)
+	return s.db.CreateApp(ctx, tx, &d.App, env)
 }
 
 func (d *draft) setImage(i *image) {
@@ -772,28 +777,11 @@ func (s *Server) deploySpec(r *request) (*response, error) {
 	if err := checkEnv(env, sp.DB, sp.Storage); err != nil {
 		return nil, err
 	}
-	var volume *volumeIn
-	if sp.Volume != nil {
-		volume = &volumeIn{sql.NullInt64{Int64: sp.Volume.SizeGi, Valid: true}, sp.Volume.Mount}
-	}
-	// apply writes the spec into the row and reports whether that changes the running app
-	apply := func(a *store.App) bool {
-		old := *a
-		a.Image, a.Digest, a.RunAs, a.Port, a.WantDB, a.Engine, a.WantStorage = sp.Image, img.digest, img.uid, sp.Port, sp.DB, sp.Engine, sp.Storage
-		a.SensitivePaths, a.HealthCheck, a.HealthPath, a.HealthTimeout = sp.SensitivePaths, sp.Health, sp.HealthPath, sp.HealthTimeout
-		changed := old != *a
-		a.UpdateError = sql.NullString{}
-		return changed
-	}
-
-	var line string
+	todo := &specChange{spec: sp, secrets: secrets, env: env, image: img}
 	id, action := was.ID, "app.update"
 	if created {
-		d := draft{volume: volume, choices: sp.Owner, env: env}
-		apply(&d.App)
-		d.setImage(img)
-		d.Name, d.AutoUpdate = sp.Name, true
-		if err := s.create(r, p, &d, func(tx *store.Tx) error {
+		d := todo.draft()
+		if err := s.create(r, p, d, func(tx *store.Tx) error {
 			a, err := store.FindApp(ctx, tx, byName, p.ID, sp.Name)
 			if err == nil && a != nil { // the same spec twice at once must not make two apps
 				return fail(409, "Another deployment has just created this app. Try again.")
@@ -803,47 +791,85 @@ func (s *Server) deploySpec(r *request) (*response, error) {
 			return nil, err
 		}
 		id, action = d.ID, "app.create"
-	} else if err := s.changeApp(ctx, id, volume != nil, func(tx *store.Tx, a *store.App) (bool, error) {
-		if err := keepsData(a, sp); err != nil {
-			return false, err
-		}
-		old := *a
-		if volume != nil {
-			if err := s.setVolume(ctx, tx, a, volume); err != nil {
-				return false, err
-			}
-		}
-		restart := apply(a) || !sameVolume(&old, a)
-		if err := s.checkChoices(ctx, tx, a, sp.Owner, false); err != nil {
-			return false, err
-		}
-		if err := s.checkChoiceRate(ctx, tx, a, sp.Owner); err != nil {
-			return false, err
-		}
-		more, _, text := s.choose(ctx, a, sp.Owner)
-		line = text
-		before, err := envOf(ctx, tx, id)
-		if err != nil {
-			return false, err
-		}
-		tokens := secretTokens(before)
-		if err := haveSecrets(sp, secrets, tokens); err != nil {
-			return false, err
-		}
-		changed, err := s.setEnv(ctx, tx, id, before, env, func(e envIn) (string, bool) {
-			_, given := secrets[e.key]
-			return tokens[e.key], e.secret && !given
-		})
-		return restart || more || changed, err
-	}); err != nil {
+	} else if err := s.changeApp(ctx, id, sp.Volume != nil, func(tx *store.Tx, a *store.App) (bool, error) { return s.applySpec(ctx, tx, a, todo) }); err != nil {
 		return nil, err
 	}
 	s.db.Audit(ctx, r.user, "", action, "app", id, "name="+sp.Name+" via=spec")
-	if line != "" {
-		s.db.Audit(ctx, r.user, "", "app.resources", "app", id, line)
+	if todo.line != "" {
+		s.db.Audit(ctx, r.user, "", "app.resources", "app", id, todo.line)
 	}
 	out, err := s.appNow(ctx, id)
 	return &response{status: 200, value: append(out, pyjson.KV{K: "created", V: created})}, err
+}
+
+// specChange is a spec that is about to be applied, with what was found out about it.
+type specChange struct {
+	spec    *spec.Spec
+	secrets map[string]string // the values that came along
+	env     []envIn
+	image   *image
+	line    string // for the audit log
+}
+
+func (c *specChange) volume() *volumeIn {
+	if c.spec.Volume == nil {
+		return nil
+	}
+	return &volumeIn{sql.NullInt64{Int64: c.spec.Volume.SizeGi, Valid: true}, c.spec.Volume.Mount}
+}
+
+// write puts the spec into the app's row and reports whether that changes the running app.
+func (c *specChange) write(a *store.App) bool {
+	old, sp := *a, c.spec
+	a.Image, a.Digest, a.RunAs, a.Port, a.WantDB, a.Engine, a.WantStorage = sp.Image, c.image.digest, c.image.uid, sp.Port, sp.DB, sp.Engine, sp.Storage
+	a.SensitivePaths, a.HealthCheck, a.HealthPath, a.HealthTimeout = sp.SensitivePaths, sp.Health, sp.HealthPath, sp.HealthTimeout
+	changed := old != *a
+	a.UpdateError = sql.NullString{}
+	return changed
+}
+
+func (c *specChange) draft() *draft {
+	d := &draft{volume: c.volume(), choices: c.spec.Owner, env: c.env}
+	c.write(&d.App)
+	d.setImage(c.image)
+	d.Name, d.AutoUpdate = c.spec.Name, true
+	return d
+}
+
+// applySpec changes an app that the caller has locked, and reports whether it has to be rendered again.
+func (s *Server) applySpec(ctx context.Context, tx *store.Tx, a *store.App, c *specChange) (bool, error) {
+	sp := c.spec
+	if err := keepsData(a, sp); err != nil {
+		return false, err
+	}
+	old := *a
+	if v := c.volume(); v != nil {
+		if err := s.setVolume(ctx, tx, a, v); err != nil {
+			return false, err
+		}
+	}
+	restart := c.write(a) || !sameVolume(&old, a)
+	if err := s.checkChoices(ctx, tx, a, sp.Owner, false); err != nil {
+		return false, err
+	}
+	if err := s.checkChoiceRate(ctx, tx, a, sp.Owner); err != nil {
+		return false, err
+	}
+	more, _, line := s.choose(ctx, a, sp.Owner)
+	c.line = line
+	before, err := envOf(ctx, tx, a.ID)
+	if err != nil {
+		return false, err
+	}
+	tokens := secretTokens(before)
+	if err := haveSecrets(sp, c.secrets, tokens); err != nil {
+		return false, err
+	}
+	changed, err := s.setEnv(ctx, tx, a.ID, before, c.env, func(e envIn) (string, bool) {
+		_, given := c.secrets[e.key]
+		return tokens[e.key], e.secret && !given
+	})
+	return restart || more || changed, err
 }
 
 // haveSecrets checks that every secret of a spec has a value, in the request or from an earlier deployment.

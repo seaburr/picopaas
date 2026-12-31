@@ -143,13 +143,26 @@ func Fill(ctx context.Context, db *store.DB, tx *store.Tx, build int64, files ma
 	if err := Write(ctx, db, tx, build, nil, changes); err != nil {
 		return err
 	}
-	l := Lay(files, floor)
+	return Lay(files, floor).write(ctx, db, tx, build, files)
+}
+
+func (l Laid) write(ctx context.Context, db *store.DB, tx *store.Tx, build int64, files map[string]string) error {
 	if l.Keep {
-		if _, err := TakeSnapshot(ctx, db, tx, build, "before_foundation", sql.NullInt64{}); err != nil {
+		if _, err := TakeSnapshot(ctx, db, tx, build, "pre_foundation", sql.NullInt64{}); err != nil {
 			return err
 		}
 	}
 	return Write(ctx, db, tx, build, files, l.Changes)
+}
+
+// Refresh gives a build the platform's own copy of the foundation again, or takes it out, and returns notes about that.
+func Refresh(ctx context.Context, db *store.DB, tx *store.Tx, build int64) ([]string, error) {
+	files, err := Files(ctx, tx, build)
+	if err != nil {
+		return nil, err
+	}
+	l := Lay(files, 0)
+	return l.Notes, l.write(ctx, db, tx, build, files)
 }
 
 // Snapshot is a restore point without its files.
@@ -482,8 +495,8 @@ func BundleOf(ctx context.Context, q store.Q, hash string) (*Bundle, error) {
 	return one(store.List(ctx, q, func(b *Bundle) []any { return []any{&b.Hash, &b.SHA256, &b.Data} }, "SELECT token_hash, sha256, `data` FROM kaisen_bundles WHERE token_hash = ?", hash))
 }
 
-// Images are a build's uploads that go with its files, with their bytes. What only the model reads isn't among them.
-func Images(ctx context.Context, q store.Q, build int64) ([]File, error) {
+// ImageFiles are a build's uploads that go with its files, with their bytes. What only the model reads isn't among them.
+func ImageFiles(ctx context.Context, q store.Q, build int64) ([]File, error) {
 	rows, err := store.List(ctx, q, func(f *File) []any { return []any{&f.Path, &f.Data} }, "SELECT path, `data` FROM kaisen_assets WHERE build_id = ? AND kind = 'asset' ORDER BY path", build)
 	out := make([]File, len(rows))
 	for i, f := range rows {
@@ -507,13 +520,23 @@ func (p *Push) fields() []any {
 	return []any{&p.ID, &p.Build, &p.Status, &p.Message, &p.Code, &p.URL, &p.PR, &p.CreatedAt, &p.FinishedAt}
 }
 
+// PushByID is one of a build's pushes, or nil.
+func PushByID(ctx context.Context, q store.Q, build, id int64) (*Push, error) {
+	return one(store.List(ctx, q, (*Push).fields, "SELECT "+pushCols+" FROM kaisen_pushes WHERE id = ? AND build_id = ?", id, build))
+}
+
+const (
+	pushCols   = "id, build_id, status, message, error_code, url, pr_url, created_at, finished_at"
+	pushCutOff = "The push was interrupted (the platform restarted). Press Push again."
+)
+
 // LatestPush is a build's newest push, or nil. One that has run for too long was cut off by a restart, and says so.
 func LatestPush(ctx context.Context, q store.Q, build int64, now time.Time) (*Push, error) {
-	p, err := one(store.List(ctx, q, (*Push).fields, "SELECT id, build_id, status, message, error_code, url, pr_url, created_at, finished_at FROM kaisen_pushes WHERE build_id = ? ORDER BY id DESC LIMIT 1", build))
+	p, err := one(store.List(ctx, q, (*Push).fields, "SELECT "+pushCols+" FROM kaisen_pushes WHERE build_id = ? ORDER BY id DESC LIMIT 1", build))
 	if p != nil && p.Status == "running" && p.CreatedAt.Before(now.Add(-pushStale)) {
 		text := func(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }
 		p.Status, p.Code, p.FinishedAt = "error", text("interrupted"), store.At(now)
-		p.Message = text("The push was interrupted (the platform restarted). Press Push again.")
+		p.Message = text(pushCutOff)
 	}
 	return p, err
 }
@@ -552,11 +575,7 @@ func (o *Output) Save(ctx context.Context, q store.Q, build int64) error {
 
 // View is what members see of it.
 func (o *Output) View(s *Settings, box *fernet.Box) pyjson.Obj {
-	own := reveal(box, o.Token)
-	token := own
-	if o.Auth != "build" {
-		token = s.Token
-	}
+	own, token := reveal(box, o.Token), o.TokenFor(s, box)
 	return pyjson.Obj{{K: "mode", V: o.Mode}, {K: "repo", V: o.Repo}, {K: "branch", V: o.Branch}, {K: "push_on_finish", V: o.PushDone}, {K: "open_pr", V: o.OpenPR}, {K: "auth", V: o.Auth},
 		{K: "token", V: SecretView(own)}, {K: "project_token_set", V: s.Token != ""}, {K: "can_push", V: o.Mode == "github" && o.Repo != "" && token != ""}}
 }

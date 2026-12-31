@@ -185,3 +185,6 @@ func Blocks(msg pyjson.Obj) []pyjson.Obj {
 	}
 	return out
 }
+
+// Clip is the first n characters of a text.
+func Clip(s string, n int) string { return clip(s, n, "") }

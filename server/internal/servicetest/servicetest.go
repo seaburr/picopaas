@@ -4,6 +4,7 @@
 package servicetest
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -23,10 +24,21 @@ import (
 	"github.com/seaburr/picopaas/server/internal/backup"
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
+	"github.com/seaburr/picopaas/server/internal/kaisen"
 	"github.com/seaburr/picopaas/server/internal/kube/kubetest"
 	"github.com/seaburr/picopaas/server/internal/notify"
 	"github.com/seaburr/picopaas/server/internal/objectstore"
 )
+
+// Picture is a file that the image service knows, and what it makes of it.
+type Picture struct {
+	Name          string
+	Input, Data   []byte
+	MIME          string
+	Width, Height *int64
+	Notes         []string
+	Code, Text    string // why it refuses this one
+}
 
 // Services are a database server and an object store. They note each call that changes something.
 type Services struct {
@@ -38,6 +50,8 @@ type Services struct {
 	Names   map[string][]string         // addresses, by host
 	Refused map[string]string           // why a database server refuses us, by host
 	Answers map[string]int              // statuses of notification channels by path, instead of 200; below 100 nothing answers
+
+	Pictures []Picture
 
 	Posted  []byte            `json:"-"` // the last message to a notification channel
 	Headers map[string]string `json:"-"`
@@ -116,6 +130,20 @@ func (r signer) DeleteExports(_ context.Context, keys []string) error {
 		}
 	}
 	return r.s.change("delete_exports", 0, strings.Join(keys, " "))
+}
+
+// Process writes a picture anew, as the image service did when parity/services.json was made.
+func (s *Services) Process(_ context.Context, data []byte, _ string) (*kaisen.Image, error) {
+	for _, p := range s.Pictures {
+		if !bytes.Equal(p.Input, data) {
+			continue
+		}
+		if p.Code != "" {
+			return nil, &kaisen.ImageError{Code: p.Code, Text: p.Text}
+		}
+		return &kaisen.Image{MIME: p.MIME, Data: p.Data, Width: p.Width, Height: p.Height, Notes: p.Notes}, nil
+	}
+	return nil, &kaisen.ImageError{Code: "corrupt", Text: "That image couldn't be read. It may be damaged; try exporting it again."}
 }
 
 // Notify delivers notifications. A call is "post", 0 and the address, with the signature's header if there is one.

@@ -23,6 +23,7 @@ const (
 	KeyHourWindow      = 60 * 60
 	InvalidKeyRetain   = 60 * 60
 	InviteAcceptWindow = 60 * 60
+	KaisenUploadMax    = 30 // uploads per hour, refused ones too, for each user, project and address
 	RootKeyWindow      = 15 * 60
 	RootKeyMin         = 32
 
@@ -94,7 +95,10 @@ type Config struct {
 	BackupPerApp, BackupTotal, BackupOverride    int
 	BackupExportsPerHour                         int
 	KaisenEnabled, KaisenUploads, KaisenWebBlock bool
-	KaisenBuildsMax, KaisenBundleMax             int // builds in a project, downloads of code from one address per hour
+	KaisenBuildsMax, KaisenBundleMax             int    // builds in a project, downloads of code from one address per hour
+	KaisenImages                                 string // address of the image service
+	KaisenRuntime                                string // the image that previews run on; empty means there are none
+	KaisenImproveMax                             int    // presses of Improve brief in an hour, for each user
 	PublicPagesIndexable, HolidaySnow            bool
 	ProjectAppLimit, MaxProjectsPerUser          int
 	MaxProjectMembers, MaxPendingInvites         int
@@ -191,6 +195,9 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	c.ProjectAppLimit, c.MaxProjectsPerUser = num("PROJECT_DEFAULT_APP_LIMIT", 3), num("MAX_PROJECTS_PER_USER", 5)
 	c.MaxProjectMembers, c.MaxPendingInvites = num("MAX_PROJECT_MEMBERS", 10), num("MAX_PENDING_INVITES_PER_PROJECT", 20)
+	c.KaisenRuntime = strings.TrimSpace(getenv("KAISEN_RUNTIME_IMAGE"))
+	c.KaisenImproveMax = num("KAISEN_IMPROVE_RATE_MAX", 10)
+	c.KaisenImages = strings.TrimRight(cmp.Or(getenv("KAISEN_IMGPROC_URL"), "http://kaisen-imgproc:8080"), "/")
 	c.KaisenBuildsMax, c.KaisenBundleMax = num("KAISEN_MAX_BUILDS_PER_PROJECT", 20), num("KAISEN_BUNDLE_FETCH_MAX", 120)
 	c.InviteAcceptMax, c.RootKeyMaxFails = num("INVITE_ACCEPT_MAX", 20), num("ROOT_KEY_MAX_FAILS", 5)
 	c.OwnerChangesPerHour = num("OWNER_RESOURCE_CHANGES_PER_HOUR", 12)

@@ -90,37 +90,47 @@ var bodies = map[string]string{
 	"PUT /kaisen/builds/{build_id}/secrets/{name}":          `{"value":"not-the-password"}`,
 	"PUT /kaisen/builds/{build_id}/output":                  `{"mode":"github","repo":"a/b","branch":"main","push_on_finish":true,"open_pr":false,"auth":"build","github_token":"not-a-token"}`,
 	"PUT /kaisen/builds/{build_id}/browser-errors":          `{"enabled":true}`,
+	"POST /kaisen/builds/{build_id}/uploads":                "a text", // any bytes will do for these two
+	"PUT /kaisen/builds/{build_id}/uploads/{upload_id}":     "a text",
+	"PATCH /kaisen/builds/{build_id}/uploads/{upload_id}":   `{"description":"A logo"}`,
+	"PUT /admin/projects/{project_id}/kaisen-uploads":       `{"enabled":true}`,
+	"POST /kaisen/improve-brief":                            `{"project_id":50,"brief":"Tea."}`,
 }
 
 // queries are the query parameters each route reads.
 var queries = map[string][]string{
-	"GET /apps":                               {"project_id"},
-	"GET /admin/projects":                     {"q", "limit", "offset", "include_personal"},
-	"GET /admin/audit":                        {"limit"},
-	"GET /admin/audit/export":                 {"format"},
-	"POST /admin/users/{user_id}/suspend-all": {"dry_run"},
-	"GET /apps/{app_id}/logs":                 {"tail", "pod"},
-	"GET /apps/{app_id}/pods/{pod}/events":    {"format"},
-	"GET /apps/{app_id}/jobs/{job_id}/logs":   {"tail"},
-	"GET /apps/{app_id}/runs/{run_id}/logs":   {"tail"},
-	"GET /admin/security-alerts":              {"status"},
-	"GET /admin/health/backups":               {"days"},
-	"GET /admin/abuse/apps":                   {"status"},
-	"GET /projects/{project_id}/kaisen/spend": {"window"},
-	"GET /kaisen/spend":                       {"project_id"},
-	"GET /kaisen/builds":                      {"project_id"},
-	"DELETE /kaisen/builds/{build_id}":        {"delete_app"},
-	"GET /admin/health/logs":                  {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
-	"GET /admin/health/logs/download":         {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
+	"GET /apps":                                                  {"project_id"},
+	"GET /admin/projects":                                        {"q", "limit", "offset", "include_personal"},
+	"GET /admin/audit":                                           {"limit"},
+	"GET /admin/audit/export":                                    {"format"},
+	"POST /admin/users/{user_id}/suspend-all":                    {"dry_run"},
+	"GET /apps/{app_id}/logs":                                    {"tail", "pod"},
+	"GET /apps/{app_id}/pods/{pod}/events":                       {"format"},
+	"GET /apps/{app_id}/jobs/{job_id}/logs":                      {"tail"},
+	"GET /apps/{app_id}/runs/{run_id}/logs":                      {"tail"},
+	"GET /admin/security-alerts":                                 {"status"},
+	"GET /admin/health/backups":                                  {"days"},
+	"GET /admin/abuse/apps":                                      {"status"},
+	"GET /projects/{project_id}/kaisen/spend":                    {"window"},
+	"GET /kaisen/spend":                                          {"project_id"},
+	"GET /kaisen/builds":                                         {"project_id"},
+	"DELETE /kaisen/builds/{build_id}":                           {"delete_app"},
+	"POST /kaisen/builds/{build_id}/uploads":                     {"kind", "description", "filename"},
+	"PUT /kaisen/builds/{build_id}/uploads/{upload_id}":          {"description", "filename"},
+	"GET /admin/kaisen/uploads":                                  {"sha256", "build_id", "limit"},
+	"DELETE /admin/kaisen/builds/{build_id}/uploads/{upload_id}": {"reason", "suspend_app"},
+	"GET /admin/health/logs":                                     {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
+	"GET /admin/health/logs/download":                            {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
 }
 
 const oneLog = "namespace=traefik&pod=t-0&container=traefik"
 
 // needed are the query parameters without which a route does nothing. A later one of the same name counts.
-var needed = map[string]string{"GET /admin/health/logs": oneLog + "&", "GET /admin/health/logs/download": oneLog + "&"}
+var needed = map[string]string{"GET /admin/health/logs": oneLog + "&", "GET /admin/health/logs/download": oneLog + "&",
+	"POST /kaisen/builds/{build_id}/uploads": "kind=reference&filename=a.txt&", "DELETE /admin/kaisen/builds/{build_id}/uploads/{upload_id}": "reason=x&"}
 
 var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": hookToken, "{job_id}": "1", "{run_id}": "1", "{channel_id}": "2", "{event_id}": "1", "{kind}": "event", "{pod}": "web", "{alert_id}": "1", "{server_id}": "1", "{set_id}": "1", "{export_id}": "3",
-	"{build_id}": "1", "{item_id}": "1", "{snapshot_id}": "1", "{name}": "TOKEN", "{path:path}": "index.html"}
+	"{build_id}": "1", "{item_id}": "1", "{snapshot_id}": "1", "{upload_id}": "1", "{push_id}": "1", "{what}": "github", "{name}": "TOKEN", "{path:path}": "index.html"}
 
 func fillPath(path string) string {
 	for k, v := range ids {
@@ -330,7 +340,11 @@ func attackRoutes(t *testing.T, routes []route) {
 				a.ready()
 				a.send(name+" as "+q, r.method, fillPath(r.path)+"?"+needed[route]+q+"="+escape(p), body, as...)
 			}
-			if body != "" {
+			if body != "" && !r.json { // a file
+				a.ready()
+				a.send(name+" as the file", r.method, fillPath(r.path)+"?"+needed[route], p, as...)
+			}
+			if r.json {
 				for _, b := range attacked(t, body, p) {
 					a.ready()
 					a.send(name+" in "+b, r.method, fillPath(r.path), b, as...)

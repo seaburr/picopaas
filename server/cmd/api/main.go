@@ -55,12 +55,12 @@ func run(addr, static string) error {
 	if err != nil {
 		return err
 	}
-	deps, cluster, err := services(cfg)
+	deps, out, err := services(cfg)
 	if err != nil {
 		return err
 	}
 	work := reconciler.New(cfg, db, box, deps)
-	api, err := httpapi.New(cfg, db, root, work, cluster)
+	api, err := httpapi.New(cfg, db, root, work, out)
 	if err != nil {
 		return err
 	}
