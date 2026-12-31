@@ -135,29 +135,32 @@ in a query string weren't replaced as Python does, and the email check accepted 
 The `go-server` and `go-parity` jobs in `ci.yml` run all of this. [go-guide.md](go-guide.md) explains the
 code, the packages and the migration plan.
 
-## Measurements (2026-12-29)
+## Measurements (2026-12-30)
 
-`server/parity/bench.py`: Linux containers on an Apple silicon laptop, 1 CPU and 384 MB each (production's limits), one
-server at a time, same local MySQL 8.4 and rows. Two runs agreed; this is the first.
+`server/parity/bench.py`: Linux containers on an Apple silicon laptop, 1 CPU and 384 MB each, one server at a time, same local
+MySQL 8.4 and rows. The Go server had 184 of the 209 routes and the reconciler, alerts and backups. Two runs agreed; this is
+the first.
 
 | | Python | Go |
 |---|---|---|
-| Idle memory | 99 MB | 5 MB |
-| Highest memory after a load case | 131 MB | 10 MB |
-| Start to first answer | 0.99 s | 0.32 s |
-| Image on disk | 771 MB | 18 MB |
-| `/auth/me`, one connection, median | 1.66 ms | 0.24 ms |
-| `/auth/me`, one connection, CPU per request | 1.72 ms | 0.15 ms |
-| `/auth/me`, 32 connections | 521 req/s | 12,134 req/s |
-| `/auth/me`, 32 connections, median / p95 | 58 / 144 ms | 1.5 / 3.4 ms |
-| Login (bcrypt) CPU | 220 ms | 201 ms |
+| Idle memory | 99 MB | 7 MB |
+| Highest memory after a load case | 145 MB | 12 MB |
+| Start to first answer | 0.96 s | 0.32 s |
+| Image on disk | 758 MB | 29 MB |
+| `/auth/me`, one connection, median | 1.67 ms | 0.25 ms |
+| `/auth/me`, 32 connections | 508 req/s | 10,891 req/s |
+| `/auth/me`, 32 connections, median / p95 | 58 / 154 ms | 1.5 / 3.7 ms |
+| List of 25 apps, one connection, median | 7.3 ms | 1.5 ms |
+| List of 25 apps, 32 connections | 125 req/s | 876 req/s |
+| List of 25 apps, CPU per request | 7.1 ms | 1.2 ms |
+| Login (bcrypt) CPU | 242 ms | 202 ms |
 
 How to read them:
 
-- The Python process carries the whole platform; the Go one carries this slice. A separate Go program with the
-  Kubernetes, S3 and Anthropic SDKs linked in idled at 7 MB with a 29 MB binary, so a full server should stay far below
-  Python, but its real working memory isn't known until it exists. The Go image also lacks the frontend files.
+- On December 29, with only the login routes, Go idled at 5 MB and served 12,134 `/auth/me` requests per second. Porting most
+  of the platform cost little.
+- Kaisen's worker isn't ported, and the reconciler didn't run during the test on either side. The Go image also lacks the
+  frontend files, and Go doesn't compress answers yet, so the load tool doesn't ask for that.
 - Login gains almost nothing: the cost is bcrypt, by design.
 - MySQL was next door. In production each query also pays a network round trip that no language removes.
-- The Kaisen worker mostly waits on the Anthropic API and wasn't measured.
-- Production CPU, memory and traffic weren't checked in this pass.
+- Production runs the Python server, and its CPU, memory and traffic weren't part of this.
