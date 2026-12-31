@@ -166,6 +166,23 @@ def test_restore_refused_while_a_run_is_active(built):
     assert _files(bid) == V2 and len(_snaps(bid)) == 1 and _audit("kaisen.restore") == []
 
 
+def test_uploads_and_env_files_do_not_count_as_changes_since_the_deploy(built):
+    from app.kaisen import httptool
+    from app.kaisen.models import KaisenAsset
+    a, _, _, _, bid = built
+    s = db()
+    s.add(KaisenAsset(build_id=bid, kind="asset", path="uploads/x.png", mime="image/png", ext="png", size=1, sha256="a" * 64,
+                      orig_sha256="b" * 64, data=b"x"))
+    s.commit()
+    _set_files(bid, {**V2, ".env": "A=1"})  # an old build can have one; it never reaches the bundle
+    assert a.post(f"/kaisen/builds/{bid}/deploy").status_code == 200
+    s.expire_all()
+    assert httptool.files_changed(s, s.get(KaisenBuild, bid)) is False
+    _set_files(bid, {**V2, "more.py": "x = 1"})
+    s.expire_all()
+    assert httptool.files_changed(s, s.get(KaisenBuild, bid)) is True
+
+
 def test_restore_marks_preview_stale_and_next_deploy_builds_a_new_bundle(built):
     from app.kaisen import httptool
     from app.kaisen.models import KaisenBundle

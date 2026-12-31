@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 from app import config
 from . import appfoundation, deploy
 from .models import KaisenBuild, KaisenBundle, KaisenFile, KaisenRun
-from .paths import ToolError
+from .paths import ToolError, is_reserved_upload_path, is_secret_file
 
 _HEADER_NAME = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 _FORBIDDEN_HEADERS = {"host", "content-length", "transfer-encoding", "connection"}
@@ -60,7 +60,7 @@ def validate(inp) -> tuple[str, str, bytes | None, dict[str, str]]:
         raise ToolError(f"too many headers (max {config.KAISEN_HTTP_HEADERS_MAX})")
     headers: dict[str, str] = {}
     for name, value in raw.items():
-        if not isinstance(name, str) or not _HEADER_NAME.match(name):
+        if not isinstance(name, str) or not _HEADER_NAME.fullmatch(name):
             raise ToolError("header names may only use letters, digits and '-' (1-64 characters)")
         low = name.lower()
         if low in _FORBIDDEN_HEADERS or low.startswith("x-forwarded"):
@@ -164,6 +164,8 @@ def files_changed(s: Session, b: KaisenBuild) -> bool:
     deployed = {}
 
     def counts(path: str) -> bool:  # notes, plan and README edits do not change what runs
+        if is_reserved_upload_path(path) or is_secret_file(path):  # only one of the two sides has these
+            return False
         name = path.upper()
         notes = "/" not in path and any(
             name == p or (name.startswith(p) and name.endswith((".MD", ".TXT", ".RST"))) for p in config.KAISEN_STALE_IGNORE_PREFIXES)
