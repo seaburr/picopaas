@@ -29,6 +29,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/objectstore"
 	"github.com/seaburr/picopaas/server/internal/registry"
 	"github.com/seaburr/picopaas/server/internal/resources"
+	"github.com/seaburr/picopaas/server/internal/safely"
 	"github.com/seaburr/picopaas/server/internal/settings"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
@@ -156,7 +157,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if t := a.RetryAt(); !t.Valid || !time.Now().Before(t.Time) {
 			waiting = append(waiting, a)
 		} else if r.recovered(ctx, a) {
-			r.note(ctx, a.ID, "clearing the error", r.clear(ctx, a.ID))
+			r.try(ctx, a.ID, "clearing the error", func() error { return r.clear(ctx, a.ID) })
 		}
 	}
 	jobs, err := store.WithJobs(ctx, r.db)
@@ -164,7 +165,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		return err
 	}
 	for _, a := range waiting {
-		r.note(ctx, a.ID, "deploying", r.deploy(ctx, a.ID, jobs[a.ID]))
+		r.try(ctx, a.ID, "deploying", func() error { return r.deploy(ctx, a.ID, jobs[a.ID]) })
 	}
 	return errors.Join(r.sweep(ctx, jobs), r.syncAll(ctx), r.builds(ctx), r.remove(ctx), ctx.Err())
 }
@@ -173,6 +174,11 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 func (r *Reconciler) builds(ctx context.Context) error {
 	now := time.Now()
 	return errors.Join(kaisen.KeepLogs(ctx, r.db, r.box, r.Kube, []string{r.cfg.SecretKey, r.cfg.FernetKey}, now), kaisen.Sweep(ctx, r.db, r.cfg.Patience, now))
+}
+
+// try does something for one app. Whatever goes wrong with it, the others get their turn.
+func (r *Reconciler) try(ctx context.Context, app int64, doing string, fn func() error) {
+	r.note(ctx, app, doing, safely.Do(fn))
 }
 
 func (r *Reconciler) note(ctx context.Context, app int64, doing string, err error) {
@@ -480,7 +486,7 @@ func (r *Reconciler) sweep(ctx context.Context, jobs map[int64]bool) error {
 	}
 	for _, d := range all {
 		// without its namespace, in a new cluster for example, an app needs everything again
-		r.note(ctx, d.ID, "sweeping", r.look(ctx, d, jobs[d.ID], err == nil && !there[manifests.Name(d.ID)]))
+		r.try(ctx, d.ID, "sweeping", func() error { return r.look(ctx, d, jobs[d.ID], err == nil && !there[manifests.Name(d.ID)]) })
 	}
 	for _, d := range all {
 		if r.volume(d.App) != nil && d.VolumePhase.String != "Bound" { // that takes until the first pod is placed
@@ -577,7 +583,7 @@ func (r *Reconciler) remove(ctx context.Context) error {
 		return err
 	}
 	for _, d := range all {
-		r.note(ctx, d.ID, "deleting", r.delete(ctx, d))
+		r.try(ctx, d.ID, "deleting", func() error { return r.delete(ctx, d) })
 	}
 	return nil
 }

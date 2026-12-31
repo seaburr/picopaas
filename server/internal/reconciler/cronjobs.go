@@ -53,7 +53,7 @@ func (r *Reconciler) syncAll(ctx context.Context) error {
 		return err
 	}
 	for _, a := range apps {
-		r.note(ctx, a.ID, "syncing jobs", r.SyncJobs(ctx, a.ID))
+		r.try(ctx, a.ID, "syncing jobs", func() error { return r.SyncJobs(ctx, a.ID) })
 	}
 	active, err := store.ActiveRuns(ctx, r.db)
 	if err != nil {

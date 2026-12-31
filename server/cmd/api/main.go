@@ -145,7 +145,7 @@ func run(addr, static, docs string, worker bool) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: handler(api, builder), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	srv := &http.Server{Handler: handler(api, builder), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(at) }()
 	slog.Info("listening", "addr", at.Addr().String()) // with port 0, this is the one that was free

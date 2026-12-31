@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/pyjson"
+	"github.com/seaburr/picopaas/server/internal/safely"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
 
@@ -198,7 +199,11 @@ func (r *Run) limit(ctx context.Context, q store.Q, set *Settings, now time.Time
 
 // do runs the step. An error is the platform's own trouble: the run stays as it is, and the worker tries again.
 func (s *step) do(ctx context.Context) error {
-	err := s.turns(ctx)
+	err := safely.Do(func() error { return s.turns(ctx) })
+	var bug *safely.Panicked
+	if errors.As(err, &bug) { // it would happen again
+		err = crash("Kaisen ran into a bug of its own. Resume to retry.")
+	}
 	var h *halt
 	var late stuck
 	switch {

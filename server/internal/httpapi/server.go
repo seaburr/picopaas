@@ -423,13 +423,18 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 // serve runs one route in FastAPI's order: parse the JSON, then the guard, then the handler (which validates fields).
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, rt *route, params map[string]string) {
 	req := &request{Request: r, header: w.Header(), params: params}
+	allowed := func() error { return s.authorize(req, rt.guard) }
 	if rt.json {
-		if err := req.readJSON(); err != nil {
+		allowed = sync.OnceValue(allowed)
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTime))
+		err := req.readJSON(rt.guard, allowed)
+		if err != nil {
 			s.writeError(w, err)
 			return
 		}
+		_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 	}
-	if err := s.authorize(req, rt.guard); err != nil {
+	if err := allowed(); err != nil {
 		s.writeError(w, err)
 		return
 	}
@@ -441,8 +446,32 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, rt *route, params
 	s.write(w, resp)
 }
 
-func (r *request) readJSON() error {
-	data, err := io.ReadAll(r.Body)
+const (
+	tooLong  = "The request is too large."
+	openBody = 64 << 10 // bytes that anybody may send
+	mostBody = 4 << 20  // and somebody who may use the route
+	bodyTime = 30 * time.Second
+)
+
+// readJSON reads the body. A long one has to wait until allowed has said yes (K258).
+func (r *request) readJSON(g guard, allowed func() error) error {
+	data, err := io.ReadAll(io.LimitReader(r.Body, openBody+1))
+	if len(data) > openBody && err == nil {
+		if g == public || g == kaisenOpen || g == rootKey {
+			return fail(413, tooLong)
+		}
+		if err := allowed(); err != nil {
+			return err
+		}
+		if r.ContentLength > mostBody {
+			return fail(413, tooLong)
+		}
+		var rest []byte
+		rest, err = io.ReadAll(io.LimitReader(r.Body, mostBody-openBody))
+		if data = append(data, rest...); len(data) > mostBody {
+			return fail(413, tooLong)
+		}
+	}
 	if err != nil {
 		return fail(400, "There was an error parsing the body")
 	}

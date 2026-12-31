@@ -62,6 +62,7 @@ NOT_HERE = {
     "test_storage_rotation_commit_and_discard_both_fail_old_key_still_valid": COMMIT,
     "test_a_garbage_content_length_is_a_400": "httpx refuses to send that, and a real server refuses it before the app sees it",
     "test_presign_rate_limit_window_slides": "sets Python's clock; TestLinkLimit covers it",
+    "test_body_limit": "Go asks who it is before it reads a long body; TestLongBodies covers it",
     "test_suspension_during_an_image_check_stays": "Go refuses the change with a 403 then; TestImageRaces covers it",
     "test_hostname_reservation_race_is_409": "patches SQLAlchemy; TestHostnameTaken covers it",
     "test_released_reserved_label_is_404_not_503": CACHE,
@@ -89,6 +90,8 @@ class Go:
                 continue
             if f'"{k}"' not in CONFIG_GO:
                 pytest.skip(f"go: config.{k} isn't an environment variable of the Go server")
+            if isinstance(v, float) and isinstance(was, int):
+                pytest.skip(f"go: config.{k} is a whole number outside tests; the Go worker's own tests cover this")
             out[k] = ("1" if v else "0") if isinstance(v, bool) else ",".join(v) if isinstance(v, (tuple, list)) else str(v)
         return out
 

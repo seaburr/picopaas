@@ -677,6 +677,20 @@ func TestImageChangedMeanwhile(t *testing.T) {
 	p.status("running")
 }
 
+// An app that brings a bug to light doesn't keep the others from being deployed.
+func TestOneBadApp(t *testing.T) {
+	t.Parallel()
+	p := setup(t)
+	p.app(1, "pending", map[string]string{"want_db": "TRUE"})
+	p.app(2, "pending", nil)
+	p.hook = func(string, int64) { panic("a bug") }
+	p.pass()
+	if p.kube.Get(strings.ReplaceAll(deployment, "app-1", "app-2")) == nil {
+		t.Error("the second app isn't deployed")
+	}
+	p.status("pending")
+}
+
 func TestEvents(t *testing.T) {
 	t.Parallel()
 	p := setup(t)

@@ -13,6 +13,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/manifests"
 	"github.com/seaburr/picopaas/server/internal/pyjson"
 	"github.com/seaburr/picopaas/server/internal/pyval"
+	"github.com/seaburr/picopaas/server/internal/safely"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
 
@@ -82,7 +83,11 @@ func (l *logReader) read(ctx context.Context, c Cluster, k logKey) (logs *kube.L
 			defer func() { <-l.slots }()
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), logReadMax)
 			defer cancel()
-			logs, err := c.PodLogs(ctx, k.namespace, k.tail, k.pod)
+			var logs *kube.Logs
+			err := safely.Do(func() (err error) { // what apps write is in there
+				logs, err = c.PodLogs(ctx, k.namespace, k.tail, k.pod)
+				return err
+			})
 			if err == nil {
 				l.keep(k, logs)
 			}

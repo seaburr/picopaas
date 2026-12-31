@@ -226,6 +226,9 @@ func (s *Server) routeHost(w http.ResponseWriter, r *http.Request, host string, 
 
 // isSuspended is cached for about 10 s: a suspended app's visitors must not become a query each.
 func (s *Server) isSuspended(r *http.Request, host string) bool {
+	if len(host) > 253 { // no name of a host
+		return false
+	}
 	s.mu.Lock()
 	hit, ok := s.suspended[host]
 	s.mu.Unlock()

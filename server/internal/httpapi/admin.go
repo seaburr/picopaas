@@ -283,7 +283,7 @@ func resetEmail(r *request) (string, error) {
 		}
 		return &Error{Status: 422, List: out}
 	}
-	err := r.readJSON()
+	err := r.readJSON(rootKey, nil)
 	if errs, ok := err.(pyval.Errors); ok {
 		if r.blank {
 			return "", nil

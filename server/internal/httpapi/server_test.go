@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -195,6 +196,32 @@ func (c *client) signup(email string) string {
 	c.t.Helper()
 	w := c.want(201, c.do("POST", "/auth/register", `{"email":"`+email+`","password":"not-the-password","accept_terms":true}`))
 	return strings.Split(w.Header().Get("Set-Cookie"), ";")[0]
+}
+
+// How much is read depends on who sends it (K258).
+func TestLongBodies(t *testing.T) {
+	c := start(t, nil)
+	mine := c.signup("a@example.com")
+	pad := func(n int) string { return "{}" + strings.Repeat(" ", n-2) }
+	for _, x := range []struct {
+		path   string
+		size   int
+		cookie string
+		want   int
+	}{
+		{"/auth/login", openBody, "", 422}, {"/auth/login", openBody + 1, "", 413}, {"/auth/login", openBody + 1, mine, 413}, {"/root/admin-reset", openBody + 1, "", 404},
+		{"/apps", openBody, "", 401}, {"/apps", mostBody + 1, "", 401}, {"/apps", mostBody, mine, 422}, {"/apps", mostBody + 1, mine, 413},
+	} {
+		if w := c.do("POST", x.path, pad(x.size), "Cookie", x.cookie); w.Code != x.want {
+			t.Errorf("%d bytes to %s: %d, want %d: %s", x.size, x.path, w.Code, x.want, w.Body)
+		}
+	}
+	// without a Content-Length
+	r := httptest.NewRequest("POST", "http://localhost/apps", struct{ io.Reader }{strings.NewReader(pad(mostBody + 1))})
+	r.Header.Set("Cookie", mine)
+	w := httptest.NewRecorder()
+	c.api.ServeHTTP(w, r)
+	c.want(413, w)
 }
 
 func (c *client) exec(q string, args ...any) {

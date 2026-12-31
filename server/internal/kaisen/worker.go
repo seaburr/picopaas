@@ -14,6 +14,7 @@ import (
 
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/fernet"
+	"github.com/seaburr/picopaas/server/internal/safely"
 	"github.com/seaburr/picopaas/server/internal/settings"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
@@ -189,7 +190,10 @@ func (w *Worker) Pass(ctx context.Context) (busy bool) {
 			slog.Error("runs that hang can't be found", "error", err)
 		}
 	}
-	busy, err := w.Step(ctx)
+	err := safely.Do(func() (err error) {
+		busy, err = w.Step(ctx)
+		return err
+	})
 	if err != nil && ctx.Err() == nil {
 		slog.Error("a step failed", "error", err)
 		busy = false

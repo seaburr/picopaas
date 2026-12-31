@@ -564,6 +564,16 @@ func TestHeartbeat(t *testing.T) {
 }
 
 // A pass keeps going whatever fails.
+// A bug that a run brings to light ends that run. The worker, which would only take it up again, goes on.
+func TestWorkerSurvives(t *testing.T) {
+	b := newBench(t, func(*bench, int, *Talk) *Reply { panic("a bug") })
+	b.Pass(t.Context())
+	b.ended("error", "Kaisen ran into a bug of its own. Resume to retry.")
+	if b.Pass(t.Context()) {
+		t.Error("it's tried again")
+	}
+}
+
 func TestPass(t *testing.T) {
 	b := newBench(t, func(*bench, int, *Talk) *Reply { return calls("finish", in("summary", "Done.")) })
 	if !b.Pass(t.Context()) || b.Pass(t.Context()) {
