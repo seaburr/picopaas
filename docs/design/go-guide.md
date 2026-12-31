@@ -84,7 +84,7 @@ There's no ORM on purpose. The queries are few and must match Python's exactly, 
 compare than an ORM's output. `fernet` and `pyjson` are ours because their output must stay readable by the Python server.
 Golden files made by Python check both.
 
-`kube` and `s3` are ours because the server needs little of either: about a dozen kinds of Kubernetes objects and six S3 calls.
+`kube` and `s3` are ours because the server needs little of either: about a dozen kinds of Kubernetes objects and nine S3 calls.
 The official libraries (`client-go`, `aws-sdk-go-v2`) would add dozens of packages to review and update for that. The cost is
 that a new kind of call has to be written here. `s3` is checked against URLs that boto3 signed and a real Garage; `kube`
 against what Python's client made of the same objects, and once by hand against a real cluster (k3s).

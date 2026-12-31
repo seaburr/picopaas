@@ -57,6 +57,10 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 - **Slice 7a:** security alerts and the abuse pages, database servers with their login check, and the platform's own logs. The
   reconciler now also measures what apps use and send, follows their network flows, and checks the alert rules.
   `server/parity/alerts.py` gives both servers the same random history and compares the alerts.
+- **Slice 7b:** the backup engine, with no routes yet: scheduled backups of databases, buckets and volumes, retention, restores,
+  downloads, deletions, the last backup of a deleted app, the platform's own database, and the sweep that cleans up after a
+  crash. `server/parity/backups.py` plays the same random weeks on both servers and compares the rows, every answer, and
+  everything sent to the cluster and the bucket, down to each job's manifests.
 
 `server/parity/reconcile.py` gives both reconcilers the same random apps, cluster and failures, and compares the rows, the
 cluster's objects and every call after each step. It's part of `server/parity/run.sh`.
@@ -67,7 +71,7 @@ cluster's objects and every call after each step. It's part of `server/parity/ru
 
 In this order, because each step needs the one before it:
 
-1. Slice 7b: backups, the health page, and the advice pages that look at all of it.
+1. Slice 7c: the routes for backups, the health page, and the advice pages that look at all of it.
 2. Kaisen: API, worker, builder, packages, uploads, foundation.
 3. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
 
