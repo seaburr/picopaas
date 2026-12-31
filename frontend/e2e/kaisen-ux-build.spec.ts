@@ -115,7 +115,7 @@ test('cap-hit build offers exactly one Resume, in the conversation by the run', 
   await expect(page.getByText('Use Resume in the conversation')).toBeVisible()
 })
 
-for (const reason of ['starter_gone', 'project_suspended']) {
+for (const reason of ['starter_gone', 'suspended']) {
   test(`no Resume when the run failed with ${reason}`, async ({ page }) => {
     await login(page)
     await stub(page, build([run(1, { status: 'error', summary: null, error: 'Cannot continue.', error_reason: reason })], { status: 'error' }))

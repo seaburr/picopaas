@@ -2011,11 +2011,12 @@ def kaisen_steps():
     yield sql("a page again", "UPDATE kaisen_files SET path = 'index.html' WHERE build_id = {{dep}} AND path = '.env'")
     yield "deploy a stopped preview", "POST", D + "/deploy", None, B, None
     yield sql("it runs", "UPDATE apps SET status = 'running', suspended_via = NULL WHERE id = {{depapp}}")
-    yield sql("another creator", "UPDATE kaisen_builds SET created_by = 3 WHERE id = {{dep}}")
+    yield sql("a third person", "INSERT INTO users (id, email, password_hash, role, status, app_limit, created_at) VALUES (903, 'three@example.com', 'x', 'user', 'active', 5, '2026-01-01 00:00:00')")
+    yield sql("another creator", "UPDATE kaisen_builds SET created_by = 903 WHERE id = {{dep}}")
     yield "a creator who isn't a member", "POST", D + "/deploy", None, B, None
-    yield sql("the creator is stopped", "UPDATE users SET status = 'disabled' WHERE id = 3")
+    yield sql("the creator is stopped", "UPDATE users SET status = 'disabled' WHERE id = 903")
     yield "a creator who is stopped", "POST", D + "/deploy", None, B, None
-    yield sql("the creator is back", "UPDATE users SET status = 'active' WHERE id = 3")
+    yield sql("the creator is back", "UPDATE users SET status = 'active' WHERE id = 903")
     yield sql("the creator again", "UPDATE kaisen_builds SET created_by = 2 WHERE id = {{dep}}")
     yield sql("the app moves", "UPDATE apps SET project_id = {{money}} WHERE id = {{depapp}}")
     yield "a new app after a move", "POST", D + "/deploy", None, B, None
@@ -2241,6 +2242,17 @@ def record(name, method, path, body, headers, save, want):
                      "headers": headers or {}, "save": save, "want": want})
 
 
+def in_order(asked):
+    """The requests, with the files of each push sorted: the order in which Python sends them is up to the database."""
+    out = []
+    for blob, some in itertools.groupby(asked, lambda q: q["path"].endswith("/git/blobs")):
+        out += sorted(some, key=str) if blob else some
+    for q in out:
+        if q["path"].endswith("/git/trees") and isinstance(q["body"], dict):
+            q["body"]["tree"] = sorted(q["body"]["tree"], key=str)
+    return out
+
+
 def main():
     py, go = Side("python", sys.argv[1], sys.argv[3]), Side("go", sys.argv[2], sys.argv[4])
     total = bad = 0
@@ -2273,7 +2285,7 @@ def main():
             bad += 1
             print(f"DIFF in the cluster: {path}\n     python {str(a.get(path))[:900]}\n     go     {str(b.get(path))[:900]}")
     # what GitHub and the model were asked, but for a connection that breaks: Go's client repeats a GET by itself then
-    a, b = ([q for q in json.loads(urlopen(os.environ[k] + "/asked").read()) if "/me/hangup" not in q["path"]] for k in ("PY_CLUSTER", "GO_CLUSTER"))  # noqa: S310 - our own
+    a, b = (in_order([q for q in json.loads(urlopen(os.environ[k] + "/asked").read()) if "/me/hangup" not in q["path"]]) for k in ("PY_CLUSTER", "GO_CLUSTER"))  # noqa: S310 - our own
     total += 1
     if a != b:
         bad += 1

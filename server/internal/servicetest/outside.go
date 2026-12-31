@@ -1,6 +1,7 @@
 package servicetest
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -146,7 +147,9 @@ func (o *Outside) github(w http.ResponseWriter, method, path string, body map[st
 		no(422, "Sorry, your input was too large to process.")
 	case rest == "git/blobs" && name == "refused":
 		no(403, "Resource not accessible by personal access token")
-	case rest == "git/blobs", rest == "git/trees", rest == "git/commits":
+	case rest == "git/blobs": // named by its content, as in git, so the order of the files doesn't matter
+		answer(w, 201, map[string]any{"sha": fmt.Sprintf("blob-%.12x", sha256.Sum256([]byte(fmt.Sprint(body["content"]))))})
+	case rest == "git/trees", rest == "git/commits":
 		answer(w, 201, map[string]any{"sha": sha(strings.TrimPrefix(rest, "git/"))})
 	case rest == "git/refs" && name == "protected":
 		no(422, "Cannot create ref due to branch protected rules")
