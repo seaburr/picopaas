@@ -57,7 +57,7 @@ ceilings; the tables describe the knobs, not values. Outside `ENVIRONMENT=dev`, 
 | `ENVIRONMENT` | `dev` (default) allows insecure fixed keys and SQLite. Use anything else in production. |
 | `DATABASE_URL` | The platform's own metadata database (MySQL in production). |
 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | Connections kept open to the metadata database per process (default 5) and extra connections allowed under burst (default 5). Ignored for SQLite. Size so (pool size + overflow) x API replicas (+1 replica for rollouts, +1 pinned connection each) stays well under the database server's `max_connections`, leaving room for tenant databases on a shared server. |
-| `DB_POOL_TIMEOUT`, `DB_POOL_RECYCLE` | Seconds a request waits for a free connection before failing (default 10), and the age after which a connection is replaced (default 1800, keep below the server's `wait_timeout`). |
+| `DB_POOL_RECYCLE` | Seconds after which a connection is replaced (default 1800, keep below the server's `wait_timeout`). |
 | `FERNET_KEY` | Encrypts every stored secret. The JWT signing key is derived from it. |
 | `FERNET_KEYS_PREVIOUS` | Comma-separated older keys, for rotation. |
 | `SECRET_KEY` | Optional explicit JWT key; normally derived from `FERNET_KEY`. |
@@ -75,7 +75,7 @@ ceilings; the tables describe the knobs, not values. Outside `ENVIRONMENT=dev`, 
 | `WIRING_SERIES_POINTS` | CPU and memory samples returned with the app in `GET /apps/{id}/wiring` (default 30), the small trend in the App health diagram. |
 | `KAISEN_BROWSER_ERRORS_SHOWN_MAX`, `_MESSAGE_CHARS`, `_RESULT_BYTES`, `_FETCH_BYTES` | Caps on browser errors fed back to the Kaisen builder (code constants in `app/config.py`, not env): events shown per preview (20), characters per message or URL (300), bytes for the whole section (1500), bytes read from the preview's error list (32 KiB). See "Kaisen browser errors". The runtime's own caps (50 events kept, 4 KB reports, 30 reports a minute per client) are in `images/kaisen-runtime/boot.py`. |
 | `MAX_ACTIVE_API_KEYS_PER_USER` | Most active (not revoked) API keys one user may hold; creating another answers 409 until one is revoked. Default 25. |
-| `LOG_LEVEL` | Log level for the JSON logs (default `INFO`). |
+| `LOG_LEVEL` | `DEBUG`, `INFO` (default), `WARNING` or `ERROR`. |
 | `METRICS_TOKEN` | Bearer token for `GET /metrics` (Prometheus). Unset: only a platform-admin browser session can read it. |
 | `CLOUD_PROVIDER` | Which provider set the platform builds: `digitalocean` (default), `generic` (self-hosted Garage object store, in-cluster databases; see `deploy/generic/README.md`), or `aws` / `gcp` (accepted, not implemented yet). Anything else stops startup. |
 
@@ -341,7 +341,7 @@ the platform database directly: it needs cluster access, not a login.
 
 ```bash
 manage() {
-  kubectl -n <platform-namespace> exec -it deploy/<api-deployment> -- python -m app.manage "$@"
+  kubectl -n <platform-namespace> exec -it deploy/<api-deployment> -- /api manage "$@"
 }
 manage list-admins
 manage grant-admin you@example.com
@@ -474,7 +474,7 @@ On **Admin > Health > Backups**, each succeeded platform run has a **Download** 
 Kaisen builds apps from a brief and deploys them into the user's project; see the User Guide section 16.
 
 - **On/off.** Two switches must both be on: env `KAISEN_ENABLED` (default `1`) and **Admin > Settings > Accounts > Kaisen (Preview)** (`kaisen_enabled`). Off hides Kaisen in the left tree and makes `/kaisen*` return 404. Running builds aren't killed by the switch; scale the worker to 0 for that.
-- **Worker.** Builds run in the `kaisen-worker` Deployment (1 replica, same image as the API, `python -m app.kaisen.worker`), not the API pods, so a long build can't starve the API. It needs no cluster access. Logs, heartbeat and restart: `OPERATIONS.md`.
+- **Worker.** Builds run in the `kaisen-worker` Deployment (1 replica, same image as the API, command `worker`), not the API pods, so a long build can't starve the API. It needs no cluster access. Logs, heartbeat and restart: `OPERATIONS.md`.
 - **Runtime image.** Previews run the generic image in `KAISEN_RUNTIME_IMAGE`, pinned by digest like `BACKUP_IMAGE`. When empty, deploys are refused with a plain message. To re-pin after a new image is published, run the `bootstrap` workflow (optional `kaisen_runtime_image_digest`); existing previews keep the old image until redeployed. `PLATFORM_PUBLIC_URL` (default `https://PLATFORM_HOST`) is where preview pods download their code.
 - **Spend is the project's own.** Each project saves its own Anthropic key (encrypted, write-only); its caps (default $2 per run, $8 per day, $30 per build) apply per project. PicoPaaS pays nothing. Any member can spend a team project's key.
 - **Limits.** Per project: `KAISEN_MAX_BUILDS_PER_PROJECT` (20), 300 files, 200 KB per file, 5 MB per build, 20 secrets per build, tests 120 s. Owners can also set per-member daily and per-build spend limits and turn on web access (each search costs `KAISEN_WEB_SEARCH_USD`) and the reviewer step in Kaisen settings; the user guide's "Kaisen limits" lists them all. Previews can ask for MySQL, PostgreSQL, a bucket and a volume (volumes only when enabled). Generated tests report back only once the runtime image is re-pinned. Previews count against the project's app limit and app caps like any app.
@@ -785,10 +785,11 @@ Every `BACKUP_SWEEP_MINUTES` (10) the leader runs `app/backup_sweeper.py`. It fa
 - **App databases:** same servers, same backups. A restore brings back every tenant database on that server.
 - **Blob storage:** buckets aren't backed up by the platform; tell owners.
 - **Key copy:** keep `FERNET_KEY` and the provider credentials in a secret manager.
-- **Upgrades:** build and publish a new platform image, then roll the Deployment. Migrations (Alembic) run at start and
+- **Upgrades:** build and publish a new platform image, then roll the Deployment. Migrations run in an init container before the start and
   only move forward, so prefer a forward fix when a migration has shipped. `kubectl rollout undo` works for a rollback
   that has no migration. Cluster upgrades recycle nodes; pick a quiet window.
-- **Migrations:** `alembic upgrade head` with the same environment as the platform, or let the start-up do it.
+- **Migrations:** the `migrate` init container does them. By hand: run the platform image with the argument `migrate` and the
+  platform's environment.
 
 ## Runbooks
 

@@ -127,13 +127,13 @@ jobs:
                 deploy/platform/backup.yaml | kubectl apply -f -
           fi
           envsum=$(kubectl -n picopaas-system get secret picopaas-env -o json | jq -S -c .data | sha256sum | cut -d' ' -f1)
-          sed -e "s#image: ghcr.io/seaburr/picopaas:.*#image: $IMAGE#" \
+          sed -e "s#image: ghcr.io/seaburr/picopaas:.*#image: $IMAGE-go#" \
               -e "s#picopaas.io/env-checksum: .*#picopaas.io/env-checksum: \"$envsum\"#" \
               deploy/platform/deployment.yaml | kubectl apply -f -
           # Kaisen worker: same image + env, own pod (no kube permissions). Egress policy needs the DB CIDR from the Secret.
           dbcidr=$(kubectl -n picopaas-system get secret picopaas-env -o jsonpath='{.data.MYSQL_EGRESS_CIDR}' | base64 -d)
           [ -n "$dbcidr" ] || { echo "kaisen-worker needs MYSQL_EGRESS_CIDR in picopaas-env"; exit 1; }
-          sed -e "s#image: ghcr.io/seaburr/picopaas:.*#image: $IMAGE#" \
+          sed -e "s#image: ghcr.io/seaburr/picopaas:.*#image: $IMAGE-go#" \
               -e "s#picopaas.io/env-checksum: .*#picopaas.io/env-checksum: \"$envsum\"#" \
               -e "s#__DB_EGRESS_CIDR__#$dbcidr#" \
               deploy/platform/kaisen-worker.yaml | kubectl apply -f -

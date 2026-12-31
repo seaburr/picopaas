@@ -1,9 +1,6 @@
 // Command api is PicoPaaS in Go. Without a command it's the API server and the reconciler; "worker" builds apps for Kaisen,
 // "worker-alive" is the liveness probe of that, "migrate" updates the database's tables, and "manage" helps when no
 // administrator can sign in.
-//
-// It is unfinished: it refuses to start outside ENVIRONMENT=dev until it has run
-// in staging (docs/design/go-rewrite.md).
 package main
 
 import (
@@ -56,9 +53,6 @@ func main() {
 
 func configure() (*config.Config, error) {
 	cfg, err := config.Load(os.Getenv)
-	if err == nil && !cfg.Dev {
-		err = errors.New("the Go server is not finished; it only runs with ENVIRONMENT=dev")
-	}
 	if err == nil {
 		slog.SetLogLoggerLevel(cfg.LogLevel)
 	}

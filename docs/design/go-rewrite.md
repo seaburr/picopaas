@@ -2,7 +2,7 @@
 
 The server specification is a claude.ai doc, "PicoPaaS server specification for the Go rewrite" (2026-12-19). The Go
 server is a drop-in replacement: same database, API, sessions, keys and Kaisen outputs, and no new features. The code is
-in `server/`. It isn't deployed anywhere, and it refuses to start outside `ENVIRONMENT=dev` until it's complete.
+in `server/`. The API and Kaisen's worker run it; the image pod (`kaisen-imgproc`) stays in Python.
 
 ## The spec no longer matches the Python server
 
@@ -92,12 +92,20 @@ cluster's objects and every call after each step. It's part of `server/parity/ru
 
 ## What's next
 
-In this order, because each step needs the one before it:
+1. An independent security review: the first one was done by the author of the code.
+2. After a quiet week or two in production: remove the Python server. `app/imgproc` and what it needs stay. Until then, every
+   change to the server or the database has to be made in both, or a rollback stops being possible.
 
-1. The security review and the full pentest suite.
-2. Staging: the Go image on a copy of the database. `image.yml` already builds it for every commit, as
-   `ghcr.io/seaburr/picopaas:<sha>-go` (38 MB with the frontend and the guides).
-3. The cutover.
+## The cutover, rehearsed
+
+`scripts/dev/local-up.sh` installed the Python version on a throwaway cluster, with apps that have a database, a bucket and
+secrets. The running installation was then switched to Go, back to Python, and to Go again. No app's pod restarted, and no
+object in an app's namespace changed. The live and pentest suites, with the slow quota tests and a victim's leaked
+credentials, have the same results on both servers. The platform's pod uses 13 MB there, Kaisen's worker 7 MB.
+
+What changes in the manifests: the image tag ends in `-go`, an init container runs `migrate`, and the worker's command and
+probe are `worker` and `worker-alive`. `migrate` takes over the database at Alembic's last revision without touching a table.
+[OPERATIONS.md](../OPERATIONS.md#going-back-to-the-python-server) has the way back.
 
 The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` stays in the repo for one more release, because
 `cli-go/parity/run.sh` compares the two (324 cases).

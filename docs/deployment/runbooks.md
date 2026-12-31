@@ -124,8 +124,8 @@ with hosts-only `tls`, port-forward 8443, then `TLSCHECK_INSECURE=1 go run scrip
 Generic steps are in [ADMIN_GUIDE.md](../ADMIN_GUIDE.md#break-glass-recovery). On this instance:
 
 ```bash
-kubectl -n picopaas-system exec -it deploy/picopaas -- python -m app.manage list-admins
-kubectl -n picopaas-system exec -it deploy/picopaas -- python -m app.manage grant-admin <email>
+kubectl -n picopaas-system exec -it deploy/picopaas -- /api manage list-admins
+kubectl -n picopaas-system exec -it deploy/picopaas -- /api manage grant-admin <email>
 ```
 
 ## WordPress restore rehearsal on throwaway app 152 (2026-10-23)

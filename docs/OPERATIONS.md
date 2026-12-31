@@ -11,7 +11,7 @@ The platform DB is backed up daily into restic repo `s3:<endpoint>/<BACKUP_BUCKE
 3. `restic dump latest db.sql > platform.sql` (the dump is stored as one plain SQL file named `db.sql`; confirm with `restic ls latest`).
    - **Alternative source: a downloaded backup.** If you downloaded a backup in Admin > Health > Backups (see ADMIN_GUIDE "Download a platform backup"), you need no bucket key, repository password or `restic`: run `gunzip -c picopaas-platform-db-<date>.sql.gz > platform.sql` and continue at step 4. The file is the repository's `db.sql` dump, gzipped. This path hasn't been drilled end to end; verify the loaded database (step 6) before you rely on it. The file holds password hashes and encrypted secrets, so delete it afterwards. The prepared copy on the platform is removed after about an hour: download ahead of time and keep it safe, because if the platform database is gone, the Download button is gone with it.
 4. Load into an empty database (create a fresh one rather than overwriting a live one): `mariadb -h <host> -P <port> -u <admin> -p --ssl-ca=ca.pem <dbname> < platform.sql`.
-5. Point `DATABASE_URL` at it if it's a new database, run `alembic upgrade head` (the dump may predate the newest migration), then scale the deployment back up.
+5. Point `DATABASE_URL` at it if it's a new database, then scale the deployment back up. The `migrate` init container brings a dump that predates the newest migration up to date, if it's from 0.14.0 or later. For an older dump, run `alembic upgrade head` from this repo first.
 6. Check login, Admin > Health, and that tenant apps still reconcile. Backups of tenant apps are unaffected (their repos are separate).
 
 ## Tearing down / restoring managed PostgreSQL
@@ -97,8 +97,8 @@ node can't be read the cycle stores nothing (logged as "abuse traffic sampling f
 Image and manifest details: "Kaisen runtime image and worker" above.
 
 - **Heartbeat.** `KAISEN_HEARTBEAT_FILE` (default `/tmp/kaisen-worker-heartbeat`); contract above. The watchdog interrupts and retries a hung run first (`KAISEN_OPS.md` section 2).
-- **Logs.** `kubectl -n picopaas-system logs deploy/kaisen-worker`: platform format, logger `app.kaisen.worker`, no keys or tokens.
-- **Lease.** One worker at a time holds the MySQL lock `picopaas-kaisen-worker`. If a build sits in `queued`, check that the pod is Ready and holds the lease (the log says "worker started" after it does).
+- **Logs.** `kubectl -n picopaas-system logs deploy/kaisen-worker`: no keys or tokens.
+- **Lease.** One worker at a time holds the MySQL lock `picopaas-kaisen-worker`. If a build sits in `queued`, check that the pod is Ready and holds the lease (the log says "the worker is running").
 - **Restart.** `kubectl -n picopaas-system rollout restart deployment/kaisen-worker`. A step in flight is picked up again; a run left `running` is retried.
 - **Pause.** Scale to 0 (Rollback above); builds stay queued.
 - **Logs for the builder.** The reconciler snapshots a redacted tail of each preview's logs for `deploy_preview` (up to one reconcile tick old); the worker never reads pods.
@@ -142,8 +142,8 @@ Where it applies:
 
 | Component | How |
 |---|---|
-| API, reconciler, scheduler, Kaisen worker, `kaisen-imgproc` pod | `logging_setup.configure()` (`app.main`, `app.kaisen.worker`, `app.imgproc`); uvicorn's own and access lines are replaced too |
-| `alembic upgrade head` (entrypoint) | `alembic/env.py` calls `configure()`; SQL echo stays off |
+| `kaisen-imgproc` pod | `logging_setup.configure()` (`app.imgproc`); uvicorn's own and access lines are replaced too |
+| API, reconciler, Kaisen worker, `migrate` (Go) | Access lines have this format. All others are `2026/12/31 17:08:21 INFO message key=value`, in UTC |
 | Kaisen runtime image (`images/kaisen-runtime/boot.py`, stdout) | stdlib-only copy of `FORMAT`/`ACCESS_FORMAT` (it ships alone in its image); static-server access lines use the access format, query tokens redacted |
 | Backup image (`images/backup/picopaas-backup.sh`, stderr) | `log LEVEL msg` helper; busybox ash has no `FUNCNAME` and `date` has no milliseconds, so the call site is `picopaas-backup.sh:-` and the time ends `.000Z` |
 | Kaisen repo (`seaburr/kaisen`) | `service/kaisen/logging_setup.py` and `runtime/boot.py`, see its `docs/LOGGING.md` |
@@ -161,10 +161,21 @@ Rules: copies of the formatter carry a comment naming `app/logging_setup.py`, an
 format string drifts. Never log tokens, keys, bundle URLs or repository passwords; request paths go through `scrub_request_path`
 (or its copy) and Admin > Health > Logs additionally runs `app/log_redact.py` over every line.
 
+## Going back to the Python server
+
+The Python image is still built for every commit, and both servers use the same database. So the way back is a normal deploy:
+
+1. Revert the cutover commit (`git revert <sha>`) and push. The `deploy` workflow rolls out the Python image.
+2. Check `/healthz`, a login, and Admin > Health.
+
+Faster, if the API is down: `kubectl -n picopaas-system rollout undo deployment/picopaas` and the same for `kaisen-worker`.
+Revert the commit as well, or the next deploy brings Go back.
+
+This works as long as no migration was added to `server/internal/store/migrations` alone. The table `goose_db_version` can stay.
+
 ## Reading platform logs
 
-Set `LOG_LEVEL=DEBUG` on the platform deployment for more detail (default `INFO`). `apscheduler`, `httpx` and `httpcore` stay at
-`WARNING` regardless (they log every 15 s job run and every request URL). Admin > Health > Logs redacts secrets before showing or downloading lines.
+Set `LOG_LEVEL=DEBUG` on the platform deployment for more detail (default `INFO`). Admin > Health > Logs redacts secrets before showing or downloading lines.
 
 ## CI lint
 
@@ -181,7 +192,7 @@ Three CI jobs run live-server tests that `backend-tests` skips: `mysql-integrati
 The `backend-tests` CI job runs pytest with `--cov=app` and fails below `fail_under` in `.coveragerc` (93%; measured 95.25% on 2026-11-02; rule: measured total rounded down, minus 2). To raise it, run `python -m pytest tests/ -q --cov=app --cov-report=term`, apply the rule to the new total and edit `.coveragerc`. The `mysql-integration` subset runs without `--cov`, so the floor doesn't apply to it.
 
 ## Kaisen image unit (kaisen-imgproc)
-Secret-less pod (`deploy/platform/kaisen-imgproc.yaml`, same image, `python -m app.imgproc`) that decodes/re-encodes uploaded images. Ingress only from `app=picopaas` on 8080, no egress. `picopaas-system` has no default-deny and the API pod has no egress policy, so API -> `kaisen-imgproc:8080` needs no extra rule.
+Secret-less pod (`deploy/platform/kaisen-imgproc.yaml`, the Python image, `python -m app.imgproc`) that decodes/re-encodes uploaded images. Ingress only from `app=picopaas` on 8080, no egress. `picopaas-system` has no default-deny and the API pod has no egress policy, so API -> `kaisen-imgproc:8080` needs no extra rule.
 - deploy.yml applies it LAST and non-fatally: a failure shows as a `kaisen-imgproc` warning annotation, the platform deploy stays green, uploads answer 503.
 - Check: `kubectl -n picopaas-system get deploy,pod,networkpolicy -l app=kaisen-imgproc` and `kubectl -n picopaas-system logs deploy/kaisen-imgproc`.
 - Before enabling uploads: measure peak memory (`kubectl top pod`) with a ~8 MP image; verify `SELECT @@max_allowed_packet` on the managed MySQL is >= 16777216 (`doctl databases configuration get <db-id> --engine mysql`, or the DO console, Settings > Configuration).

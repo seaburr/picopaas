@@ -168,7 +168,7 @@ if [ "$MODE" = "--deps-only" ]; then say "deps up (platform skipped)"; exit 0; f
 # --- 4. Platform ------------------------------------------------------------------------------------------------------
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
   say "Building $IMAGE for $(docker info --format '{{.Architecture}}') (Docker Desktop shares its daemon with the cluster)"
-  docker build -q -t "$IMAGE" "$ROOT" >/dev/null
+  docker build -q --target server -t "$IMAGE" "$ROOT" >/dev/null
 fi
 # The published backup image is amd64-only (restic/s5cmd amd64 binaries) and the node's containerd will not pull it on arm64
 # ("no match for platform in manifest"). Build an arm64 copy from a temp copy of images/backup with arm64 binaries

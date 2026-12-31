@@ -45,7 +45,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # The Go server, which isn't deployed yet (docs/design/go-rewrite.md): the same package with "-go" behind the tag.
+      # The Go server (API and Kaisen's worker; docs/design/go-rewrite.md): the same package with "-go" behind the tag.
       - name: "Build the Go server's image (PR: validate only, no push)"
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

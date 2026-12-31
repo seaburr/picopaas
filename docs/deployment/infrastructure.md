@@ -61,7 +61,7 @@ apps whose migrations create keyless tables (for example Wiki.js) fail on MySQL;
 expose host CPU or disk for managed databases externally; use the control panel Insights tab. `DB_METRICS_ENABLED` stays
 off (a live scrape fails for MySQL); a tabled feature request tracks it.
 
-Platform DB pool (`DB_POOL_SIZE=5`, `DB_MAX_OVERFLOW=5`, `DB_POOL_TIMEOUT=10`, defaults; not overridden in the manifests):
+Platform DB pool (`DB_POOL_SIZE=5`, `DB_MAX_OVERFLOW=5`, defaults; not overridden in the manifests):
 the platform database `picopaas` lives on the same managed MySQL as the tenant databases, so its connections compete
 with them for about 76 total. Each API replica may hold 10 (5 steady, 5 burst) plus one pinned `GET_LOCK` connection;
 2 replicas plus 1 surge pod during a rollout is at most about 33, leaving roughly 43 for tenants (each tenant user is

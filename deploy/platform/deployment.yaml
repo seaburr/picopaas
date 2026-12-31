@@ -50,10 +50,43 @@ spec:
         fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # Brings the database's tables up to date before the new version starts. Replicas wait for each other (a database lock).
+        - name: migrate
+          image: ghcr.io/seaburr/picopaas:latest-go
+          imagePullPolicy: Always
+          args: ["migrate"]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - secretRef:
+                name: picopaas-env
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: db-ca
+              mountPath: /etc/picopaas/db-ca
+              readOnly: true
       containers:
         - name: picopaas
-          image: ghcr.io/seaburr/picopaas:latest
+          image: ghcr.io/seaburr/picopaas:latest-go
           imagePullPolicy: Always
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5 # Traefik sends no new requests here by then
           ports:
             - name: http
               containerPort: 8000
@@ -78,6 +111,8 @@ spec:
             # AI answer bots in, training crawlers out). Default for the Admin setting; the app stays noindex. docs/ADMIN_GUIDE.md "Search engines".
             - {name: PUBLIC_PAGES_INDEXABLE, value: "1"}
             - {name: BLOG_URL, value: "https://blog.picopaas.xyz"}
+            # Go frees memory harder from here on, instead of growing into the limit below.
+            - {name: GOMEMLIMIT, value: "320MiB"}
           resources:
             requests:
               cpu: 50m

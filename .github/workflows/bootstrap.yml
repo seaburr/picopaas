@@ -528,7 +528,7 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: |
           envsum=$(kubectl -n picopaas-system get secret picopaas-env -o json | jq -S -c .data | sha256sum | cut -d' ' -f1)
-          sed -e "s#image: ghcr.io/seaburr/picopaas:.*#image: $IMAGE#" \
+          sed -e "s#image: ghcr.io/seaburr/picopaas:.*#image: $IMAGE-go#" \
               -e "s#picopaas.io/env-checksum: .*#picopaas.io/env-checksum: \"$envsum\"#" \
               deploy/platform/deployment.yaml | kubectl apply -f -
           # Static 503 pages + Traefik errors Middlewares. MUST precede ingress.yaml: an Ingress that references a

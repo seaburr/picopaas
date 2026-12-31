@@ -1,5 +1,5 @@
 # Kaisen agent-loop worker (docs/design/kaisen.md section 1): same image as the platform Deployment, but only the picopaas-env keys it needs, command
-# `python -m app.kaisen.worker`. Own pod so a long model stream or runaway build cannot OOM/starve the API pods.
+# `worker`. Own pod so a long model stream or runaway build cannot OOM/starve the API pods.
 # No Service, no Ingress, NO kube permissions (dedicated ServiceAccount, token not mounted). deploy.yml seds the image tag,
 # env-checksum and __DB_EGRESS_CIDR__ (MYSQL_EGRESS_CIDR from picopaas-env) the same way it does for deployment.yaml.
 apiVersion: v1
@@ -41,9 +41,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: kaisen-worker
-          image: ghcr.io/seaburr/picopaas:latest # placeholder; deploy.yml sets the real short-sha tag
+          image: ghcr.io/seaburr/picopaas:latest-go # placeholder; deploy.yml sets the real short-sha tag
           imagePullPolicy: Always
-          command: ["python", "-m", "app.kaisen.worker"]
+          args: ["worker"]
           securityContext:
             runAsNonRoot: true
             runAsUser: 10001
@@ -184,6 +184,8 @@ spec:
               value: "1"
             - name: RECONCILER_ENABLED
               value: "0"
+            - name: GOMEMLIMIT
+              value: "320MiB"
           resources:
             requests:
               cpu: 50m
@@ -194,10 +196,7 @@ spec:
           # Heartbeat contract: the worker touches /tmp/kaisen-worker-heartbeat every loop; fails when older than 120 s.
           livenessProbe:
             exec:
-              command:
-                - python
-                - -c
-                - "import os,sys,time; sys.exit(0 if time.time()-os.stat('/tmp/kaisen-worker-heartbeat').st_mtime < 120 else 1)"
+              command: ["/api", "worker-alive"]
             initialDelaySeconds: 90
             periodSeconds: 30
             timeoutSeconds: 5
