@@ -43,6 +43,7 @@ KNOWN = [(r["method"], r["path"]) for r in json.loads((ROOT / "server/testdata/r
 CONFIG_GO = "".join((ROOT / f"server/internal/config/{f}.go").read_text() for f in ("config", "work", "cluster"))
 BINARY = ROOT / "server/.build/api"
 _state = None
+_tick = None  # what a test gave to worker.tick, while Go does that
 BASE = {k: v for k, v in vars(config).items() if k.isupper()}  # before any test patches it
 
 
@@ -53,7 +54,7 @@ def _match(routes, method, path):
     return any(m == method and re.fullmatch(pattern(p), path) for m, p in routes)
 
 
-THREADS = "runs Python's worker in two sessions at once, which one SQLite file doesn't take; Go has no worker yet"
+THREADS = "abandons Python's own thread; TestWorker covers it"
 PAGES, GZIP = "the public pages aren't ported yet", "compression isn't ported yet"
 COMMIT = "patches SQLAlchemy; TestRotationThatCannotBeStored covers it"
 CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
@@ -165,17 +166,18 @@ def _outside(app, service, method, args):
     from app.kaisen.llm import ModelError, ModelTimeout
     from app.routers import kaisen
     of = kaisen.get_github_factory if service == "github" else kaisen.get_model_factory
-    fake = app.dependency_overrides[of]()(args.pop(0))  # without a stand-in nothing is asked
+    given = _tick and (_tick.gh_fn if service == "github" else _tick.model_fn)
     try:
+        fake = (given or app.dependency_overrides[of]())(args.pop(0))  # without a stand-in nothing is asked
         if method == "push":
             c = args[0]
             files = [(f["Path"], base64.b64decode(f["Data"] or "")) for f in c["Files"]]
             r = fake.push(c["Repo"], [(p, d if p.startswith("uploads/") else d.decode()) for p, d in files], c["Slug"], c["Branch"] or None, c["Message"], c["OpenPR"])
             return {"URL": r.url, "PR": r.pr_url or "", "Seeded": r.seeded}
         if method == "create":
-            r = fake.create(**args[0])
+            r = fake.create(**json.loads(args[0]))
             u = r.usage
-            return {"Text": "".join(b.get("text", "") for b in r.content if b["type"] == "text"), "Usage": {
+            return {"Content": json.dumps(r.content), "Stop": r.stop_reason, "Usage": {
                 "In": u.get("input_tokens", 0), "Out": u.get("output_tokens", 0), "CacheWrite": u.get("cache_creation_input_tokens", 0),
                 "CacheRead": u.get("cache_read_input_tokens", 0), "Searches": u.get("web_search_requests", 0)}}
         return {"Said": getattr(fake, method)(*args)}
@@ -187,6 +189,50 @@ def _outside(app, service, method, args):
         return {"Silent": True}
 
 
+def _worker(service, method, args):
+    """A call of Go's worker to what the test gave to worker.tick."""
+    rt = _tick.runtime
+    if service == "worker":
+        return _tick.sleep(*args) if method == "sleep" else {"Wait": _tick.wait_s}
+    if service == "index":
+        r = _tick.package_index.latest_versions([{"ecosystem": args[0], "name": args[1]}])[0]
+        return {"Status": r["status"], "Latest": r.get("latest") or "", "Published": r.get("published") or "", "Fits": bool(r.get("compatible")), "Newest": r.get("latest_compatible") or ""}
+    if method == "status":
+        status, host = rt.status(*args)
+        return {"Status": status, "Host": host}
+    if method == "probe":
+        code, to = rt.probe_ex(*args) if hasattr(rt, "probe_ex") else (rt.probe(*args), "")
+        return {"Code": code or 0, "Location": to}
+    if method == "request":
+        verb, url, body, headers, most = args
+        r = rt.request(verb, url, None if body is None else base64.b64decode(body), headers, most)
+        return r and {"Status": r[0], "Header": {k: v if isinstance(v, list) else [v] for k, v in r[1].items()}, "Body": base64.b64encode(r[2]).decode()}
+    return rt.logs(*args) or ""
+
+
+def _tick_go(S, lease, *, model_fn=None, gh_fn=None, registry_factory=None, runtime=None, wait_s=0, clock=None, sleep=lambda n: None, threaded=False, poll_s=None, package_index=None):
+    """worker.tick, done by Go."""
+    global _tick
+    from app.kaisen import worker
+    if type(lease) is not worker.Lease or threaded:
+        pytest.skip("go: a lease or a thread of the test's own")
+    _tick = SimpleNamespace(model_fn=model_fn, gh_fn=gh_fn, registry_factory=registry_factory, runtime=runtime, wait_s=wait_s, sleep=sleep, package_index=package_index)
+    try:
+        return _work("step")
+    finally:
+        _tick = None
+
+
+def _work(job):
+    _state.session.commit()
+    _state.ensure()
+    _state.requests += 1
+    r = httpx.post(f"http://127.0.0.1:{_state.port}/_worker/{job}", timeout=120)
+    assert r.status_code == 200, r.text
+    _state.session.expire_all()
+    return r.text == "true"
+
+
 def _ask(service, method, args):
     """One call of the Go server (internal/servicetest/remote.go), answered by what the test put in place of the service."""
     from app import dependencies
@@ -195,7 +241,11 @@ def _ask(service, method, args):
     from app.routers import apps, backups, kaisen_uploads
     known = {"images": kaisen_uploads.get_image_processor, "runner": backups.get_backup_runner, "notifier": dependencies.get_notifier, "resolver": dependencies.get_notify_resolver, "kube": dependencies.get_kube, "checker": dependencies.get_db_server_checker, "registry": dependencies.get_registry, "store": apps.get_object_store}
     of = known.get(service, apps.get_mysql_admin_factory)
+    if service in ("worker", "runtime", "index"):
+        return _worker(service, method, args)
     fake = app.dependency_overrides.get(of, _registry if service == "registry" else of)()
+    if service == "registry" and _tick and _tick.registry_factory:
+        fake = _tick.registry_factory()
     if service in ("mysql", "pg"):
         fake = fake(SimpleNamespace(engine=service, id=0))
         if method == "freeze":
@@ -399,6 +449,8 @@ def _go_settings_cache(request):
             _state.stale = True
 
     platform_settings.invalidate = invalidate
+    from app.kaisen import worker
+    worker.tick = _tick_go
     yield
     platform_settings.invalidate = real
 

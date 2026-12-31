@@ -62,7 +62,7 @@ func TestDeployAgain(t *testing.T) {
 		t.Helper()
 		b, err := kaisen.BuildByID(ctx, c.db, 2)
 		if err == nil {
-			_, changed, err = c.api.deployBuild(ctx, b, force)
+			_, changed, err = c.api.DeployBuild(ctx, b, force)
 		}
 		if err != nil {
 			t.Fatal(err)

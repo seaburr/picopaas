@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/seaburr/picopaas/server/internal/kaisen"
+	"github.com/seaburr/picopaas/server/internal/pyjson"
 )
 
 // GitHub asks the test's own.
@@ -61,13 +62,35 @@ func (m remoteModel) ask(ctx context.Context, method string, into any, args ...a
 	return nil
 }
 
-func (m remoteModel) Improve(ctx context.Context, key, brief string) (*kaisen.Reply, error) {
-	out := &kaisen.Reply{}
-	if err := m.ask(ctx, "create", out, key, map[string]any{"model": kaisen.DefaultModel, "effort": "low", "role": "improve",
-		"messages": []any{map[string]string{"role": "user", "content": kaisen.ImproveRequest(brief)}}}); err != nil {
+func (m remoteModel) Ask(ctx context.Context, key string, t *kaisen.Talk) (*kaisen.Reply, error) {
+	args := pyjson.Obj{{K: "model", V: t.Model}, {K: "messages", V: t.Messages}, {K: "effort", V: t.Effort}, {K: "role", V: string(t.Role)}}
+	if t.Role != kaisen.Improver {
+		args = append(args, pyjson.KV{K: "guidance", V: t.Guidance}, pyjson.KV{K: "web", V: nil})
+		if t.Web {
+			var domains []any
+			for _, d := range t.Domains {
+				domains = append(domains, d)
+			}
+			args[len(args)-1].V = pyjson.Obj{{K: "allowed_domains", V: domains}}
+		}
+	}
+	sent, err := pyjson.Marshal(args, pyjson.Default)
+	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	var out struct {
+		Content, Stop string
+		Usage         kaisen.Usage
+	}
+	if err := m.ask(ctx, "create", &out, key, string(sent)); err != nil {
+		return nil, err
+	}
+	content, err := pyjson.UnmarshalText(out.Content)
+	if err != nil {
+		return nil, err
+	}
+	list, _ := content.([]any)
+	return &kaisen.Reply{Content: list, Stop: out.Stop, Usage: out.Usage}, nil
 }
 
 func (m remoteModel) CheckKey(ctx context.Context, key, model string) error {

@@ -96,7 +96,7 @@ func (s *Server) improveBrief(r *request) (*response, error) {
 	// The call is billed even if the caller has gone, so it goes on and is recorded.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), improveTime)
 	defer cancel()
-	reply, err := s.model.Improve(ctx, set.Key, brief)
+	reply, err := s.model.Ask(ctx, set.Key, kaisen.Improve(brief))
 	var no kaisen.ModelError
 	switch {
 	case errors.As(err, &no):
@@ -113,7 +113,7 @@ func (s *Server) improveBrief(r *request) (*response, error) {
 		return nil, err
 	}
 	s.db.Audit(ctx, r.user, "", "kaisen.brief_improve", "project", p.ID, fmt.Sprintf("model=%s in=%d out=%d usd=%.6f", model, reply.Usage.In, reply.Usage.Out, usd))
-	text := pyval.Strip(reply.Text)
+	text := pyval.Strip(reply.Text())
 	if text == "" {
 		return nil, fail(502, "The model returned no text. Try again.")
 	}

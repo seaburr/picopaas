@@ -21,9 +21,9 @@ const deployTries = 3
 // errMoved says that the build's app isn't the one that was locked.
 var errMoved = errors.New("the build's app has changed")
 
-// deployBuild brings the build's app up to date, or makes it. Unless force is set, an app that is up to date stays as it is,
+// DeployBuild brings the build's app up to date, or makes it. Unless force is set, an app that is up to date stays as it is,
 // and changed is false. What is wrong with the build comes back as a *kaisen.DeployError.
-func (s *Server) deployBuild(ctx context.Context, b *kaisen.Build, force bool) (app int64, changed bool, err error) {
+func (s *Server) DeployBuild(ctx context.Context, b *kaisen.Build, force bool) (app int64, changed bool, err error) {
 	ctx = s.set.Hold(ctx)
 	for range deployTries {
 		if app, changed, err = s.tryDeploy(ctx, b, force); !errors.Is(err, errMoved) {
@@ -99,6 +99,7 @@ func (s *Server) tryDeploy(ctx context.Context, b *kaisen.Build, force bool) (ap
 		if err != nil {
 			return err
 		}
+		b.Laid = notes
 		if files, err = kaisen.Files(ctx, tx, b.ID); err != nil {
 			return err
 		}
@@ -166,9 +167,9 @@ func (s *Server) tryDeploy(ctx context.Context, b *kaisen.Build, force bool) (ap
 	return app, true, nil
 }
 
-// previewApp is the app of a build, or an empty one. An app that was moved to another project isn't the build's any more.
+// previewApp is the app of a build, or an empty one.
 func (s *Server) previewApp(ctx context.Context, q store.Q, b *kaisen.Build) (*store.App, error) {
-	a, err := store.FindApp(ctx, q, "id = ? AND kaisen_build_id = ? AND project_id = ?", b.AppID, b.ID, b.ProjectID)
+	a, err := b.App(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +230,7 @@ func (s *Server) deployPreview(ctx context.Context, tx *store.Tx, a *store.App, 
 func (s *Server) startDeploy(r *request, b ownBuild) (*response, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	_, _, err := s.deployBuild(ctx, b.Build, true)
+	_, _, err := s.DeployBuild(ctx, b.Build, true)
 	var no *kaisen.DeployError
 	if errors.As(err, &no) {
 		return nil, fail(no.Status, no.Text)

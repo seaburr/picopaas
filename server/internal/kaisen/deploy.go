@@ -196,6 +196,13 @@ func (p *Preview) secret(name string) (string, bool) {
 	return "", false
 }
 
+// handmade reports whether somebody gave the app a secret variable by hand.
+func (p *Preview) handmade() bool {
+	return slices.ContainsFunc(p.Env, func(e store.EnvVar) bool {
+		return e.Secret && !owned(e.Key) && !slices.ContainsFunc(p.Own, func(s *Secret) bool { return s.Name == e.Key })
+	})
+}
+
 // Check refuses a deployment that the app or the rules for the web don't allow. blockWeb is the administrators' setting.
 func (p *Preview) Check(blockWeb bool, hasServer func(engine string) (bool, error)) error {
 	w := p.Want
@@ -208,9 +215,7 @@ func (p *Preview) Check(blockWeb bool, hasServer func(engine string) (bool, erro
 		case !blockWeb:
 		case w.resources():
 			return conflict("This run used web access, so its preview can't have a database, bucket or volume. Start a new build without web access (an admin can change this in Settings).")
-		case slices.ContainsFunc(p.Env, func(e store.EnvVar) bool {
-			return e.Secret && !owned(e.Key) && !slices.ContainsFunc(p.Own, func(s *Secret) bool { return s.Name == e.Key })
-		}):
+		case p.handmade():
 			return conflict("This run used web access, and its preview has secret environment variables, so it can't deploy. Remove those variables or start a new build without web access (an admin can change this in Settings).")
 		}
 	}

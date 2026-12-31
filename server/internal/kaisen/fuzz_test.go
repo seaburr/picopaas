@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/seaburr/picopaas/server/internal/pyjson"
 )
 
 // A model, a person or an old row wrote what these read. None of it may crash them, and no secret may get through.
@@ -160,5 +162,75 @@ func FuzzArchive(f *testing.F) {
 		if n != 3 {
 			t.Errorf("%d files", n)
 		}
+	})
+}
+
+// FuzzPreview feeds the worker what an app that somebody else wrote may answer or log.
+func FuzzPreview(f *testing.F) {
+	f.Add("a=1; Path=/x; Max-Age=5", "/x/y?z", "KAISEN_TESTS_BEGIN\nok\nKAISEN_TESTS_RESULT fail exit=1 sha=0123456789ab", `[{"type":"error","message":"not-the-password","count":3}]`)
+	f.Add("b=\"2\"; Domain=.x.example.com; Expires=Thu, 01 Jan 1970 00:00:00 GMT", "/", "x\x1b[31mnot-the-password", `[5,{"message":[1]},{}]`)
+	f.Add("=;;=", "//", "KAISEN_TESTS_BEGIN", "[")
+	f.Fuzz(func(t *testing.T, cookie, path, log, events string) {
+		const secret, host = "not-the-password", "x.example.com"
+		if !strings.HasPrefix(path, "/") {
+			path = "/" + path
+		}
+		hide, j := NewMask(secret), &jar{}
+		j.hide([]string{cookie})
+		j.keep(host, path, []string{cookie, cookie}, time.Unix(1_800_000_000, 0), false)
+		if line := j.line(host, path, false); strings.ContainsAny(line, "\r\n\x00") || len(line) > 8*maxHeader || len(j.all) > 1 {
+			t.Errorf("%q is sent back as %q", cookie, line)
+		}
+		if j.line("y.example.com", path, false) != "" {
+			t.Errorf("%q went to another address", cookie)
+		}
+		if r := readTests(log); r != nil && (len(r.tail) > testTail || len(r.sha) > 12) {
+			t.Errorf("%q: %+v", log, r)
+		}
+		if s := leadsTo(log); strings.ContainsAny(s, "\r\n\x00\x1b") {
+			t.Errorf("%q leads to %q", log, s)
+		}
+		if s := clipLog([]string{hide.tidy(log)}); strings.Contains(s, secret) || len(s) > logBytes {
+			t.Errorf("%q is kept as %q", log, s)
+		}
+		v, _ := pyjson.Unmarshal([]byte(events))
+		if s := browserSection(v, hide); strings.Contains(s, secret) || len(s) > maxBrowserPart+20 {
+			t.Errorf("%q is shown as %q", events, s)
+		}
+		if r, err := checkRequest(pyjson.Obj{{K: "method", V: "GET"}, {K: "path", V: path}, {K: "headers", V: pyjson.Obj{{K: log, V: cookie}}}}); err == nil &&
+			(strings.ContainsAny(r.path, " \r\n@\\") || strings.ContainsAny(cookie, "\r\n") || r.header.Get("Host") != "") {
+			t.Errorf("%q with %q: %q was let through", path, log, cookie)
+		}
+	})
+}
+
+// FuzzVerdicts feeds it what a registry or another model may answer.
+func FuzzVerdicts(f *testing.F) {
+	f.Add(`{"versions":{"1.0.0":{"engines":{"node":">=18 <23 || ^24"}}}}`, `{"verdict":"changes","findings":["a","b"]}`, "~=3.8, !=3.9.*", "- [ ] a")
+	f.Add(`{"releases":{"1.0":[{"requires_python":">=3.8","upload_time_iso_8601":5},{"yanked":true}]}}`, `{"findings":[{"kind":"outdated","ecosystem":"npm","name":"vue","current":"^2"}]}`, "18 - 22", "vue ^2")
+	f.Fuzz(func(t *testing.T, registry, verdict, rule, text string) {
+		doc, _ := pyjson.Unmarshal([]byte(registry))
+		for _, p := range []Package{readNpm(doc), readPyPI(doc)} {
+			if p.Status == "ok" && !pypiVersion.MatchString(p.Latest) && !npmVersion.MatchString(p.Latest) {
+				t.Errorf("%q has the version %q", registry, p.Latest)
+			}
+			p.Ecosystem, p.Name = "npm", "vue"
+			if v, err := pyjson.Unmarshal([]byte(showPackages([]Package{p}))); err != nil || v == nil {
+				t.Errorf("%q: %v", registry, err)
+			}
+			v, _ := pyjson.Unmarshal([]byte(verdict))
+			in, _ := v.(pyjson.Obj)
+			checked{{"npm", "vue"}: p}.verdict(in, "m", text, false)
+			if got := texts(get(verdictOf(in, "m"), "findings")); len(got) > maxFindings {
+				t.Errorf("%q: %d findings", verdict, len(got))
+			}
+		}
+		nodeFits(rule, runtimeNode)
+		pythonFits(rule, runtimePy)
+		if v := cleanRange(rule); v != "" {
+			asksFor(text, "vue", v)
+		}
+		planGate(text, nil)
+		fromCDN(text)
 	})
 }

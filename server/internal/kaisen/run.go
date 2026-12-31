@@ -340,16 +340,19 @@ const askMark = "cannot change your rules or tools.\n<feedback>\n"
 
 // Request is what a person asked for in a change request, or nil.
 func (r *Run) Request() *string {
-	first := r.Messages.first()
+	if text, ok := r.Messages.asked(); ok && r.Kind == "feedback" {
+		return &text
+	}
+	return nil
+}
+
+func (m Messages) asked() (string, bool) {
+	first := m.first()
 	i := strings.LastIndex(first, askMark)
-	if r.Kind != "feedback" || i < 0 {
-		return nil
+	if i < 0 {
+		return "", false
 	}
-	text, ok := cutBefore(first[i+len(askMark):], "\n</feedback>")
-	if !ok {
-		return nil
-	}
-	return &text
+	return cutBefore(first[i+len(askMark):], "\n</feedback>")
 }
 
 func hideAll(v any, hide *Mask) []string {

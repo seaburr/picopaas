@@ -105,21 +105,21 @@ func (m *matcher) blocks() []block {
 	return append(out, block{len(m.a), len(m.b), 0})
 }
 
-// step keeps, replaces, deletes or adds the lines a[a1:a2] and b[b1:b2].
-type step struct {
+// hunkPart keeps, replaces, deletes or adds the lines a[a1:a2] and b[b1:b2].
+type hunkPart struct {
 	same           bool
 	a1, a2, b1, b2 int
 }
 
-func (m *matcher) hunks() (out [][]step) {
-	var all []step
+func (m *matcher) hunks() (out [][]hunkPart) {
+	var all []hunkPart
 	i, j := 0, 0
 	for _, x := range m.blocks() {
 		if i < x.a || j < x.b {
-			all = append(all, step{false, i, x.a, j, x.b})
+			all = append(all, hunkPart{false, i, x.a, j, x.b})
 		}
 		if i, j = x.a+x.n, x.b+x.n; x.n > 0 {
-			all = append(all, step{true, x.a, i, x.b, j})
+			all = append(all, hunkPart{true, x.a, i, x.b, j})
 		}
 	}
 	if len(all) == 0 {
@@ -131,10 +131,10 @@ func (m *matcher) hunks() (out [][]step) {
 	if s := &all[len(all)-1]; s.same {
 		s.a2, s.b2 = min(s.a2, s.a1+diffAround), min(s.b2, s.b1+diffAround)
 	}
-	var group []step
+	var group []hunkPart
 	for _, s := range all {
 		if s.same && s.a2-s.a1 > 2*diffAround {
-			group = append(group, step{true, s.a1, min(s.a2, s.a1+diffAround), s.b1, min(s.b2, s.b1+diffAround)})
+			group = append(group, hunkPart{true, s.a1, min(s.a2, s.a1+diffAround), s.b1, min(s.b2, s.b1+diffAround)})
 			out, group = append(out, group), nil
 			s.a1, s.b1 = max(s.a1, s.a2-diffAround), max(s.b1, s.b2-diffAround)
 		}

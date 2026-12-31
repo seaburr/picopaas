@@ -203,6 +203,24 @@ func mirror(ctx context.Context, tx *store.Tx, build int64, status string) error
 	return err
 }
 
+// afresh is the message that starts the model on a clean page: what it needs from the files instead of what was said.
+func afresh(ctx context.Context, q store.Q, b *Build, p *store.Project, history Messages, reason string) (pyjson.Obj, error) {
+	about, err := notes(ctx, q, b, p)
+	if err != nil {
+		return nil, err
+	}
+	files, err := FileList(ctx, q, b.ID)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := FileText(ctx, q, b.ID, planFile)
+	var text *string
+	if plan.Valid {
+		text = &plan.String
+	}
+	return Continue(b, files, text, history, reason, about), err
+}
+
 // Start queues a run that builds, or resumes the last one if that was stopped or failed.
 func (s *Starter) Start(ctx context.Context) (run int64, kind string, err error) {
 	if err := s.ready(ctx); err != nil {
@@ -220,19 +238,11 @@ func (s *Starter) Start(ctx context.Context) (run int64, kind string, err error)
 		// nothing is ever taken out of the history, so the model can go on with it
 		history := last.Messages
 		if len(history.View()) > resumeMost {
-			files, err := FileList(ctx, s.Tx, s.Build.ID)
+			next, err := afresh(ctx, s.Tx, s.Build, s.Project, history, "resume")
 			if err != nil {
 				return 0, "", err
 			}
-			plan, err := FileText(ctx, s.Tx, s.Build.ID, planFile)
-			if err != nil {
-				return 0, "", err
-			}
-			var text *string
-			if plan.Valid {
-				text = &plan.String
-			}
-			history = append(slices.Clone(history), Continue(s.Build, files, text, history, "resume", about))
+			history = append(slices.Clone(history), next)
 		}
 		run, err = s.queue(ctx, "resume", "build", history)
 		return run, "resume", err

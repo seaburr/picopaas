@@ -21,6 +21,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
 	"github.com/seaburr/picopaas/server/internal/fernet"
 	"github.com/seaburr/picopaas/server/internal/hubble"
+	"github.com/seaburr/picopaas/server/internal/kaisen"
 	"github.com/seaburr/picopaas/server/internal/kube"
 	"github.com/seaburr/picopaas/server/internal/manifests"
 	"github.com/seaburr/picopaas/server/internal/netsafe"
@@ -165,7 +166,13 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 	for _, a := range waiting {
 		r.note(ctx, a.ID, "deploying", r.deploy(ctx, a.ID, jobs[a.ID]))
 	}
-	return errors.Join(r.sweep(ctx, jobs), r.syncAll(ctx), r.remove(ctx), ctx.Err())
+	return errors.Join(r.sweep(ctx, jobs), r.syncAll(ctx), r.builds(ctx), r.remove(ctx), ctx.Err())
+}
+
+// builds does for Kaisen's worker what that can't: it brings it the logs of its previews, and ends its runs when it hangs.
+func (r *Reconciler) builds(ctx context.Context) error {
+	now := time.Now()
+	return errors.Join(kaisen.KeepLogs(ctx, r.db, r.box, r.Kube, []string{r.cfg.SecretKey, r.cfg.FernetKey}, now), kaisen.Sweep(ctx, r.db, now))
 }
 
 func (r *Reconciler) note(ctx context.Context, app int64, doing string, err error) {

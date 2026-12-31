@@ -3,6 +3,8 @@
 package main
 
 import (
+	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -17,6 +19,26 @@ import (
 
 // now runs a job at once, so that a comparison sees how it ended.
 func now(job func()) { job() }
+
+// handler also does one pass of the worker when a comparison asks for it. The test's fakes then take the place of the previews
+// and the package registries, and waiting takes no time.
+func handler(api http.Handler, w *kaisen.Worker) http.Handler {
+	from := os.Getenv("FAKE_SERVICES")
+	if !strings.HasPrefix(from, "http://") {
+		return api
+	}
+	m := http.NewServeMux()
+	m.Handle("/", api)
+	m.HandleFunc("POST /_worker/{job}", func(rw http.ResponseWriter, r *http.Request) {
+		busy, err := servicetest.Remote(from).Work(r.Context(), w, r.PathValue("job"))
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_, _ = fmt.Fprint(rw, busy)
+	})
+	return m
+}
 
 // services are stand-ins that the Python server has too. Only the binary for comparisons is built this way. FAKE_SERVICES is
 // the address of a Python test's fakes or a file with what the stand-ins know.

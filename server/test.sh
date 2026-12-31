@@ -2,7 +2,7 @@
 # All Go tests, the database ones on SQLite, PostgreSQL and MySQL at once, and the ones that manage apps' databases and
 # buckets on real servers (MySQL, a PostgreSQL as strict as a managed one, Garage), with the coverage of all runs together:
 #   server/test.sh [go test flags, such as -race]
-# Needs Docker. MIN_COVERAGE (default 96) is the floor, in percent.
+# Needs Docker. MIN_COVERAGE (default 96) is the floor, in percent. RUNS="lite live" or "pg my" does a part, as the two CI jobs do.
 set -euo pipefail
 cd "$(dirname "$0")"
 work=$(mktemp -d) pg=picopaas-test-pg-$$ my=picopaas-test-my-$$
@@ -28,23 +28,24 @@ for _ in $(seq 90); do
   sleep 1
 done
 pkgs=$(go list ./internal/... | grep -vE 'storetest|registrytest|kubetest|servicetest' | paste -sd, -)
-db=(./internal/alerts ./internal/backup ./internal/httpapi ./internal/store ./internal/ratelimit ./internal/reconciler)
+db=(./internal/alerts ./internal/backup ./internal/httpapi ./internal/kaisen ./internal/store ./internal/ratelimit ./internal/reconciler)
 run() { # name, packages...
   local name=$1 code=0; shift
   go test -count=1 -timeout=20m -cover -coverpkg="$pkgs" "${flags[@]+"${flags[@]}"}" "$@" -args -test.gocoverdir="$work/$name" >"$work/$name.txt" 2>&1 || code=$?
   echo "== $name"; grep -vE 'level=|^[0-9/]+ [0-9:]+ (INFO|WARN|ERROR)|no test files' "$work/$name.txt" | sed 's/coverage: .*//' || true
   return "$code"
 }
-flags=("$@") pids=() failed=0
-run lite ./... & pids+=($!)
-TEST_DATABASE_URL=postgresql://postgres@$(docker port "$pg" 5432 | head -1)/postgres run pg "${db[@]}" & pids+=($!)
-TEST_DATABASE_URL=mysql+pymysql://root@$(docker port "$my" 3306 | head -1)/ run my "${db[@]}" & pids+=($!)
-( # shellcheck source=/dev/null
+flags=("$@") pids=() failed=0 runs=${RUNS:-lite pg my live}
+has() { [[ " $runs " == *" $1 "* ]]; }
+has lite && { run lite ./... & pids+=($!); }
+has pg && { TEST_DATABASE_URL=postgresql://postgres@$(docker port "$pg" 5432 | head -1)/postgres run pg "${db[@]}" & pids+=($!); }
+has my && { TEST_DATABASE_URL=mysql+pymysql://root@$(docker port "$my" 3306 | head -1)/ run my "${db[@]}" & pids+=($!); }
+has live && { ( # shellcheck source=/dev/null
   . "$POSTGRES_DEV_DIR/postgres.env"
   # shellcheck source=/dev/null
   . "$GARAGE_DEV_DIR/garage.env"
   export TEST_DATABASE_URL; TEST_DATABASE_URL=mysql+pymysql://root@$(docker port "$my" 3306 | head -1)/
-  run live ./internal/dbadmin ./internal/objectstore ./internal/s3 ) & pids+=($!)
+  run live ./internal/dbadmin ./internal/objectstore ./internal/s3 ) & pids+=($!); }
 for p in "${pids[@]}"; do wait "$p" || failed=1; done
 go tool covdata textfmt -i="$work/lite,$work/pg,$work/my,$work/live" -o="$work/c.out"
 [ -z "${COVER_OUT:-}" ] || cp "$work/c.out" "$COVER_OUT"

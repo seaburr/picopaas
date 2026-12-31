@@ -1,4 +1,7 @@
-// Command api is the PicoPaaS API server in Go. It is unfinished: it refuses to start outside ENVIRONMENT=dev until every
+// Command api is PicoPaaS in Go. Without a command it's the API server and the reconciler; "worker" builds apps for Kaisen, and
+// "worker-alive" is the liveness probe of that.
+//
+// It is unfinished: it refuses to start outside ENVIRONMENT=dev until every
 // route is ported and the parity run passes (docs/design/go-rewrite.md).
 package main
 
@@ -25,13 +28,20 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8000", "listen address")
 	static := flag.String("static", "static", "directory of the built frontend")
 	flag.Parse()
-	if err := run(*addr, *static); err != nil {
+	err := errors.New("unknown command " + flag.Arg(0))
+	switch flag.Arg(0) {
+	case "", "worker":
+		err = run(*addr, *static, flag.Arg(0) == "worker")
+	case "worker-alive":
+		err = alive()
+	}
+	if err != nil {
 		slog.Error("the server stopped", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(addr, static string) error {
+func run(addr, static string, worker bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, err := config.Load(os.Getenv)
@@ -64,6 +74,11 @@ func run(addr, static string) error {
 	if err != nil {
 		return err
 	}
+	builder := newWorker(cfg, db, box, work, api, out)
+	if worker {
+		build(ctx, builder)
+		return nil
+	}
 	if cfg.Work.Reconciler {
 		if err := work.Prepare(ctx, os.Getenv); err != nil {
 			return err
@@ -77,7 +92,7 @@ func run(addr, static string) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: api, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	srv := &http.Server{Handler: handler(api, builder), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(at) }()
 	slog.Info("listening", "addr", at.Addr().String()) // with port 0, this is the one that was free

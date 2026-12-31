@@ -3,6 +3,7 @@
 package main
 
 import (
+	"net/http"
 	"os"
 	"time"
 
@@ -13,6 +14,9 @@ import (
 	"github.com/seaburr/picopaas/server/internal/reconciler"
 	"github.com/seaburr/picopaas/server/internal/registry"
 )
+
+// handler answers requests.
+func handler(api http.Handler, _ *kaisen.Worker) http.Handler { return api }
 
 // services are what the platform works with: the cluster, database servers, the object store and image registries.
 func services(cfg *config.Config) (reconciler.Deps, httpapi.Outside, error) {

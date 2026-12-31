@@ -1093,6 +1093,8 @@ def kaisen_foundation():
 
 
 def main():
+    import golden_worker
+    from app.kaisen import llm
     if "--clusters" in sys.argv:
         print(json.dumps(clusters()))
         return
@@ -1132,7 +1134,12 @@ def main():
     (OUT / "advice.json").write_text(json.dumps(advice(), separators=(",", ":")) + "\n", encoding="utf-8")
     extra = sorted(["~" + m for m in appfoundation._SHADOW_EXTRA] + list(sys.stdlib_module_names))  # ~ in any case
     (ROOT / "server" / "internal" / "kaisen" / "foundation.json").write_text(json.dumps({"version": appfoundation.VERSION, "modules": extra, "files": appfoundation.LIBRARY}, indent=1) + "\n", encoding="utf-8")
-    (ROOT / "server" / "internal" / "kaisen" / "improve_brief.md").write_text((ROOT / "app" / "kaisen" / "prompts" / "improve_brief.md").read_text(encoding="utf-8"), encoding="utf-8")
+    for f in (ROOT / "app" / "kaisen" / "prompts").glob("*.md"):
+        (ROOT / "server" / "internal" / "kaisen" / "prompts" / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    kinds = {"builder": llm.tools_for("build"), "discuss": llm.tools_for("discuss"), "reviewer": llm.REVIEWER_TOOLS, "packages": llm.PACKAGES_TOOLS}
+    (ROOT / "server" / "internal" / "kaisen" / "tools.json").write_text(json.dumps(kinds, indent=1) + "\n", encoding="utf-8")
+    for f in (golden_worker.checks, golden_worker.requests, golden_worker.lookups, golden_worker.previews, golden_worker.reviews, golden_worker.visits, golden_worker.desks, golden_worker.results):
+        (OUT / f"kaisen_{f.__name__}.json").write_text(json.dumps(f(), separators=(",", ":")) + "\n", encoding="utf-8")
     (OUT / "kaisen_foundation.json").write_text(json.dumps(kaisen_foundation(), separators=(",", ":")) + "\n", encoding="utf-8")
     (OUT / "kaisen_deploy.json").write_text(json.dumps(kaisen_deploy(), separators=(",", ":")) + "\n", encoding="utf-8")
     (OUT / "kaisen_uploads.json").write_text(json.dumps(kaisen_uploads(), separators=(",", ":")) + "\n", encoding="utf-8")

@@ -30,6 +30,8 @@ type Build struct {
 	PlanFirst, BrowserErrors bool
 	UsedWeb                  bool
 	Notes                    Instructions
+
+	Laid []string // what the last deployment said about files that the foundation replaced; not stored
 }
 
 // Output is where a build's files go when it is done.
