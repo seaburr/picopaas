@@ -73,6 +73,13 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
   completely or not at all, and the preview that runs keeps its files when a new deployment is refused.
   `server/internal/servicetest/outside.go` stands in for GitHub and the model. Both servers talk to it over HTTP with their
   real clients, and the comparison also checks what each of them sent.
+- **Slice 8c:** Kaisen's worker, which does the runs: it asks the model, runs the tools that the model calls, deploys the
+  preview and looks at it, has the packages and the result checked by a second model, and stops at the caps. It's the same
+  binary with the command `worker`. It takes the same database lock as Python's worker, so the two never both work, and either
+  can go on with a run that the other began. Python's tests drive it step by step, and
+  `server/tools/golden_worker.py` compares the checks, previews, reviews and requests on made-up cases.
+  `TestEveryStatement` lets each of the 616 database statements of a long run fail once. The run then goes on and ends as it
+  should, or stops because its cost couldn't be recorded.
 
 `server/parity/reconcile.py` gives both reconcilers the same random apps, cluster and failures, and compares the rows, the
 cluster's objects and every call after each step. It's part of `server/parity/run.sh`.
@@ -83,8 +90,8 @@ cluster's objects and every call after each step. It's part of `server/parity/ru
 
 In this order, because each step needs the one before it:
 
-1. Kaisen's worker (slice 8c), which does the runs.
-2. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
+1. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging.
+2. The cutover.
 
 The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` stays in the repo for one more release, because
 `cli-go/parity/run.sh` compares the two (324 cases).
@@ -92,7 +99,7 @@ The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` st
 ## How it's checked
 
 `server/parity/run.sh` sends the same requests to both servers and compares status, headers and bodies. It then compares
-every table of the two databases row by row, audit log included, and tries each server's session on the other. All 5,679
+every table of the two databases row by row, audit log included, and tries each server's session on the other. All 5,680
 checks pass on SQLite, and so does the same run on MySQL 8.4 and PostgreSQL 17. No check asks a real service: both servers read their
 images from `server/parity/registry.json`, their pods from a stand-in cluster (`server/parity/cluster`), and what is in
 databases and buckets from `server/parity/services.json`. Each server has a cluster of its own, and what they wrote to it must
@@ -121,7 +128,7 @@ Known differences:
 Go's own tests cover 97% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
 platform, and 99% of the lines in the modules ported so far. Most of what's left is handling for database errors that can't be provoked in a test.
 `server/parity/pytest.sh` runs Python's own tests, the pentest and security ones included, against the Go server. Tests
-for routes that aren't ported yet are skipped. 2,152 of about 6,000 count today.
+for routes that aren't ported yet are skipped. 2,415 of about 6,000 count today.
 
 ### SQL injection and fuzzing
 
@@ -168,7 +175,7 @@ How to read them:
 
 - On December 29, with only the login routes, Go idled at 5 MB and served 12,134 `/auth/me` requests per second. Porting most
   of the platform cost little.
-- Kaisen's worker isn't ported, and the reconciler didn't run during the test on either side. The Go image also lacks the
+- Kaisen's worker wasn't ported yet, and the reconciler didn't run during the test on either side. The Go image also lacks the
   frontend files, and Go doesn't compress answers yet, so the load tool doesn't ask for that.
 - Login gains almost nothing: the cost is bcrypt, by design.
 - MySQL was next door. In production each query also pays a network round trip that no language removes.

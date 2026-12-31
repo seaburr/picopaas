@@ -51,7 +51,10 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | `app/backups.py`, `backup_sweeper.py`, `platform_backup.py`, `app/providers/backup.py` | `internal/backup` | Schedules, queues and starts backups, restores and downloads, keeps the right ones, and cleans up |
 | `app/routers/backups.py` | `internal/httpapi/backups.go` | The routes for that, for owners and administrators |
 | `app/security_alerts.py`, `abuse_signals.py`, `abuse_flows.py` | `internal/alerts`, `internal/hubble` | The rules for security alerts, and which addresses apps connect to |
-| `app/kaisen/` (settings, builds, runs, files, uploads, restore points, foundation, spend, masking, pushes, deploys) | `internal/kaisen` | Kaisen's builds without the worker, which is still Python's |
+| `app/kaisen/` (settings, builds, runs, files, uploads, restore points, foundation, spend, masking, pushes, deploys) | `internal/kaisen` | Kaisen's builds |
+| `app/kaisen/worker.py`, `watchdog.py`, `builder.py` | `internal/kaisen/worker.go`, `step.go`, `workspace.go` | The worker, one step of a run, and the tools that read and write files |
+| `app/kaisen/packages.py`, `pkgindex.py`, `reviewing.py` | `internal/kaisen/steward.go`, `registry.go`, `review.go` | The package check and the reviewer |
+| `app/kaisen/checks.py`, `httptool.py`, `llm.py`, `prompts/` | `internal/kaisen/checks.go`, `httptool.go`, `model.go`, `prompts/` | Warnings about files, requests to the preview, calls of the model, and what it's told |
 | `app/health.py`, `app/admin_diag.py` | `internal/reconciler/health.go`, `internal/httpapi/health.go` | How the cluster, the database servers and the backups are doing |
 | `app/advisor.py`, `app/routers/advice.py` | `internal/advisor`, `internal/httpapi/advice.go` | The rules that give advice about an app |
 | `json.dumps` behavior | `internal/pyjson` | Byte-identical JSON, which ETags and hashes depend on |
@@ -159,6 +162,23 @@ Run these in `server/`:
 `internal/argparse` reads the arguments and writes the help text, and `internal/py` matches Python's text and JSON output. Its
 only third-party package is `golang.org/x/term`, from the Go team. Run `cli-go/test.sh` for the tests, `cli-go/parity/run.sh` to
 compare it with `cli/picopaas.py`, and `cli-go/parity/pytest.sh` to run Python's CLI tests against it.
+
+## How Kaisen's worker works
+
+`api worker` is the same binary as the API, in a pod of its own that can't reach the cluster. `worker.go` picks the oldest
+run and does one step of it (`step.go`). A step is a few turns with the model, and each turn goes like this:
+
+1. It loads the run and its settings, and checks the caps and whether someone stopped it.
+2. It asks the model, without a transaction open, and records the cost first. If that fails, the run stops: nothing goes on
+   that nobody pays for.
+3. It runs each tool that the model called. The results and the model's answer are saved in one transaction.
+4. When the model says it's done, the package check and the reviewer have a look. Either can send it back once.
+
+Every write first locks the run and looks at it again, in `hold`, because a person can stop or delete it at any time. If the
+worker dies, the next one finds the run in the database and goes on after the last saved step. A tool gives up after a while,
+and a run without a sign of life is started again twice, then stopped.
+
+To add a tool, describe it in `tools.json` and add it to `call` in `step.go`, or to `workspace.go` if it only touches files.
 
 ## How one request flows
 
