@@ -129,6 +129,8 @@ Known differences:
   registry never makes other requests wait. An app that gets suspended in between is a 403 in Go; Python saves the change and
   leaves the app suspended.
 - Python also compresses pictures and answers of a few bytes, which makes them longer. Go sends those as they are.
+- Both servers refuse request bodies over 64 KB without a login and over 4 MB with one. Go checks the login before it reads a
+  long body; Python goes by whether the request has a cookie or a key at all.
 - `DB_POOL_TIMEOUT` has no effect. A request waits for a free database connection until its client gives up, not 10 seconds.
 - `DB_METRICS_ENABLED` isn't ported. It's off by default, and DigitalOcean's managed MySQL doesn't answer it.
 - When a database server or the cluster can't be reached, Go leaves out the name of the Python exception.
