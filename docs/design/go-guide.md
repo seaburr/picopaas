@@ -23,6 +23,11 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | `entrypoint.sh`, uvicorn | `cmd/api/main.go` | Starts the process, stops it cleanly |
 | `app/main.py` | `internal/httpapi/pipeline.go`, `server.go` | Host routing, security headers, CSRF, static files, route table |
 | `app/routers/*.py` | `internal/httpapi/auth.go`, `keys.go`, `projects.go`, `apps.go`, `appwrite.go`, `admin.go`, `adminapps.go` | One function per route |
+| `app/seo.py`, `app/static_cache.py` | `internal/httpapi/public.go`, `compress.go` | The landing page, `robots.txt`, sitemap and `security.txt`; compressed files |
+| `app/routers/admin_docs.py`, `docs_content.py`, FastAPI's `/docs` | `internal/httpapi/docs.go` | The guides and the description of the API |
+| `app/metrics.py` | `internal/metrics` | Counts requests for Prometheus |
+| `app/manage.py` | `internal/manage` | `grant-admin`, `list-admins` and `reset-password`, for when no administrator can sign in |
+| `alembic/` | `internal/store/migrate.go`, `internal/store/migrations/` | Changes the tables |
 | `app/routers/app_ops.py`, `app/log_fetch.py` | `internal/httpapi/ops.go`, `logs.go` | How an app is doing (logs, events, metrics), and restart, image check and rollback |
 | `app/routers/usage.py`, `wiring.py` | `internal/httpapi/usage.go`, `wiring.go` | Files, sizes and credentials of an app's database and bucket; the diagram of what it's connected to |
 | `app/routers/jobs.py`, `app/jobs.py` | `internal/httpapi/jobs.go`, `internal/reconciler/cronjobs.go` | Scheduled jobs, one-off runs, sleep and wake |
@@ -85,9 +90,13 @@ buckets and notification channels in memory, and a bridge to the fakes of Python
 | Network flows | grpclib | our `hubble`, on `net/http` | No |
 | Anthropic API | anthropic | `anthropics/anthropic-sdk-go/v2`, the official one | Yes |
 | GitHub | httpx | our `kaisen/github.go`, on `net/http` | No |
+| Brotli compression | brotli | `andybalholm/brotli` | Yes |
+| Metrics | prometheus-client | our `metrics`, on `net/http` | No |
+| Migrations | Alembic | `pressly/goose/v3` | Yes |
 | Scheduler | APScheduler | a goroutine with a timer per job | No |
 | Logs | logging | `log/slog` | No |
 | Tests | pytest | `testing` | No |
+| Image processing | Pillow | none: it stays Python, in its own container | |
 
 Other lines in `go.mod` marked `// indirect` are packages that these packages need.
 
@@ -108,26 +117,18 @@ often, answers arrive in pieces, and the worker has to send the model's own bloc
 lot to keep up with. It needs 15 more packages. A project's key is passed in with each call, and the library is told to ignore
 keys in the server's environment.
 
-## Packages the later slices will probably need
-
-None of these are added yet. Each gets checked when its slice starts.
-
-| Job | Python | Likely Go choice |
-|---|---|---|
-| Metrics | prometheus-client | `prometheus/client_golang`, official |
-| Brotli | brotli | `andybalholm/brotli` |
-| Cron expressions of apps' jobs | our own parser | None: the parser gets ported as is |
-| Webhooks | httpx | None: `net/http` |
-| DNS checks for custom domains | dnspython | None: `net` |
-| Image processing | Pillow | None: it stays Python, in its own container |
+`metrics` writes one kind of counter, one kind of histogram and a few numbers in Prometheus's text format, which is about 100
+lines. The official library needs eight more packages. The comparison with Python reads both servers' `/metrics` after
+thousands of requests.
 
 ## Database migrations
 
 **Until the switch, nothing changes.** Alembic owns the schema, and `entrypoint.sh` runs `alembic upgrade head` before
-the app starts. The Go server never changes the schema.
+the app starts. The Go server never changes the schema of a real
+installation.
 
-**After the switch**, goose applies SQL files built into the binary, and Atlas's free edition drafts them, with one file
-each for MySQL and PostgreSQL. What was compared and tested is in [go-database.md](go-database.md).
+**After the switch**, `api migrate` applies SQL files built into the binary, with goose. Atlas's free edition drafts them. Each
+change is three files with the same name, in `internal/store/migrations/`: one each for MySQL, PostgreSQL and SQLite. What was compared and tested is in [go-database.md](go-database.md).
 
 What you'd notice:
 
@@ -136,7 +137,13 @@ What you'd notice:
 - **MySQL can't undo half a migration**, with either tool, so keep one schema change per file.
 - **Rollbacks work the same way.** Add a column in one release and stop using the old one in a later release, so the
   previous version still runs on the new schema.
-- **Two pods starting together** are safe: goose takes a lock, and the second one waits.
+- **Two pods starting together** are safe: `migrate` takes a lock, and the second one waits.
+- **The databases can't drift apart.** `TestTablesAreTheSameEverywhere` fails if a table, column, length or unique key exists in
+  one and not in the others.
+
+`00001_baseline.sql` makes the tables as Alembic leaves them, with production's names for keys and indexes. When `migrate`
+finds a database at Alembic's last revision, it counts that file as done and leaves the tables alone. At any other revision it
+stops with an error.
 
 Keep the Python image and the `alembic_version` table until you're sure you won't roll back to Python.
 
@@ -153,6 +160,8 @@ Run these in `server/`:
 | Format, lint | `gofmt -w . && go vet ./...` | `ruff` |
 | Add or update a package | `go get github.com/x/y@latest && go mod tidy` | edit `requirements.txt` |
 | Look for inputs that break something | `./fuzz.sh`, `./fuzz.sh 120` for longer | |
+| Update the tables | `ENVIRONMENT=dev DATABASE_URL=... go run ./cmd/api migrate` | `alembic upgrade head` |
+| Make someone an administrator | `api manage grant-admin <email>` | `python -m app.manage` |
 | Compare with Python | `parity/run.sh`, `parity/run.sh mysql`, `parity/run.sh postgres` | |
 | Python's tests against Go | `parity/pytest.sh` | |
 

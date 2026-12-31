@@ -35,7 +35,7 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 
 ## What's built
 
-201 of 209 routes:
+All 209 routes, the worker and the commands:
 
 - **Slice 1:** `/healthz`, `/auth/*` and `/api/keys`, plus what every later route needs: encryption, password hashes,
   sessions, API keys, throttles, audit log, account guards, CSRF guard, host routing, security headers, static files and
@@ -81,6 +81,10 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
   `TestEveryStatement` lets each of the 616 database statements of a long run fail once. The run then goes on and ends as it
   should, or stops because its cost couldn't be recorded.
 
+- **Slice 9:** what browsers, search engines and operators get: the landing and privacy pages, `robots.txt`, the sitemap,
+  `llms.txt`, `security.txt`, the guides, the description of the API, compressed files and `/metrics`. Then the commands
+  `manage` and `migrate`. `server/parity/pages.py` compares 2,203 answers and the metrics of both servers.
+
 `server/parity/reconcile.py` gives both reconcilers the same random apps, cluster and failures, and compares the rows, the
 cluster's objects and every call after each step. It's part of `server/parity/run.sh`.
 
@@ -90,8 +94,10 @@ cluster's objects and every call after each step. It's part of `server/parity/ru
 
 In this order, because each step needs the one before it:
 
-1. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging.
-2. The cutover.
+1. The security review and the full pentest suite.
+2. Staging: the Go image on a copy of the database. `image.yml` already builds it for every commit, as
+   `ghcr.io/seaburr/picopaas:<sha>-go` (38 MB with the frontend and the guides).
+3. The cutover.
 
 The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` stays in the repo for one more release, because
 `cli-go/parity/run.sh` compares the two (324 cases).
@@ -99,7 +105,7 @@ The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` st
 ## How it's checked
 
 `server/parity/run.sh` sends the same requests to both servers and compares status, headers and bodies. It then compares
-every table of the two databases row by row, audit log included, and tries each server's session on the other. All 5,680
+every table of the two databases row by row, audit log included, and tries each server's session on the other. All 5,679
 checks pass on SQLite, and so does the same run on MySQL 8.4 and PostgreSQL 17. No check asks a real service: both servers read their
 images from `server/parity/registry.json`, their pods from a stand-in cluster (`server/parity/cluster`), and what is in
 databases and buckets from `server/parity/services.json`. Each server has a cluster of its own, and what they wrote to it must
@@ -122,13 +128,15 @@ Known differences:
 - Python holds the project's lock while a registry answers. Go takes it afterwards and checks everything again, so a slow
   registry never makes other requests wait. An app that gets suspended in between is a 403 in Go; Python saves the change and
   leaves the app suspended.
+- Python also compresses pictures and answers of a few bytes, which makes them longer. Go sends those as they are.
+- `DB_POOL_TIMEOUT` has no effect. A request waits for a free database connection until its client gives up, not 10 seconds.
 - `DB_METRICS_ENABLED` isn't ported. It's off by default, and DigitalOcean's managed MySQL doesn't answer it.
 - When a database server or the cluster can't be reached, Go leaves out the name of the Python exception.
 
 Go's own tests cover 97% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
 platform, and 99% of the lines in the modules ported so far. Most of what's left is handling for database errors that can't be provoked in a test.
 `server/parity/pytest.sh` runs Python's own tests, the pentest and security ones included, against the Go server. Tests
-for routes that aren't ported yet are skipped. 2,415 of about 6,000 count today.
+that never reach a server are skipped, such as those that call or replace a Python function. 2,497 of about 6,000 count.
 
 ### SQL injection and fuzzing
 

@@ -75,15 +75,16 @@ PostgreSQL's driver would be `jackc/pgx/v5`. Versions before 5.9.2 have known se
 **Why not keep Alembic?** Its real advantage is one file for both databases. The price is a Python image, plus Python
 models kept in step with the Go code forever, only for migrations.
 
-**The cost of the recommendation:** each schema change is two files, `migrations/mysql/00002_x.sql` and
-`migrations/postgres/00002_x.sql`. Atlas drafts both. A CI test builds both databases and fails if their tables, columns
-or nullability differ.
+**The cost of the recommendation:** each schema change is three files with the same name, for MySQL, PostgreSQL and the SQLite
+that development and tests use. Atlas drafts them. A test fails if their tables, columns or unique keys differ.
 
 ## How it would work
 
 - **Until the switch**, Alembic owns the schema, as now.
 - **At the switch**, each database gets a baseline file. Production has `alembic_version` at the last revision, so the
   `migrate` command records its baseline as done without running it. At any other revision it stops.
+- **The baseline is what production has**, not what the Python models say. Compared on MySQL 8.4 on 2026-12-31, all columns are
+  the same. One foreign key is only in the models (`kaisen_builds.app_id`), because its Alembic migration leaves it out.
 - **PostgreSQL starts at its baseline.** The old Alembic files never have to run there.
 - **Deploys** run `migrate` before the API starts. A failure stops the rollout and the old version keeps serving.
 
@@ -110,7 +111,8 @@ every project creation.
   SQLite don't.
 - MySQL's times have whole seconds; PostgreSQL's have microseconds. Lists sorted by time can differ within a second.
 
-Goose, the baselines and the `migrate` command come with the switch. Platform self-backup for PostgreSQL belongs to the
+`server/internal/store/migrate.go` is the `migrate` command, and `TestAdoptAlembic` plays the switch on every database.
+`server/parity/run.sh` does the same with a database that Alembic really made. Platform self-backup for PostgreSQL belongs to the
 backups slice.
 
 ## Also decided
