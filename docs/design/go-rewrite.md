@@ -169,32 +169,44 @@ in a query string weren't replaced as Python does, and the email check accepted 
 The `go-server` and `go-parity` jobs in `ci.yml` run all of this. [go-guide.md](go-guide.md) explains the
 code, the packages and the migration plan.
 
-## Measurements (2026-12-30)
+## Measurements (2026-12-31)
 
-`server/parity/bench.py`: Linux containers on an Apple silicon laptop, 1 CPU and 384 MB each, one server at a time, same local
-MySQL 8.4 and rows. The Go server had 184 of the 209 routes and the reconciler, alerts and backups. Two runs agreed; this is
-the first.
+In production, before and after the switch (0.14.4 and 0.15.0), from one laptop over the internet. Both servers had just been
+restarted. 40 requests per route on one connection, 8 for Admin > Health; memory is what the cluster reports.
 
 | | Python | Go |
 |---|---|---|
-| Idle memory | 99 MB | 7 MB |
-| Highest memory after a load case | 145 MB | 12 MB |
-| Start to first answer | 0.96 s | 0.32 s |
-| Image on disk | 758 MB | 29 MB |
-| `/auth/me`, one connection, median | 1.67 ms | 0.25 ms |
-| `/auth/me`, 32 connections | 508 req/s | 10,891 req/s |
-| `/auth/me`, 32 connections, median / p95 | 58 / 154 ms | 1.5 / 3.7 ms |
-| List of 25 apps, one connection, median | 7.3 ms | 1.5 ms |
-| List of 25 apps, 32 connections | 125 req/s | 876 req/s |
-| List of 25 apps, CPU per request | 7.1 ms | 1.2 ms |
-| Login (bcrypt) CPU | 242 ms | 202 ms |
+| Memory of the two API pods | 187 and 154 MB | 19 and 17 MB |
+| Memory of Kaisen's worker | 73 MB | 10 MB |
+| `/healthz`, median (mostly the network) | 35 ms | 32 ms |
+| `/auth/me`, median | 72 ms | 52 ms |
+| Project list, median | 75 ms | 60 ms |
+| App list, median | 115 ms | 71 ms |
+| One app, median | 85 ms | 60 ms |
+| Admin > Health, median | 279 ms | 180 ms |
+
+The slowest requests gained less: the 95th percentile of the app list is 168 ms on both. After some hours the Python pods
+used 204 and 162 MB; there's no such figure for Go yet.
+
+`server/parity/bench.py` with the complete servers: Linux containers on an Apple silicon laptop, 1 CPU and 384 MB each, one
+server at a time, the same local MySQL 8.4 and rows.
+
+| | Python | Go |
+|---|---|---|
+| Idle memory | 101 MB | 7 MB |
+| Highest memory after a load case | 147 MB | 11 MB |
+| Start to first answer | 1.24 s | 0.34 s |
+| Image on disk | 747 MB | 38 MB |
+| `/auth/me`, one connection, median | 1.66 ms | 0.25 ms |
+| `/auth/me`, 32 connections | 503 req/s | 11,008 req/s |
+| `/auth/me`, 32 connections, median / p95 | 59 / 145 ms | 1.6 / 4.3 ms |
+| List of 25 apps, one connection, median | 7.4 ms | 1.5 ms |
+| List of 25 apps, 32 connections | 125 req/s | 877 req/s |
+| List of 25 apps, CPU per request | 8.1 ms | 1.2 ms |
+| Login (bcrypt) CPU | 249 ms | 202 ms |
 
 How to read them:
 
-- On December 29, with only the login routes, Go idled at 5 MB and served 12,134 `/auth/me` requests per second. Porting most
-  of the platform cost little.
-- Kaisen's worker wasn't ported yet, and the reconciler didn't run during the test on either side. The Go image also lacks the
-  frontend files, and Go doesn't compress answers yet, so the load tool doesn't ask for that.
-- Login gains almost nothing: the cost is bcrypt, by design.
-- MySQL was next door. In production each query also pays a network round trip that no language removes.
-- Production runs the Python server, and its CPU, memory and traffic weren't part of this.
+- Login gains little: the cost is bcrypt, by design.
+- In production every query pays a network round trip that no language removes, so a page gains 20 to 40%, not 80%.
+- Kaisen's builds wait for the model most of the time, so they don't get noticeably faster.
