@@ -17,7 +17,7 @@ def normalize_path(p) -> str:
     if any(seg == ".." for seg in p.split("/")):
         raise ToolError("'..' is not allowed in paths")
     n = posixpath.normpath(p)
-    if n in (".", "") or n.startswith("../"):
+    if n == "." or not n.strip() or n.startswith("../"):
         raise ToolError("invalid path")
     if any(seg.lower() in (".git", ".github") for seg in n.split("/")):
         raise ToolError(".git/ and .github/ are not writable")

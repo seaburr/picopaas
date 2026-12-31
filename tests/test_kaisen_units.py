@@ -12,7 +12,7 @@ from tests.kaisen_helpers import db
 
 
 @pytest.mark.parametrize("bad", [None, 5, "", "  ", "a\x00b", "a\\b", "x" * 201, "/etc/passwd", "a/../b", "..",
-                                 ".", "./", ".git/config", "a/.GITHUB/x"])
+                                 ".", "./", " /", "./ /", ".git/config", "a/.GITHUB/x"])
 def test_normalize_path_rejects(bad):
     with pytest.raises(ToolError):
         normalize_path(bad)
