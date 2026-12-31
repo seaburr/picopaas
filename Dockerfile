@@ -14,6 +14,27 @@ ARG PICOPAAS_VERSION=
 # the build at /static, picked up by `COPY --from=frontend-build /static` below.
 RUN PICOPAAS_VERSION="$PICOPAAS_VERSION" npm run build
 
+# --- The Go server (docs/design/go-rewrite.md) ---
+# `docker build --target server .` makes its image: one program, the frontend and the guides, and no operating system.
+# image.yml builds it next to the Python image below, which production still runs.
+FROM golang:1.27.5-alpine3.25 AS server-build
+WORKDIR /src
+COPY server/go.mod server/go.sum ./
+RUN go mod download
+COPY server/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /api ./cmd/api
+
+FROM scratch AS server
+COPY --from=server-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=server-build /api /api
+COPY docs/ADMIN_GUIDE.md docs/START.md docs/USER_GUIDE.md docs/API.md docs/CLI.md docs/RECIPES.md /docs/
+COPY --from=frontend-build /static /static
+ENV ENVIRONMENT=production
+USER 10001:10001
+EXPOSE 8000
+ENTRYPOINT ["/api"]
+CMD ["-addr", "0.0.0.0:8000"]
+
 # --- Stage 2: the API image ---
 FROM python:3.15-slim
 
