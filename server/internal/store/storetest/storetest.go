@@ -5,11 +5,9 @@ package storetest
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -30,11 +28,11 @@ func New(t testing.TB) string {
 	if server == "" {
 		once.Do(func() { // building it takes much longer than copying it
 			path := filepath.Join(t.TempDir(), "empty.db")
-			db, err := sql.Open("sqlite", path)
-			if err != nil {
+			if err := os.WriteFile(path, nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			load(t, db, "sqlite")
+			load(t, dial(t, &url.URL{Scheme: "sqlite", Path: path}))
+			var err error
 			if empty, err = os.ReadFile(path); err != nil {
 				t.Fatal(err)
 			}
@@ -50,9 +48,9 @@ func New(t testing.TB) string {
 		t.Fatal("TEST_DATABASE_URL isn't a URL")
 	}
 	admin := dial(t, u)
-	kind, drop := "mysql", ""
+	drop := ""
 	if admin.Dialect == store.Postgres {
-		kind, drop = "postgres", " WITH (FORCE)"
+		drop = " WITH (FORCE)"
 	}
 	name := "test_" + strings.ToLower(rand.Text())
 	if _, err := admin.RawForTests().Exec("CREATE DATABASE " + name); err != nil {
@@ -66,7 +64,7 @@ func New(t testing.TB) string {
 	})
 	mine := *u
 	mine.Path = "/" + name
-	load(t, dial(t, &mine).RawForTests(), kind)
+	load(t, dial(t, &mine))
 	return mine.String()
 }
 
@@ -80,32 +78,18 @@ func SQLiteOnly(t testing.TB) {
 
 func dial(t testing.TB, u *url.URL) *store.DB {
 	t.Helper()
-	db, err := store.Dial(&config.Config{DatabaseURL: u.String()})
+	db, err := store.Dial(&config.Config{DatabaseURL: strings.Replace(u.String(), "sqlite://", "sqlite:///", 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return db
 }
 
-func load(t testing.TB, db *sql.DB, kind string) {
+// load makes the tables the way an installation gets them.
+func load(t testing.TB, db *store.DB) {
 	t.Helper()
 	defer db.Close()
-	_, here, _, _ := runtime.Caller(0)
-	schema, err := os.ReadFile(filepath.Join(filepath.Dir(here), "../../../testdata/schema."+kind+".sql"))
-	if err != nil {
+	if _, err := db.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
-	}
-	conn, err := db.Conn(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	for s := range strings.SplitSeq(string(schema), ";\n") {
-		if strings.TrimSpace(s) == "" {
-			continue
-		}
-		if _, err := conn.ExecContext(context.Background(), s); err != nil {
-			t.Fatalf("%v in %.60s", err, s)
-		}
 	}
 }

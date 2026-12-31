@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 )
@@ -95,6 +96,9 @@ type Config struct {
 	BackupPerApp, BackupTotal, BackupOverride    int
 	BackupExportsPerHour                         int
 	KaisenEnabled, KaisenUploads, KaisenWebBlock bool
+	Patience                                     Patience
+	NodeCPUM, NodeMemMi                          int // what one node can schedule: the ceilings of the ceilings
+	LogLevel                                     slog.Level
 	KaisenBuildsMax, KaisenBundleMax             int    // builds in a project, downloads of code from one address per hour
 	KaisenImages                                 string // address of the image service
 	KaisenRuntime                                string // the image that previews run on; empty means there are none
@@ -110,7 +114,9 @@ type Config struct {
 	JobsMax, JobMinMinutes, JobSpread            int    // scheduled jobs per app, the shortest gap, how many minutes their starts spread over
 	RunsMaxActive, RunsPerDay                    int    // on the platform, per app
 	MaxNodes, ManagedDBDiskMB                    any    // numbers for the health page to show, or nil
-	RootKey                                      string
+	RootKey, MetricsToken                        string
+	PlatformName, BlogURL                        string
+	SEOMaxAge                                    int // seconds, for what search engines read
 	Cluster                                      Cluster
 	Work                                         Work
 	StorageConfigured                            bool
@@ -207,6 +213,8 @@ func Load(getenv func(string) string) (*Config, error) {
 	c.JobsMax, c.JobMinMinutes, c.JobSpread = num("JOBS_MAX_PER_APP", 3), num("JOB_MIN_INTERVAL_MINUTES", 5), num("JOBS_JITTER_MINUTES", 10)
 	c.RunsMaxActive, c.RunsPerDay = num("JOBS_MAX_ACTIVE_CLUSTER", 3), num("RUN_MAX_PER_DAY", 30)
 	c.RootKey = strings.TrimSpace(getenv("ROOT_MANAGEMENT_KEY"))
+	c.MetricsToken, c.PlatformName = getenv("METRICS_TOKEN"), str("PLATFORM_NAME", "PicoPaaS")
+	c.BlogURL, c.SEOMaxAge = strings.TrimRight(getenv("BLOG_URL"), "/"), num("SEO_FILE_MAX_AGE_S", 3600)
 	if c.RootKey != "" && len(c.RootKey) < RootKeyMin {
 		return nil, fmt.Errorf("ROOT_MANAGEMENT_KEY must be at least %d characters; unset it to turn the root route off", RootKeyMin)
 	}
@@ -217,6 +225,13 @@ func Load(getenv func(string) string) (*Config, error) {
 	var err error
 	if c.Cluster, err = loadCluster(str, num, list); err != nil {
 		return nil, err
+	}
+	if c.Patience, err = loadPatience(getenv); err != nil {
+		return nil, err
+	}
+	c.NodeCPUM, c.NodeMemMi = num("NODE_CPU_CAP_M", 1500), num("NODE_MEM_CAP_MI", 2560)
+	if err := c.LogLevel.UnmarshalText([]byte(strings.NewReplacer("WARNING", "WARN", "CRITICAL", "ERROR+4").Replace(strings.ToUpper(str("LOG_LEVEL", "INFO"))))); err != nil {
+		return nil, fmt.Errorf("LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR or CRITICAL (got %q)", getenv("LOG_LEVEL"))
 	}
 	if c.Work, err = loadWork(c.CloudProvider, str, num); err != nil {
 		return nil, err

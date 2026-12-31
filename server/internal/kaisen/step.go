@@ -26,8 +26,6 @@ const (
 	stepTime     = 15 * time.Minute
 	runSteps     = 4 // of a run without anybody pressing Resume
 	bigSteps     = 6 // with the foundation
-	modelMost    = 9 * time.Minute
-	toolMost     = 7 * time.Minute
 	gateItems    = 5
 	gateItem     = 80 // characters
 	planRefusal  = "Show the plan first: write PLAN.md, then call ask_human with the plan and wait for the answer."
@@ -393,7 +391,7 @@ func (s *step) ask(ctx context.Context, key string, t *Talk, what string) (*Repl
 	if !s.w.leads(ctx) {
 		return nil, errGone
 	}
-	call, stop := context.WithTimeout(ctx, modelMost)
+	call, stop := context.WithTimeout(ctx, s.w.Config.Patience.Model)
 	defer stop()
 	reply, err := s.w.Model.Ask(call, key, t)
 	switch {
@@ -632,7 +630,7 @@ func (t *turn) call(ctx context.Context, c pyjson.Obj) (text string, ok bool, er
 	if (writes(name) || name == "deploy_preview" || name == "finish") && !(writes(name) && isPlan(in)) && PlanPending(t.build, t.run) {
 		return "", false, ToolError(planRefusal)
 	}
-	within, stop := context.WithTimeout(ctx, toolMost)
+	within, stop := context.WithTimeout(ctx, t.w.Config.Patience.Tool)
 	defer stop()
 	switch name {
 	case "ask_human":
@@ -876,7 +874,7 @@ func (s *step) consult(ctx context.Context, c consultation, seed string, tool fu
 		t := &turn{step: s}
 		for _, call := range calls {
 			in, _ := get(call, "input").(pyjson.Obj)
-			within, stop := context.WithTimeout(ctx, toolMost)
+			within, stop := context.WithTimeout(ctx, s.w.Config.Patience.Tool)
 			text, err := tool(within, Text(get(call, "name")), in)
 			late := within.Err() != nil && ctx.Err() == nil
 			stop()

@@ -34,6 +34,7 @@ func (c *client) seal(s string) string {
 // building gives project 50 a build with a bit of everything: 1 is done and has a question left, app 50 is its preview.
 func (c *client) building() {
 	c.t.Helper()
+	c.exec("UPDATE apps SET kaisen_build_id = NULL")
 	for _, table := range kaisenTables {
 		c.exec("DELETE FROM " + table)
 	}

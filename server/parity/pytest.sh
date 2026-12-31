@@ -1,12 +1,11 @@
 #!/bin/bash
 # Run Python's tests against the Go server: server/parity/pytest.sh tests/test_auth.py ...
-# Without arguments: the files in ported_tests.txt, which are the ones that reach a ported route today. At least MIN_PASSED
-# of their tests must pass, so a test that starts being skipped is noticed. To refresh both after porting routes, run
+# Without arguments: the files in ported_tests.txt, which are the ones that reach the server. At least MIN_PASSED
+# of their tests must pass, so a test that starts being skipped is noticed. To refresh both, run
 #   server/parity/pytest.sh tests --ignore=tests/e2e --ignore=tests/pentest --junitxml=out.xml
-# Tests about routes that aren't ported yet are skipped and counted. Coverage of the Go code is printed at the end.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-MIN_PASSED=2380
+MIN_PASSED=2460
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir "$work/cov"
 (cd server && go build -tags parity -cover -coverpkg=./... -o .build/api ./cmd/api)

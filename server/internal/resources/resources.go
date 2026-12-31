@@ -36,11 +36,11 @@ type Override struct {
 }
 
 // Max is the highest value the API reads; the ceiling, which can change, is checked after that.
-func (o *Override) Max() int64 {
+func (o *Override) Max(set *settings.Settings) int64 {
 	if o.Key == "db_max_connections" {
 		return 25
 	}
-	return settings.Max(o.Ceiling)
+	return set.Max(o.Ceiling)
 }
 
 // Overrides are all of them, in the order of the audit log's lines.

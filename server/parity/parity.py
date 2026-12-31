@@ -2269,7 +2269,7 @@ def main():
             print(f"DIFF {name}: {method} {path}")
             for what, x, y in diff:
                 print(f"   {what}\n     python {x!r}\n     go     {y!r}")
-    tables = sa.inspect(py.db).get_table_names()
+    tables = [t for t in sa.inspect(py.db).get_table_names() if t != "alembic_version"]
     for t in tables:
         a, b = rows(py, t), rows(go, t)
         total += 1

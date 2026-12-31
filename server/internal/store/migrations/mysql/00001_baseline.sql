@@ -1,3 +1,4 @@
+-- +goose Up
 CREATE TABLE audit_log (
 	id INTEGER NOT NULL AUTO_INCREMENT,
 	at DATETIME NOT NULL,
@@ -126,7 +127,7 @@ CREATE TABLE platform_backup_runs (
 	job_name VARCHAR(63),
 	requested_by INTEGER,
 	PRIMARY KEY (id),
-	FOREIGN KEY(requested_by) REFERENCES users (id)
+	CONSTRAINT fk_platform_backup_runs_requested_by_users FOREIGN KEY(requested_by) REFERENCES users (id)
 );
 CREATE TABLE projects (
 	id INTEGER NOT NULL AUTO_INCREMENT,
@@ -226,10 +227,10 @@ CREATE TABLE apps (
 	deleted_at DATETIME,
 	PRIMARY KEY (id),
 	FOREIGN KEY(owner_id) REFERENCES users (id),
-	FOREIGN KEY(project_id) REFERENCES projects (id),
-	UNIQUE (custom_domain),
-	UNIQUE (platform_subdomain),
-	UNIQUE (deploy_hook_hash)
+	CONSTRAINT fk_apps_project_id FOREIGN KEY(project_id) REFERENCES projects (id),
+	CONSTRAINT uq_apps_custom_domain UNIQUE (custom_domain),
+	CONSTRAINT uq_apps_platform_subdomain UNIQUE (platform_subdomain),
+	CONSTRAINT uq_apps_deploy_hook_hash UNIQUE (deploy_hook_hash)
 );
 CREATE INDEX ix_apps_deleted_status ON apps (deleted_at, status);
 CREATE UNIQUE INDEX ix_apps_hostname ON apps (hostname);
@@ -266,8 +267,8 @@ CREATE TABLE kaisen_builds (
 	instructions_by INTEGER,
 	instructions_at DATETIME,
 	PRIMARY KEY (id),
-	FOREIGN KEY(project_id) REFERENCES projects (id),
-	FOREIGN KEY(created_by) REFERENCES users (id),
+	CONSTRAINT kaisen_builds_ibfk_2 FOREIGN KEY(project_id) REFERENCES projects (id),
+	CONSTRAINT kaisen_builds_ibfk_1 FOREIGN KEY(created_by) REFERENCES users (id),
 	UNIQUE (slug)
 );
 CREATE INDEX ix_kaisen_builds_created_by ON kaisen_builds (created_by);
@@ -684,7 +685,7 @@ CREATE TABLE backup_runs (
 	set_id INTEGER,
 	PRIMARY KEY (id),
 	FOREIGN KEY(app_id) REFERENCES apps (id) ON DELETE CASCADE,
-	FOREIGN KEY(set_id) REFERENCES backup_sets (id) ON DELETE SET NULL
+	CONSTRAINT fk_backup_runs_set_id FOREIGN KEY(set_id) REFERENCES backup_sets (id) ON DELETE SET NULL
 );
 CREATE INDEX ix_backup_runs_app_created ON backup_runs (app_id, created_at, id);
 CREATE INDEX ix_backup_runs_set_id ON backup_runs (set_id);
@@ -727,3 +728,4 @@ CREATE TABLE notification_outbox (
 );
 CREATE INDEX ix_notification_outbox_chan_event ON notification_outbox (channel_id, event, created_at);
 CREATE INDEX ix_notification_outbox_due ON notification_outbox (status, next_attempt_at);
+ALTER TABLE apps ADD CONSTRAINT fk_apps_kaisen_build FOREIGN KEY(kaisen_build_id) REFERENCES kaisen_builds (id);

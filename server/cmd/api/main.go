@@ -1,8 +1,9 @@
-// Command api is PicoPaaS in Go. Without a command it's the API server and the reconciler; "worker" builds apps for Kaisen, and
-// "worker-alive" is the liveness probe of that.
+// Command api is PicoPaaS in Go. Without a command it's the API server and the reconciler; "worker" builds apps for Kaisen,
+// "worker-alive" is the liveness probe of that, "migrate" updates the database's tables, and "manage" helps when no
+// administrator can sign in.
 //
-// It is unfinished: it refuses to start outside ENVIRONMENT=dev until every
-// route is ported and the parity run passes (docs/design/go-rewrite.md).
+// It is unfinished: it refuses to start outside ENVIRONMENT=dev until it has run
+// in staging (docs/design/go-rewrite.md).
 package main
 
 import (
@@ -20,6 +21,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/fernet"
 	"github.com/seaburr/picopaas/server/internal/httpapi"
+	"github.com/seaburr/picopaas/server/internal/manage"
 	"github.com/seaburr/picopaas/server/internal/reconciler"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
@@ -27,13 +29,24 @@ import (
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8000", "listen address")
 	static := flag.String("static", "static", "directory of the built frontend")
+	docs := flag.String("docs", "docs", "directory of the guides")
 	flag.Parse()
 	err := errors.New("unknown command " + flag.Arg(0))
 	switch flag.Arg(0) {
 	case "", "worker":
-		err = run(*addr, *static, flag.Arg(0) == "worker")
+		err = run(*addr, *static, *docs, flag.Arg(0) == "worker")
 	case "worker-alive":
 		err = alive()
+	case "migrate":
+		err = migrate()
+	case "manage":
+		if err = admin(flag.Args()[1:]); errors.Is(err, manage.ErrUsage) {
+			_, _ = os.Stderr.WriteString(manage.Usage)
+			os.Exit(2)
+		} else if err != nil {
+			_, _ = os.Stderr.WriteString(err.Error() + "\n")
+			os.Exit(1)
+		}
 	}
 	if err != nil {
 		slog.Error("the server stopped", "err", err)
@@ -41,17 +54,53 @@ func main() {
 	}
 }
 
-func run(addr, static string, worker bool) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+func configure() (*config.Config, error) {
 	cfg, err := config.Load(os.Getenv)
+	if err == nil && !cfg.Dev {
+		err = errors.New("the Go server is not finished; it only runs with ENVIRONMENT=dev")
+	}
+	if err == nil {
+		slog.SetLogLoggerLevel(cfg.LogLevel)
+	}
+	return cfg, err
+}
+
+// open reads the configuration and connects to the database.
+func open(ctx context.Context) (*config.Config, *store.DB, error) {
+	cfg, err := configure()
+	if err != nil {
+		return nil, nil, err
+	}
+	db, err := store.Open(ctx, cfg)
+	return cfg, db, err
+}
+
+// migrate brings the database's tables up to date. It runs before a new version of the server starts.
+func migrate() error {
+	cfg, err := configure()
 	if err != nil {
 		return err
 	}
-	if !cfg.Dev {
-		return errors.New("the Go server is not finished; it only runs with ENVIRONMENT=dev")
+	ran, err := store.Migrate(context.Background(), cfg)
+	slog.Info("migrated", "files", ran)
+	return err
+}
+
+// admin is the way in when no administrator can sign in.
+func admin(args []string) error {
+	ctx := context.Background()
+	_, db, err := open(ctx)
+	if err != nil {
+		return err
 	}
-	db, err := store.Open(ctx, cfg)
+	defer db.Close()
+	return manage.Run(ctx, db, args, os.Stdout)
+}
+
+func run(addr, static, docs string, worker bool) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	cfg, db, err := open(ctx)
 	if err != nil {
 		return err
 	}
@@ -73,6 +122,10 @@ func run(addr, static string, worker bool) error {
 	api, err := httpapi.New(cfg, db, root, work, out)
 	if err != nil {
 		return err
+	}
+	if api.Docs, err = os.OpenRoot(docs); err != nil {
+		slog.Info("no guides; the web app's documentation will be empty", "dir", docs)
+		api.Docs = nil
 	}
 	builder := newWorker(cfg, db, box, work, api, out)
 	if worker {

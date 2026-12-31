@@ -21,6 +21,7 @@ import (
 	"github.com/seaburr/picopaas/server/internal/domains"
 	"github.com/seaburr/picopaas/server/internal/fernet"
 	"github.com/seaburr/picopaas/server/internal/kaisen"
+	"github.com/seaburr/picopaas/server/internal/metrics"
 	"github.com/seaburr/picopaas/server/internal/pyjson"
 	"github.com/seaburr/picopaas/server/internal/pyval"
 	"github.com/seaburr/picopaas/server/internal/ratelimit"
@@ -51,6 +52,12 @@ type Server struct {
 	logs      *logReader
 	links     linkLimit
 	dummyHash string // compared against when a login names no account, so timing doesn't reveal which emails exist
+
+	// Docs is the folder of the guides that the web app shows. Without it they are missing.
+	Docs *os.Root
+
+	requests metrics.Requests
+	packs    packCache
 
 	mu        sync.Mutex
 	suspended map[string]hostState
@@ -158,8 +165,8 @@ var routes = []route{
 	{"GET", "/bootstrap", currentUser, false, (*Server).bootstrap},
 	{"GET", "/api/banner", public, false, (*Server).getBanner},
 	{"GET", "/admin/users", adminSession, false, (*Server).listUsers},
-	{"PATCH", "/admin/users/{user_id}", adminAction, true, (*Server).patchUser},
 	{"DELETE", "/admin/users/{user_id}", adminAction, false, onUser((*Server).deleteUser)},
+	{"PATCH", "/admin/users/{user_id}", adminAction, true, (*Server).patchUser},
 	{"POST", "/admin/users/{user_id}/approve", adminAction, false, onUser((*Server).approveUser)},
 	{"POST", "/admin/users/{user_id}/reject", adminAction, false, onUser((*Server).rejectUser)},
 	{"POST", "/admin/users/{user_id}/suspend", adminStop, true, (*Server).suspendUser},
@@ -209,11 +216,11 @@ var routes = []route{
 	{"GET", "/admin/settings", adminSession, false, (*Server).getSettings},
 	{"PUT", "/admin/settings", adminAction, true, (*Server).putSettings},
 	{"POST", "/apps", activeUser, true, (*Server).createApp},
-	{"POST", "/apps/spec", activeUser, true, (*Server).deploySpec},
+	{"GET", "/apps/{app_id}", activeUser, false, onApp((*Server).getApp)},
 	{"PATCH", "/apps/{app_id}", activeUser, true, (*Server).updateApp},
 	{"GET", "/apps", activeUser, false, (*Server).listApps},
-	{"GET", "/apps/{app_id}", activeUser, false, onApp((*Server).getApp)},
 	{"DELETE", "/apps/{app_id}", activeUser, false, onApp((*Server).deleteApp)},
+	{"POST", "/apps/spec", activeUser, true, (*Server).deploySpec},
 	{"POST", "/apps/{app_id}/move", activeUser, true, (*Server).moveApp},
 	{"PUT", "/apps/{app_id}/domain", activeUser, true, (*Server).setDomain},
 	{"POST", "/apps/{app_id}/domain/verify", activeUser, false, (*Server).verifyDomain},
@@ -275,8 +282,8 @@ var routes = []route{
 	{"POST", "/admin/apps/{app_id}/unsuspend", adminAction, false, onAnyApp((*Server).unsuspendApp)},
 	{"PUT", "/admin/apps/{app_id}/platform-host", adminAction, true, (*Server).setPlatformHost},
 	{"DELETE", "/admin/apps/{app_id}/platform-host", adminAction, false, onAnyApp((*Server).clearPlatformHost)},
-	{"GET", "/admin/apps/{app_id}/backups", platformAdmin, false, (*Server).adminBackups},
 	{"PUT", "/admin/apps/{app_id}/backups", platformAdmin, true, (*Server).limitBackups},
+	{"GET", "/admin/apps/{app_id}/backups", platformAdmin, false, (*Server).adminBackups},
 	{"GET", "/admin/apps/{app_id}/backup-sets", adminSession, false, (*Server).adminSets},
 	{"POST", "/admin/apps/{app_id}/backup-sets/{set_id}/download", adminSession, false, (*Server).adminExportSet},
 	{"GET", "/admin/apps/{app_id}/backup-exports/{export_id}", adminSession, false, (*Server).adminGetExport},
@@ -336,6 +343,13 @@ var routes = []route{
 	{"GET", "/admin/kaisen/uploads/summary", platformAdmin, false, (*Server).uploadTotals},
 	{"DELETE", "/admin/kaisen/builds/{build_id}/uploads/{upload_id}", platformAdmin, false, (*Server).takeDownUpload},
 	{"GET", "/kaisen/bundles/{token}.tar.gz", kaisenOpen, false, (*Server).bundle},
+	{"GET", "/metrics", public, false, (*Server).metrics},
+	{"GET", "/docs-content/{key}", public, false, (*Server).guide},
+	{"GET", "/admin/docs/admin-guide", platformAdmin, false, (*Server).adminGuide},
+	{"GET", "/openapi.json", public, false, (*Server).openAPIFile},
+	{"GET", "/docs", public, false, apiPage(swaggerPage)},
+	{"GET", "/redoc", public, false, apiPage(redocPage)},
+	{"GET", "/.well-known/security.txt", public, false, (*Server).securityTxt},
 }
 
 // match compares a path with a pattern. {x} is one segment, perhaps with something fixed after it, and {x:path} is the rest.
@@ -368,6 +382,8 @@ func match(pattern, path string) (map[string]string, bool) {
 	}
 }
 
+const everything = "/{full_path:path}" // the catch-all
+
 // dispatch finds the route like Starlette: the first path match with the right method wins; a path that matches only
 // with another method is a 405; the SPA catch-all takes the other GETs.
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
@@ -379,11 +395,13 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if rt.method == r.Method {
+			taken(w, rt.path)
 			s.serve(w, r, rt, params)
 			return
 		}
 		if allow == "" {
 			allow = rt.method
+			taken(w, rt.path)
 		}
 	}
 	if s.static != nil && strings.HasPrefix(r.URL.Path, "/static/") {
@@ -392,11 +410,13 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodGet {
 		if allow == "" {
-			allow = http.MethodGet // the catch-all
+			allow = http.MethodGet
+			taken(w, everything)
 		}
 		s.writeError(w, &Error{Status: 405, Detail: "Method Not Allowed", Header: map[string]string{"Allow": allow}})
 		return
 	}
+	taken(w, everything)
 	s.fallback(w, r)
 }
 

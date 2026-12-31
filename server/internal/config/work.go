@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -84,6 +85,37 @@ func (s *Storage) complete(provider string) bool {
 		return s.AdminURL != "" && s.AdminToken != "" && s.Endpoint != ""
 	}
 	return s.Token != ""
+}
+
+// Patience is how long Kaisen's worker waits before it calls a run stuck, and how often it tries again.
+type Patience struct {
+	Silence     time.Duration // of the model, without a byte
+	Model, Tool time.Duration // one request with its retries, one call of a tool
+	Hang        time.Duration // a run without a sign of life; longer than the two above
+	Retries     int
+}
+
+func loadPatience(getenv func(string) string) (p Patience, err error) {
+	between := func(k string, def, least, most int) int {
+		v := strings.TrimSpace(getenv(k))
+		if v == "" {
+			return def
+		}
+		n, e := strconv.Atoi(v)
+		if err == nil && e != nil {
+			err = fmt.Errorf("%s must be a whole number (got %q)", k, v)
+		} else if err == nil && (n < least || n > most) {
+			err = fmt.Errorf("%s must be between %d and %d (got %d)", k, least, most, n)
+		}
+		return n
+	}
+	seconds := func(k string, def int) time.Duration { return time.Duration(between(k, def, 5, 24*3600)) * time.Second }
+	p = Patience{seconds("KAISEN_MODEL_CALL_SECONDS", 300), seconds("KAISEN_MODEL_CALL_MAX_SECONDS", 540), seconds("KAISEN_TOOL_SECONDS", 420),
+		seconds("KAISEN_HANG_SECONDS", 600), between("KAISEN_HANG_RETRIES", 2, 0, 10)}
+	if err == nil && p.Hang <= max(p.Model, p.Tool) {
+		err = errors.New("KAISEN_HANG_SECONDS must exceed KAISEN_MODEL_CALL_MAX_SECONDS and KAISEN_TOOL_SECONDS")
+	}
+	return p, err
 }
 
 func loadWork(provider string, str func(k, def string) string, num func(string, int) int) (w Work, err error) {

@@ -80,11 +80,15 @@ func TestOverrides(t *testing.T) {
 		"db_max_connections=None,db_quota_mb=None,storage_quota_mb=None,image_size_mb=None" {
 		t.Error(got)
 	}
+	set := settings.New(nil, &config.Config{NodeCPUM: 1500, NodeMemMi: 2560})
+	if big := settings.New(nil, &config.Config{NodeCPUM: 3500, NodeMemMi: 6000}); big.Max("cpu_limit_max_m") != 3500 || big.Max("mem_limit_max_mi") != 6000 || big.Max("max_replicas") != set.Max("max_replicas") {
+		t.Error("the size of a node doesn't count")
+	}
 	for _, o := range Overrides {
 		var a store.App
 		*o.Of(&a) = n(5)
-		if o.Max() <= o.Min || a == (store.App{}) {
-			t.Errorf("%s: %d to %d", o.Key, o.Min, o.Max())
+		if o.Max(set) <= o.Min || a == (store.App{}) {
+			t.Errorf("%s: %d to %d", o.Key, o.Min, o.Max(set))
 		}
 	}
 	if Nullable(sql.NullInt64{}) != nil || Nullable(n(3)) != int64(3) {

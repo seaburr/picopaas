@@ -11,8 +11,8 @@ variable of that name (the server restarts, the data stays).
 
 The services around the platform stay the test's own fakes: the Go server calls them over HTTP in this process.
 
-A test is skipped, with the reason, when it can't say anything about the Go server: it calls a route that isn't ported,
-patches Python code, or never sends a request. A binary built with -cover writes its coverage to GOCOVERDIR.
+A test is skipped, with the reason, when it can't say anything about the Go server: it patches Python
+code, or never sends a request. A binary built with -cover writes its coverage to GOCOVERDIR.
 """
 import base64
 import json
@@ -37,9 +37,6 @@ from sqlalchemy.orm import sessionmaker
 from app import config, platform_settings
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = (ROOT / "server/internal/httpapi/server.go").read_text()
-PORTED = re.findall(r'^\t\{"([A-Z]+)", "([^"]+)", \w+, \w+,', SOURCE, re.M)
-KNOWN = [(r["method"], r["path"]) for r in json.loads((ROOT / "server/testdata/routes.json").read_text())]
 CONFIG_GO = "".join((ROOT / f"server/internal/config/{f}.go").read_text() for f in ("config", "work", "cluster"))
 BINARY = ROOT / "server/.build/api"
 _state = None
@@ -47,15 +44,7 @@ _tick = None  # what a test gave to worker.tick, while Go does that
 BASE = {k: v for k, v in vars(config).items() if k.isupper()}  # before any test patches it
 
 
-def _match(routes, method, path):
-    path = path.split("?")[0]
-    def pattern(p):
-        return re.sub(r"\{[^}:]*\}", "[^/]+", re.sub(r"\{\w+:path\}", ".*", p))
-    return any(m == method and re.fullmatch(pattern(p), path) for m, p in routes)
-
-
 THREADS = "abandons Python's own thread; TestWorker covers it"
-PAGES, GZIP = "the public pages aren't ported yet", "compression isn't ported yet"
 COMMIT = "patches SQLAlchemy; TestRotationThatCannotBeStored covers it"
 CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
 NOT_HERE = {
@@ -79,18 +68,7 @@ NOT_HERE = {
     "test_suspended_lookup_is_cached_then_expires": CACHE,
     "test_suspended_cache_is_bounded": CACHE,
     "test_unhandled_error_hides_sql_paths_and_exception_text": "adds a crashing route to the Python app; TestDatabaseFailures covers it",
-    "test_host_header_port_and_case_are_normalised": PAGES,
-    "test_apex_non_get_redirects_and_landing_missing_falls_through": PAGES,
-    "test_apex_serves_landing_and_privacy": PAGES,
-    "test_off_is_todays_behaviour": PAGES,
-    "test_landing_json_ld_parses_after_templating": PAGES,
-    "test_on_landing_and_privacy_are_indexable_with_canonical": PAGES,
     "test_global_invalid_counter_still_counts": "Go keeps these counts in memory for up to 5 seconds; the ratelimit package's own test covers them",
-    "test_hashed_asset_immutable_and_gzip": GZIP,
-    "test_index_html_no_cache_vary_merged_and_gzip": GZIP,
-    "test_spa_html_is_no_cache_and_vary": GZIP,
-    "test_brotli_preferred_when_accepted_and_cached": GZIP,
-    "test_brotli_falls_back_to_gzip_and_respects_q0": GZIP,
 }
 
 
@@ -100,7 +78,7 @@ class Go:
     def __init__(self, dbfile, session):
         self.db, self.session = dbfile, session
         self.proc, self.env, self.requests, self.stale = None, None, 0, False
-        self.static = str(ROOT / "static")
+        self.static, self.docs = str(ROOT / "static"), str(ROOT / "docs")
         self.config, self.base = config, BASE
 
     def wanted_env(self):
@@ -125,7 +103,7 @@ class Go:
         # The server picks the port and says which. If we picked one, a server of another worker could take it first.
         log = Path(f"{self.db}.log")
         with log.open("w") as f:
-            self.proc = subprocess.Popen([str(BINARY), "-addr", "127.0.0.1:0", "-static", self.static], env=full, stdout=subprocess.DEVNULL, stderr=f)
+            self.proc = subprocess.Popen([str(BINARY), "-addr", "127.0.0.1:0", "-static", self.static, "-docs", self.docs], env=full, stdout=subprocess.DEVNULL, stderr=f)
         self.env, self.stale = env, False
         for _ in range(2000):
             if m := re.search(r"listening.* addr=127\.0\.0\.1:(\d+)", log.read_text()):
@@ -325,10 +303,7 @@ class Transport(httpx.BaseTransport):
         self.go, self.inner = go, httpx.HTTPTransport()
 
     def handle_request(self, request):
-        method, path = request.method, request.url.raw_path.decode()
-        probe = "GET" if method == "HEAD" else method
-        if not _match(PORTED, probe, path) and _match(KNOWN, probe, path):
-            pytest.skip(f"go: {method} {re.sub('[0-9]+', 'N', path.split('?')[0])} isn't ported yet")
+        method = request.method
         self.go.session.commit()  # the app used to share this session, so it saw uncommitted rows
         self.go.ensure()
         self.go.requests += 1
@@ -424,6 +399,9 @@ def monkeypatch(monkeypatch):
         if getattr(target, "__name__", "") == "app.main" and name in ("_STATIC_DIR", "_INDEX_HTML") and _state:
             path = Path(a[0])
             _state.static, _state.stale = str(path.parent if name == "_INDEX_HTML" else path), True
+            return None
+        if name == "ADMIN_GUIDE_PATH" and _state:
+            _state.docs, _state.stale = str(Path(a[0]).parent), True
             return None
         if name == "routes":  # the test mounts its folder on the Python app; the Go server got it above
             return None

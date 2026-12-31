@@ -1,5 +1,6 @@
 tests/test_admin_abuse.py
 tests/test_admin_backup_download.py
+tests/test_admin_docs.py
 tests/test_admin_health.py
 tests/test_admin_health_diag.py
 tests/test_admin_limits.py
@@ -7,6 +8,7 @@ tests/test_admin_ops_features.py
 tests/test_admin_settings_defaults.py
 tests/test_admin_spec_cli.py
 tests/test_advice_api.py
+tests/test_api_docs_login.py
 tests/test_api_key_rate.py
 tests/test_api_keys.py
 tests/test_app_events.py
@@ -49,6 +51,7 @@ tests/test_db_flavor.py
 tests/test_db_scaling.py
 tests/test_db_server_check.py
 tests/test_deploy_hook.py
+tests/test_domain_safety.py
 tests/test_egress_bandwidth.py
 tests/test_env_refs.py
 tests/test_ephemeral_storage.py
@@ -152,7 +155,9 @@ tests/test_sec_artex.py
 tests/test_sec_cookie_prefix.py
 tests/test_sec_uploads.py
 tests/test_security_alerts.py
+tests/test_security_txt.py
 tests/test_sensitive_paths.py
+tests/test_seo.py
 tests/test_sleep_wake.py
 tests/test_spa_navigation.py
 tests/test_sql_injection.py

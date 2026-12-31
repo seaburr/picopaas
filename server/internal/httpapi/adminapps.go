@@ -294,7 +294,7 @@ func (s *Server) setReplicas(r *request) (*response, error) {
 	m, e2 := pyval.Body(r.body, r.sent)
 	var n int64
 	if e2 == nil {
-		n, _ = m.Int("replicas", true, false, 1, settings.Max("max_replicas"))
+		n, _ = m.Int("replicas", true, false, 1, s.set.Max("max_replicas"))
 		e2 = m.Done()
 	}
 	if err := pyval.Join(e1, e2); err != nil {
@@ -339,7 +339,7 @@ type change struct {
 
 const volumeSize = "volume_size_gi"
 
-func resourceChanges(r *request) ([]change, error) {
+func resourceChanges(r *request, set *settings.Settings) ([]change, error) {
 	m, err := pyval.Body(r.body, r.sent)
 	if err != nil {
 		return nil, err
@@ -352,9 +352,9 @@ func resourceChanges(r *request) ([]change, error) {
 	}
 	for _, key := range resourceFields {
 		o := override(key)
-		read(key, o.Min, o.Max())
+		read(key, o.Min, o.Max(set))
 	}
-	read(volumeSize, config.OverrideVolumeMinGi, settings.Max("override_volume_max_gi"))
+	read(volumeSize, config.OverrideVolumeMinGi, set.Max("override_volume_max_gi"))
 	return out, m.Done()
 }
 
@@ -393,7 +393,7 @@ func (s *Server) grownVolume(a *store.App, size sql.NullInt64) error {
 
 func (s *Server) patchResources(r *request) (*response, error) {
 	id, e1 := r.id("app_id")
-	changes, e2 := resourceChanges(r)
+	changes, e2 := resourceChanges(r, s.set)
 	if err := pyval.Join(e1, e2); err != nil {
 		return nil, err
 	}

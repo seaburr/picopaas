@@ -135,6 +135,8 @@ func TestDatabaseFailures(t *testing.T) {
 		{"GET", "/apps/50/logs", "", "two", 200},
 		{"GET", "/apps/50/pods/web/events", "", "two", 200},
 		{"GET", "/apps/50/metrics-history", "", "two", 200},
+		{"GET", "/metrics", "", "admin", 200},
+		{"GET", "/.well-known/security.txt", "", "", 404},
 		{"GET", "/apps/50/events", "", "two", 200},
 		{"POST", "/apps/50/alerts/event/dismiss", "", "two", 200},
 		{"POST", "/apps/50/alerts/image_update/dismiss", "", "two", 200},

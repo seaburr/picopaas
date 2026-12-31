@@ -28,7 +28,7 @@ func (r Remote) Work(ctx context.Context, w *kaisen.Worker, job string) (busy bo
 	case "step":
 		return one.Step(ctx)
 	case "sweep":
-		return false, kaisen.Sweep(ctx, w.DB, time.Now())
+		return false, kaisen.Sweep(ctx, w.DB, w.Config.Patience, time.Now())
 	case "trim":
 		return false, kaisen.Trim(ctx, w.DB, time.Now())
 	}

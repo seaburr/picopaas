@@ -63,7 +63,6 @@ type Anthropic struct {
 }
 
 const (
-	modelSilence  = 5 * time.Minute // without a byte
 	modelCheck    = 30 * time.Second
 	modelTries    = 5
 	improveTokens = 4000
@@ -173,7 +172,7 @@ func (a Anthropic) call(ctx context.Context, key string, request pyjson.Obj) (*a
 	if err != nil {
 		return nil, err
 	}
-	client := a.client(key, option.WithStreamIdleTimeout(modelSilence), option.WithRequestBody("application/json", body))
+	client := a.client(key, option.WithStreamIdleTimeout(a.Config.Patience.Silence), option.WithRequestBody("application/json", body))
 	wait := a.Pause
 	for try := 1; ; try++ {
 		msg, err := stream(ctx, &client)

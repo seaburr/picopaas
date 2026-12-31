@@ -3,11 +3,15 @@ FAKE_REGISTRY, databases and buckets in FAKE_SERVICES. The cluster is a server o
 import json
 import os
 from base64 import b64decode
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from fastapi import Depends
+from starlette.routing import Mount
+from starlette.staticfiles import StaticFiles
 
+from app import main
 from app.db import SessionLocal, get_db
 from app.dependencies import get_db_server_checker, get_notifier, get_notify_resolver, get_registry
 from app.kaisen.github import RealGitHub
@@ -120,3 +124,6 @@ app.dependency_overrides[get_mysql_admin_factory] = lambda: lambda server: Break
 app.dependency_overrides[get_object_store] = lambda: Breaking(BUCKETS, ObjectStoreError)
 app.dependency_overrides[get_backup_runner] = Signer
 app.dependency_overrides[get_image_processor] = lambda: SimpleNamespace(process=picture)
+if static := os.environ.get("PARITY_STATIC"):  # the built frontend, for pages.py
+    main._STATIC_DIR, main._INDEX_HTML = Path(static), Path(static, "index.html")
+    app.router.routes.insert(0, Mount("/static", StaticFiles(directory=static), name="static"))

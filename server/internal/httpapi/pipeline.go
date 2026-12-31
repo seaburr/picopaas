@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"log/slog"
@@ -19,26 +20,40 @@ import (
 
 // ServeHTTP runs the pipeline of spec section 5, outermost first: headers and robots.txt, CSRF guard, host routing,
 // the SPA on browser navigations, then the routes.
-//
-// Not here yet: request metrics, compression, and the apex's public pages.
 func (s *Server) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	w := &headerWriter{ResponseWriter: rw, s: s, path: r.URL.Path}
+	host, _, _ := strings.Cut(r.Host, ":")
+	host = strings.ToLower(host)
+	read := r.Method == http.MethodGet || r.Method == http.MethodHead
+	robots := r.URL.Path == "/robots.txt" && read
+	if r.URL.Path != "/metrics" && !robots {
+		end := s.requests.Begin(r.Method)
+		defer func() { end(w.route, cmp.Or(w.status, 500)) }()
+	}
 	defer func() { // the path only: a query string can hold a token
 		fmt.Printf("%s INFO    access %s \"%s %s %s\" %d\n", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 			r.RemoteAddr, r.Method, forLog(r.URL), r.Proto, w.status)
 	}()
 	defer recovered(w)
-	read := r.Method == http.MethodGet || r.Method == http.MethodHead
-	if r.URL.Path == "/robots.txt" && read {
-		text(w, 200, "User-agent: *\nDisallow: /\n")
+	if robots {
+		s.robotsFile(w, r, host)
 		return
 	}
+	if r.Method == http.MethodGet && (strings.HasPrefix(r.URL.Path, "/static/") || navigation(r)) {
+		c := &compressor{ResponseWriter: w, how: encoding(r), cache: &s.packs}
+		s.answer(c, r, host, read)
+		c.finish()
+		return
+	}
+	s.answer(w, r, host, read)
+}
+
+func (s *Server) answer(w http.ResponseWriter, r *http.Request, host string, read bool) {
 	if s.crossSite(r) {
 		s.writeError(w, &Error{Status: 403, Detail: "Cross-site request blocked."})
 		return
 	}
-	host, _, _ := strings.Cut(r.Host, ":")
-	if s.routeHost(w, r, strings.ToLower(host), read) {
+	if s.routeHost(w, r, host, read) {
 		return
 	}
 	if read && s.static != nil && !passthrough(r.URL.Path) && navigation(r) && s.file(w, r, "index.html", 200, "no-cache") {
@@ -77,6 +92,24 @@ type headerWriter struct {
 	path   string
 	sent   bool
 	status int
+
+	indexable bool   // search engines may have it
+	route     string // the pattern of the route that took the request
+}
+
+func inner(w http.ResponseWriter) *headerWriter {
+	if c, ok := w.(*compressor); ok {
+		w = c.ResponseWriter
+	}
+	h, _ := w.(*headerWriter)
+	return h
+}
+
+// taken notes the route for the metrics.
+func taken(w http.ResponseWriter, route string) {
+	if h := inner(w); h != nil {
+		h.route = route
+	}
 }
 
 func (w *headerWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -94,7 +127,9 @@ func (w *headerWriter) WriteHeader(status int) {
 	}
 	w.sent, w.status = true, status
 	h := w.Header()
-	h.Set("X-Robots-Tag", "noindex, nofollow")
+	if !w.indexable {
+		h.Set("X-Robots-Tag", "noindex, nofollow")
+	}
 	h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
@@ -182,11 +217,9 @@ func (s *Server) routeHost(w http.ResponseWriter, r *http.Request, host string, 
 		if strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/healthz") {
 			return false
 		}
-		if read && (r.URL.Path == "/" || r.URL.Path == "/privacy") {
-			text(w, 501, "The public pages aren't ported to the Go server yet.\n")
-			return true
-		}
-		return toPlatform()
+		return read && s.apexPage(w, r) || toPlatform()
+	case host == c.PlatformHost && r.URL.Path == "/privacy" && read:
+		return s.page(w, r, "privacy.html", false)
 	}
 	return false
 }
@@ -279,8 +312,10 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, name string, statu
 	}
 	h := w.Header()
 	h.Set("Content-Type", ctype)
-	h.Set("Cache-Control", cache)
-	if name == "index.html" {
+	if cache != "" {
+		h.Set("Cache-Control", cache)
+	}
+	if name == "index.html" && cache == "no-cache" { // the app itself: the same address also has JSON
 		h.Set("Vary", "Sec-Fetch-Mode, Accept")
 	}
 	h.Set("ETag", `"`+strconv.FormatInt(st.ModTime().UnixNano(), 36)+"-"+strconv.FormatInt(st.Size(), 36)+`"`)

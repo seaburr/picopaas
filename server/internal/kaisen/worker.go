@@ -22,17 +22,15 @@ import (
 // hold up the API, and it has no access to the cluster. Ports of app/kaisen/worker.py and watchdog.py.
 
 const (
-	workerLock   = "picopaas-kaisen-worker" // the Python worker's: the two never both work
-	busyPause    = 500 * time.Millisecond
-	idlePause    = 2 * time.Second
-	beatEvery    = 30 * time.Second
-	hangTime     = 10 * time.Minute // without a sign of life
-	hangRetries  = 2
-	watchEvery   = 5 * time.Second
-	eventDays    = 90
-	trimEvery    = time.Hour
-	heartbeat    = "/tmp/kaisen-worker-heartbeat"
-	stillWorking = hangTime + 2*time.Minute // the loop, or the pod gets a new one
+	workerLock = "picopaas-kaisen-worker" // the Python worker's: the two never both work
+	busyPause  = 500 * time.Millisecond
+	idlePause  = 2 * time.Second
+	beatEvery  = 30 * time.Second
+	watchEvery = 5 * time.Second
+	eventDays  = 90
+	trimEvery  = time.Hour
+	heartbeat  = "/tmp/kaisen-worker-heartbeat"
+	hangMargin = 2 * time.Minute // longer than a run may hang, and the pod gets a new one
 )
 
 // Worker does the runs of builds. All but the last five fields are needed.
@@ -158,7 +156,7 @@ func (w *Worker) Run(ctx context.Context, grace time.Duration) {
 
 // beat touches the file that the pod's probe looks at, unless the loop has stopped getting anywhere.
 func (w *Worker) beat() {
-	if idle := time.Since(time.Unix(0, w.seen.Load())); idle > stillWorking {
+	if idle := time.Since(time.Unix(0, w.seen.Load())); idle > w.Config.Patience.Hang+hangMargin {
 		slog.Error("the worker's loop has made no progress; it doesn't say that it's alive", "for", idle.Round(time.Second))
 		return
 	}
@@ -187,7 +185,7 @@ func (w *Worker) Pass(ctx context.Context) (busy bool) {
 	w.beat()
 	if now := w.now(); now.Sub(w.lookAt) >= beatEvery {
 		w.lookAt = now
-		if err := Sweep(ctx, w.DB, now); err != nil {
+		if err := Sweep(ctx, w.DB, w.Config.Patience, now); err != nil {
 			slog.Error("runs that hang can't be found", "error", err)
 		}
 	}
@@ -272,10 +270,10 @@ func (w *Worker) watch(ctx context.Context, s *step) error {
 
 // hung gives a run that got stuck to a new attempt, a few times, and then ends it. Whoever finds out first does this.
 func (w *Worker) hung(ctx context.Context, run, project int64, attempt int, why string) error {
-	return hung(ctx, w.DB, run, project, attempt, why, w.now())
+	return hung(ctx, w.DB, w.Config.Patience, run, project, attempt, why, w.now())
 }
 
-func hung(ctx context.Context, db *store.DB, run, project int64, attempt int, why string, now time.Time) error {
+func hung(ctx context.Context, db *store.DB, p config.Patience, run, project int64, attempt int, why string, now time.Time) error {
 	return db.LockProjects(ctx, []int64{project}, func(tx *store.Tx) error {
 		r, err := RunByID(ctx, tx, run)
 		if err != nil || r == nil || r.Attempt != attempt || r.Status != "running" {
@@ -285,7 +283,7 @@ func hung(ctx context.Context, db *store.DB, run, project int64, attempt int, wh
 		if _, err := tx.ExecContext(ctx, "UPDATE kaisen_runs SET attempt = attempt + 1, hang_retries = ? WHERE id = ?", r.HangRetries, run); err != nil {
 			return err
 		}
-		if r.HangRetries > hangRetries {
+		if r.HangRetries > p.Retries {
 			slog.Warn("a run hangs again and is given up", "run", run, "times", r.HangRetries)
 			return r.end(ctx, db, tx, &halt{"error", "error", fmt.Sprintf("Hung %d times; Resume to retry.", r.HangRetries), "hung"}, now)
 		}
@@ -296,12 +294,12 @@ func hung(ctx context.Context, db *store.DB, run, project int64, attempt int, wh
 		if err := mirror(ctx, tx, r.BuildID, "queued"); err != nil {
 			return err
 		}
-		return Tell(ctx, db, tx, r.BuildID, sql.NullInt64{Int64: run, Valid: true}, "hang", fmt.Sprintf("%s; interrupted, retrying (%d/%d).", why, r.HangRetries, hangRetries), "closed")
+		return Tell(ctx, db, tx, r.BuildID, sql.NullInt64{Int64: run, Valid: true}, "hang", fmt.Sprintf("%s; interrupted, retrying (%d/%d).", why, r.HangRetries, p.Retries), "closed")
 	})
 }
 
 // Sweep looks for runs without a sign of life. The API's reconciler does that too: the worker may be what hangs.
-func Sweep(ctx context.Context, db *store.DB, now time.Time) error {
+func Sweep(ctx context.Context, db *store.DB, p config.Patience, now time.Time) error {
 	type run struct {
 		id, project int64
 		attempt     int
@@ -309,10 +307,10 @@ func Sweep(ctx context.Context, db *store.DB, now time.Time) error {
 	}
 	all, err := store.List(ctx, db, func(r *run) []any { return []any{&r.id, &r.attempt, &r.project, &r.seen} },
 		"SELECT r.id, r.attempt, b.project_id, COALESCE(r.last_progress_at, r.created_at) FROM kaisen_runs r JOIN kaisen_builds b ON b.id = r.build_id "+
-			"WHERE r.status = 'running' AND COALESCE(r.last_progress_at, r.created_at) < ?", store.At(now.Add(-hangTime)))
+			"WHERE r.status = 'running' AND COALESCE(r.last_progress_at, r.created_at) < ?", store.At(now.Add(-p.Hang)))
 	for _, r := range all {
 		minutes := max(1, int(math.RoundToEven(now.UTC().Sub(r.seen.Time).Minutes())))
-		err = errors.Join(err, hung(ctx, db, r.id, r.project, r.attempt, fmt.Sprintf("No progress for %d min", minutes), now))
+		err = errors.Join(err, hung(ctx, db, p, r.id, r.project, r.attempt, fmt.Sprintf("No progress for %d min", minutes), now))
 	}
 	return err
 }

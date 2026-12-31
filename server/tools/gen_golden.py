@@ -1,4 +1,4 @@
-"""Write server/testdata/*.json and schema.*.sql from the Python reference (run from the repo root):
+"""Write server/testdata/*.json and the first migrations from the Python reference (run from the repo root):
 
     ENVIRONMENT=dev DATABASE_URL=sqlite:// .venv/bin/python server/tools/gen_golden.py
 
@@ -31,9 +31,10 @@ sys.path.insert(0, str(ROOT))
 
 import httpx  # noqa: E402
 from cryptography.fernet import Fernet  # noqa: E402
+from fastapi.openapi import docs  # noqa: E402
 from pydantic import EmailStr, TypeAdapter, ValidationError  # noqa: E402
 from sqlalchemy.dialects import mysql, postgresql, sqlite  # noqa: E402
-from sqlalchemy.schema import CreateIndex, CreateTable  # noqa: E402
+from sqlalchemy.schema import AddConstraint, CreateIndex, CreateTable, ForeignKeyConstraint, UniqueConstraint  # noqa: E402
 
 from app import (  # noqa: E402
     abuse_signals, cloudflare_ips, config, cronspec, env_refs, health_path, k8s_manifests, log_redact, naming, notifications, platform_settings, reconciler, schemas, security, spec, volumes,
@@ -85,11 +86,32 @@ def routes():
     return sorted(rows, key=lambda x: (x["path"], x["method"]))
 
 
+# Production's names for what the models leave unnamed. A later migration needs them to change or drop one of these.
+NAMES = {
+    "apps": {"custom_domain": "uq_apps_custom_domain", "deploy_hook_hash": "uq_apps_deploy_hook_hash", "platform_subdomain": "uq_apps_platform_subdomain", "project_id": "fk_apps_project_id"},
+    "backup_runs": {"set_id": "fk_backup_runs_set_id"},
+    "kaisen_builds": {"created_by": "fk_kaisen_builds_created_by", "project_id": "fk_kaisen_builds_project_id"},
+    "platform_backup_runs": {"requested_by": "fk_platform_backup_runs_requested_by_users"},
+}
+MYSQL_NAMES = {"fk_kaisen_builds_created_by": "kaisen_builds_ibfk_1", "fk_kaisen_builds_project_id": "kaisen_builds_ibfk_2"}
+
+
 def schema(d):
-    out = []
+    """The first migration of the Go server: the tables as Alembic leaves them."""
+    out = ["-- +goose Up"]
+    late = []
+    for t in Base.metadata.sorted_tables:
+        for c in t.constraints:
+            names = [NAMES.get(t.name, {}).get(col.name) for col in c.columns]
+            if len(names) == 1 and names[0] and isinstance(c, (UniqueConstraint, ForeignKeyConstraint)):
+                c.name = MYSQL_NAMES.get(names[0], names[0]) if d.name == "mysql" else names[0]
+            # its table comes later. Alembic never made the other direction, fk_kaisen_builds_app
+            if getattr(c, "use_alter", False) and d.supports_alter and c.name == "fk_apps_kaisen_build":
+                late.append(str(AddConstraint(c).compile(dialect=d)).strip() + ";")
     for t in Base.metadata.sorted_tables:
         out.append(str(CreateTable(t).compile(dialect=d)).strip() + ";")
         out += [str(CreateIndex(i).compile(dialect=d)).strip() + ";" for i in sorted(t.indexes, key=lambda i: i.name)]
+    out += late
     return "\n".join(line.rstrip() for line in "\n".join(out).splitlines()) + "\n"
 
 
@@ -1110,10 +1132,10 @@ def main():
         return
     OUT.mkdir(exist_ok=True)
     dump("routes.json", routes())
-    for kind in (sqlite, mysql, postgresql):  # for tests only; alembic builds the real ones
+    for kind in (sqlite, mysql, postgresql):
         d = kind.dialect()
         name = "postgres" if d.name == "postgresql" else d.name
-        (OUT / f"schema.{name}.sql").write_text(schema(d), encoding="utf-8")
+        (ROOT / "server/internal/store/migrations" / name / "00001_baseline.sql").write_text(schema(d), encoding="utf-8")
     dump("pyjson.json", pyjson())
     dump("json_errors.json", json_errors())
     dump("emails.json", emails())
@@ -1136,6 +1158,11 @@ def main():
     (ROOT / "server" / "internal" / "kaisen" / "foundation.json").write_text(json.dumps({"version": appfoundation.VERSION, "modules": extra, "files": appfoundation.LIBRARY}, indent=1) + "\n", encoding="utf-8")
     for f in (ROOT / "app" / "kaisen" / "prompts").glob("*.md"):
         (ROOT / "server" / "internal" / "kaisen" / "prompts" / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    pages = ROOT / "server" / "internal" / "httpapi"
+    (pages / "openapi.json").write_text(json.dumps(api.openapi(), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    for name, html in (("swagger", docs.get_swagger_ui_html), ("redoc", docs.get_redoc_html)):
+        title = {"swagger": "Swagger UI", "redoc": "ReDoc"}[name]
+        (pages / f"{name}.html").write_bytes(html(openapi_url="/openapi.json", title=f"{api.title} - {title}").body)
     kinds = {"builder": llm.tools_for("build"), "discuss": llm.tools_for("discuss"), "reviewer": llm.REVIEWER_TOOLS, "packages": llm.PACKAGES_TOOLS}
     (ROOT / "server" / "internal" / "kaisen" / "tools.json").write_text(json.dumps(kinds, indent=1) + "\n", encoding="utf-8")
     for f in (golden_worker.checks, golden_worker.requests, golden_worker.lookups, golden_worker.previews, golden_worker.reviews, golden_worker.visits, golden_worker.desks, golden_worker.results):

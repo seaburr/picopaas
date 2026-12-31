@@ -210,7 +210,7 @@ func TestWorkerHangs(t *testing.T) {
 	t.Run("model", func(t *testing.T) {
 		b := newBench(t, nil)
 		b.Model = model(func(context.Context, *Talk) (*Reply, error) { return nil, ErrSilent })
-		for i := 1; i <= hangRetries; i++ {
+		for i := 1; i <= b.Config.Patience.Retries; i++ {
 			b.step()
 			if r := b.ended("queued", ""); r.Attempt != i || r.HangRetries != i {
 				t.Errorf("attempt %d, retries %d", r.Attempt, r.HangRetries)
@@ -220,7 +220,7 @@ func TestWorkerHangs(t *testing.T) {
 		if r := b.ended("error", "Hung 3 times; Resume to retry."); r.Reason.String != "hung" {
 			t.Error("the reason is", r.Reason.String)
 		}
-		if s := b.told("hang"); strings.Count(s, "Model call timed out; interrupted, retrying") != hangRetries {
+		if s := b.told("hang"); strings.Count(s, "Model call timed out; interrupted, retrying") != b.Config.Patience.Retries {
 			t.Error(s)
 		}
 	})
@@ -487,19 +487,19 @@ func TestWorkerWeb(t *testing.T) {
 func TestSweepAndTrim(t *testing.T) {
 	b := newBench(t, nil)
 	now := time.Now()
-	b.exec("UPDATE kaisen_runs SET status = 'running', last_progress_at = ?", store.At(now.Add(-hangTime+time.Minute)))
-	if err := Sweep(t.Context(), b.DB, now); err != nil || b.run().Attempt != 0 {
+	b.exec("UPDATE kaisen_runs SET status = 'running', last_progress_at = ?", store.At(now.Add(-b.Config.Patience.Hang+time.Minute)))
+	if err := Sweep(t.Context(), b.DB, b.Config.Patience, now); err != nil || b.run().Attempt != 0 {
 		t.Error("a run that works was interrupted", err)
 	}
-	b.exec("UPDATE kaisen_runs SET last_progress_at = ?", store.At(now.Add(-hangTime-time.Minute)))
-	if err := Sweep(t.Context(), b.DB, now); err != nil {
+	b.exec("UPDATE kaisen_runs SET last_progress_at = ?", store.At(now.Add(-b.Config.Patience.Hang-time.Minute)))
+	if err := Sweep(t.Context(), b.DB, b.Config.Patience, now); err != nil {
 		t.Fatal(err)
 	}
 	b.ended("queued", "")
 	if s := b.told("hang"); !strings.Contains(s, "No progress for 11 min; interrupted, retrying (1/2).") {
 		t.Error(s)
 	}
-	if err := Sweep(t.Context(), b.DB, now); err != nil || b.run().Attempt != 1 { // it's queued now
+	if err := Sweep(t.Context(), b.DB, b.Config.Patience, now); err != nil || b.run().Attempt != 1 { // it's queued now
 		t.Error("swept twice", err)
 	}
 
@@ -548,8 +548,8 @@ func TestWorkerStops(t *testing.T) {
 }
 
 func TestHeartbeat(t *testing.T) {
-	w := &Worker{Heartbeat: filepath.Join(t.TempDir(), "alive")}
-	w.seen.Store(time.Now().Add(-stillWorking - time.Minute).UnixNano())
+	w := &Worker{Config: devConfig(t, "0"), Heartbeat: filepath.Join(t.TempDir(), "alive")}
+	w.seen.Store(time.Now().Add(-w.Config.Patience.Hang - hangMargin - time.Minute).UnixNano())
 	w.beat()
 	if _, err := LastBeat(w.Heartbeat); !errors.Is(err, os.ErrNotExist) {
 		t.Error("a loop that is stuck says that it's alive:", err)

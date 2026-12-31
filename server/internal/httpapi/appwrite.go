@@ -68,10 +68,10 @@ func readEnv(m *pyval.Model, nullable bool) (out []envIn, sent bool) {
 	return out, sent
 }
 
-func readVolume(m *pyval.Model) *volumeIn {
+func readVolume(m *pyval.Model, set *settings.Settings) *volumeIn {
 	var v volumeIn
 	if !m.Sub("volume", true, func(m *pyval.Model) {
-		v.size.Int64, v.size.Valid = m.Int("size_gi", false, true, 1, settings.Max("override_volume_max_gi"))
+		v.size.Int64, v.size.Valid = m.Int("size_gi", false, true, 1, set.Max("override_volume_max_gi"))
 		if raw, ok := m.Str("mount_path", pyval.Str{Nullable: true, Max: spec.MountPathMax}); ok {
 			var err error
 			if v.mount, err = spec.MountPath(raw); err != nil {
@@ -418,7 +418,7 @@ func (s *Server) createApp(r *request) (*response, error) {
 	d.HealthTimeout = readTimeout(m)
 	auto, sent := m.Bool("auto_update", false, false)
 	d.AutoUpdate = auto || !sent
-	d.volume = readVolume(m)
+	d.volume = readVolume(m, s.set)
 	d.choices = readChoices(m)
 	project, asked := m.ID("project_id", false, true)
 	if err := m.Done(); err != nil {
@@ -533,7 +533,7 @@ func (s *Server) updateApp(r *request) (*response, error) {
 		if v, ok := m.Bool("allow_sensitive_paths", false, true); ok {
 			fns = append(fns, setter(v, func(a *store.App) *bool { return &a.SensitivePaths }))
 		}
-		volume, volumeSent = readVolume(m), m.Has("volume")
+		volume, volumeSent = readVolume(m, s.set), m.Has("volume")
 		choices = readChoices(m)
 		e2 = m.Done()
 	}
@@ -704,7 +704,7 @@ func (s *Server) deploySpec(r *request) (*response, error) {
 	if err := m.Done(); err != nil {
 		return nil, err
 	}
-	sp, err := spec.Parse(text, settings.Max("override_volume_max_gi"))
+	sp, err := spec.Parse(text, s.set.Max("override_volume_max_gi"))
 	if err != nil {
 		return nil, fail(422, err.Error())
 	}

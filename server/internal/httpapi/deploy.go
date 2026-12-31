@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/kaisen"
-	"github.com/seaburr/picopaas/server/internal/settings"
 	"github.com/seaburr/picopaas/server/internal/spec"
 	"github.com/seaburr/picopaas/server/internal/store"
 )
@@ -184,7 +183,7 @@ func (s *Server) previewApp(ctx context.Context, q store.Q, b *kaisen.Build) (*s
 
 // deployPreview does what deploySpec does, for a caller that holds the locks. a gets the id of a new app.
 func (s *Server) deployPreview(ctx context.Context, tx *store.Tx, a *store.App, p *store.Project, creator *store.User, text string, secrets map[string]string, img *image, noImage error) error {
-	sp, err := spec.Parse(text, settings.Max("override_volume_max_gi"))
+	sp, err := spec.Parse(text, s.set.Max("override_volume_max_gi"))
 	if err != nil {
 		return fail(422, err.Error())
 	}

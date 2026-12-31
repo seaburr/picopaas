@@ -160,7 +160,7 @@ func TestTLS(t *testing.T) {
 
 // A column that this list misses can't be read any more once the platform's old key is gone.
 func TestEverySecretIsReencrypted(t *testing.T) {
-	schema, err := os.ReadFile("../../testdata/schema.sqlite.sql")
+	schema, err := os.ReadFile("migrations/sqlite/00001_baseline.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

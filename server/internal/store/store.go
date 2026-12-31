@@ -45,7 +45,7 @@ func Dial(c *config.Config) (*DB, error) {
 	raw := c.DatabaseURL
 	if path, ok := strings.CutPrefix(raw, "sqlite:///"); ok {
 		if _, err := os.Stat(path); err != nil {
-			return nil, fmt.Errorf("SQLite database: %w (create it with the Python server or alembic first)", err)
+			return nil, fmt.Errorf("SQLite database: %w (create it with `api migrate`)", err)
 		}
 		db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?_pragma=busy_timeout(5000)")
 		if err != nil {

@@ -217,3 +217,18 @@ func OpenInvites(ctx context.Context, q Q, projectID int64) ([]*Invite, error) {
 	return List(ctx, q, func(i *Invite) []any { return i.fields() }, "SELECT "+inviteCols+" FROM project_invites WHERE project_id = ? "+
 		"AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY id", projectID, Now())
 }
+
+// Totals are how much the platform has of everything, for its metrics.
+type Totals struct{ Users, Apps, MySQL, Postgres, Volumes, Buckets, Databases int }
+
+// Totals counts everything that isn't deleted.
+func (db *DB) Totals(ctx context.Context) (t Totals, err error) {
+	err = db.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM users WHERE status NOT IN ('deleted', 'rejected')), "+
+		"(SELECT COUNT(*) FROM apps WHERE deleted_at IS NULL), "+
+		"(SELECT COUNT(*) FROM db_servers WHERE engine != 'pg'), (SELECT COUNT(*) FROM db_servers WHERE engine = 'pg'), "+
+		"(SELECT COUNT(*) FROM apps WHERE deleted_at IS NULL AND volume_size_gi IS NOT NULL), "+
+		"(SELECT COUNT(*) FROM app_storage s JOIN apps a ON a.id = s.app_id WHERE a.deleted_at IS NULL), "+
+		"(SELECT COUNT(*) FROM app_databases d JOIN apps a ON a.id = d.app_id WHERE a.deleted_at IS NULL)").
+		Scan(&t.Users, &t.Apps, &t.MySQL, &t.Postgres, &t.Volumes, &t.Buckets, &t.Databases)
+	return t, err
+}

@@ -19,6 +19,7 @@ type Settings struct {
 
 	db       *store.DB
 	defaults map[string]any // int, bool or string: the type of the setting
+	node     map[string]int // the maxima that depend on the size of a node
 
 	mu     sync.Mutex
 	loaded time.Time
@@ -27,7 +28,8 @@ type Settings struct {
 
 // New builds the registry from c.
 func New(db *store.DB, c *config.Config) *Settings {
-	return &Settings{TTL: 5 * time.Second, db: db, defaults: Defaults(c)}
+	return &Settings{TTL: 5 * time.Second, db: db, defaults: Defaults(c), node: map[string]int{
+		"cpu_limit_max_m": c.NodeCPUM, "default_cpu_limit_m": c.NodeCPUM, "mem_limit_max_mi": c.NodeMemMi, "default_mem_limit_mi": c.NodeMemMi}}
 }
 
 // Defaults is every setting with its default value.

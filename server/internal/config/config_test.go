@@ -1,8 +1,10 @@
 package config
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
 )
 
 func load(env ...string) (*Config, error) {
@@ -14,10 +16,18 @@ func load(env ...string) (*Config, error) {
 }
 
 func TestRefusals(t *testing.T) {
-	for _, env := range [][]string{{"ENVIRONMENT", "production"}, {"MAX_REPLICAS", "three"}, {"CLOUD_PROVIDER", "nope"}, {"ROOT_MANAGEMENT_KEY", "too-short"}} {
+	for _, env := range [][]string{{"ENVIRONMENT", "production"}, {"MAX_REPLICAS", "three"}, {"CLOUD_PROVIDER", "nope"}, {"ROOT_MANAGEMENT_KEY", "too-short"},
+		{"LOG_LEVEL", "loud"}, {"KAISEN_TOOL_SECONDS", "4"}, {"KAISEN_HANG_RETRIES", "11"}, {"KAISEN_MODEL_CALL_SECONDS", "1.5"}, {"KAISEN_HANG_SECONDS", "540"}, {"NODE_CPU_CAP_M", "2 cores"}} {
 		if _, err := load(env...); err == nil || strings.Contains(err.Error(), "too-short") {
 			t.Errorf("%v: %v", env, err)
 		}
+	}
+}
+
+func TestPatience(t *testing.T) {
+	c, err := load("KAISEN_HANG_RETRIES", "0", "KAISEN_TOOL_SECONDS", " 5 ", "KAISEN_HANG_SECONDS", "900", "LOG_LEVEL", "warning", "NODE_CPU_CAP_M", "3500")
+	if want := (Patience{5 * time.Minute, 9 * time.Minute, 5 * time.Second, 15 * time.Minute, 0}); err != nil || c.Patience != want || c.LogLevel != slog.LevelWarn || c.NodeCPUM != 3500 || c.NodeMemMi != 2560 {
+		t.Errorf("%+v, %v", c, err)
 	}
 }
 

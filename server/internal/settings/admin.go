@@ -46,16 +46,23 @@ var registry, byKey = func() ([]Setting, map[string]*Setting) {
 func Known(key string) bool { return byKey[key] != nil }
 
 // Max is the highest value a whole-number setting can ever have, and Unit what it counts. Like Int they panic on a wrong key.
-func Max(key string) int64   { return int64(*byKey[key].Max) }
-func Unit(key string) string { return byKey[key].Unit }
+func (s *Settings) Max(key string) int64 { return int64(*s.most(byKey[key])) }
+func Unit(key string) string             { return byKey[key].Unit }
+
+func (s *Settings) most(m *Setting) *int {
+	if n, ok := s.node[m.Key]; ok {
+		return &n
+	}
+	return m.Max
+}
 
 const abuseEmailMax = 254
 
 // Conservative on purpose: the value goes into a mailto: link and security.txt.
 var emailRE = regexp.MustCompile(`^[A-Za-z0-9._+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$`)
 
-// check returns what is wrong with a new value, or "".
-func (s *Setting) check(v any) string {
+// check returns what is wrong with a new value, or "". The highest one is most.
+func (s *Setting) check(v any, most *int) string {
 	switch s.Type {
 	case "bool":
 		if _, ok := v.(bool); !ok {
@@ -84,8 +91,8 @@ func (s *Setting) check(v any) string {
 	if s.Min != nil && n.Cmp(big.NewInt(int64(*s.Min))) < 0 {
 		return fmt.Sprintf("must be at least %d", *s.Min)
 	}
-	if s.Max != nil && n.Cmp(big.NewInt(int64(*s.Max))) > 0 {
-		msg := fmt.Sprintf("must be at most %d %s", *s.Max, s.Unit)
+	if most != nil && n.Cmp(big.NewInt(int64(*most))) > 0 {
+		msg := fmt.Sprintf("must be at most %d %s", *most, s.Unit)
 		if s.MaxReason != "" {
 			msg += " (" + s.MaxReason + ")"
 		}
@@ -150,7 +157,7 @@ func (s *Settings) Update(ctx context.Context, changes pyjson.Obj, actor string)
 		if m := byKey[kv.K]; m == nil {
 			errs = append(errs, kv.K+": unknown setting")
 		} else if kv.V != nil {
-			if msg := m.check(kv.V); msg != "" {
+			if msg := m.check(kv.V, s.most(m)); msg != "" {
 				errs = append(errs, kv.K+": "+msg)
 			}
 		}
@@ -276,7 +283,7 @@ func (s *Settings) Describe(ctx context.Context, appDomain string) ([]pyjson.Obj
 		}
 		groups[m.Group] = append(groups[m.Group], pyjson.Obj{{K: "key", V: m.Key}, {K: "label", V: m.Label}, {K: "description", V: m.Description},
 			{K: "type", V: m.Type}, {K: "unit", V: m.Unit}, {K: "value", V: s.Get(ctx, m.Key)}, {K: "default", V: s.defaults[m.Key]},
-			{K: "placeholder", V: placeholder}, {K: "overridden", V: overridden}, {K: "min", V: num(m.Min)}, {K: "max", V: num(m.Max)},
+			{K: "placeholder", V: placeholder}, {K: "overridden", V: overridden}, {K: "min", V: num(m.Min)}, {K: "max", V: num(s.most(&m))},
 			{K: "ceiling_key", V: str(m.CeilingKey)}, {K: "default_key", V: str(m.DefaultKey)}, {K: "row", V: m.Row}, {K: "row_label", V: m.RowLabel},
 			{K: "column", V: m.Column}, {K: "updated_at", V: t.at.JSON()}, {K: "updated_by", V: by}})
 	}

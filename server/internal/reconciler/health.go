@@ -59,6 +59,9 @@ func (r *Reconciler) newest(within time.Duration) *Look {
 	return nil
 }
 
+// Seen is the last look at the cluster however old, or nil. It never asks the cluster.
+func (r *Reconciler) Seen() *Look { return r.newest(1 << 62) }
+
 // refresh looks at the cluster.
 func (r *Reconciler) refresh(ctx context.Context) *Look {
 	l := &Look{At: time.Now()}
@@ -80,7 +83,7 @@ func (r *Reconciler) refresh(ctx context.Context) *Look {
 // waits for one: there is nil until the first is there.
 func (r *Reconciler) Cluster(ctx context.Context) *Look {
 	if r.cfg.Work.Reconciler {
-		return r.newest(1 << 62)
+		return r.Seen()
 	}
 	r.health.asking.Lock()
 	defer r.health.asking.Unlock()

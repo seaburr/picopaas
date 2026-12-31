@@ -172,7 +172,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 // builds does for Kaisen's worker what that can't: it brings it the logs of its previews, and ends its runs when it hangs.
 func (r *Reconciler) builds(ctx context.Context) error {
 	now := time.Now()
-	return errors.Join(kaisen.KeepLogs(ctx, r.db, r.box, r.Kube, []string{r.cfg.SecretKey, r.cfg.FernetKey}, now), kaisen.Sweep(ctx, r.db, now))
+	return errors.Join(kaisen.KeepLogs(ctx, r.db, r.box, r.Kube, []string{r.cfg.SecretKey, r.cfg.FernetKey}, now), kaisen.Sweep(ctx, r.db, r.cfg.Patience, now))
 }
 
 func (r *Reconciler) note(ctx context.Context, app int64, doing string, err error) {
