@@ -48,6 +48,11 @@ Status, decisions and measurements are in [go-rewrite.md](go-rewrite.md).
 | `app/providers/kube.py` | `internal/kube` | Talks to the Kubernetes API |
 | `app/providers/mysql.py`, `postgres.py` | `internal/dbadmin` | Creates, limits, freezes and drops apps' databases |
 | `app/providers/spaces.py`, `garage.py` | `internal/objectstore`, on `internal/s3` | The same for buckets |
+| `app/backups.py`, `backup_sweeper.py`, `platform_backup.py`, `app/providers/backup.py` | `internal/backup` | Schedules, queues and starts backups, restores and downloads, keeps the right ones, and cleans up |
+| `app/routers/backups.py` | `internal/httpapi/backups.go` | The routes for that, for owners and administrators |
+| `app/security_alerts.py`, `abuse_signals.py`, `abuse_flows.py` | `internal/alerts`, `internal/hubble` | The rules for security alerts, and which addresses apps connect to |
+| `app/health.py`, `app/admin_diag.py` | `internal/reconciler/health.go`, `internal/httpapi/health.go` | How the cluster, the database servers and the backups are doing |
+| `app/advisor.py`, `app/routers/advice.py` | `internal/advisor`, `internal/httpapi/advice.go` | The rules that give advice about an app |
 | `json.dumps` behavior | `internal/pyjson` | Byte-identical JSON, which ETags and hashes depend on |
 
 Three packages exist only for tests, and the server never imports them: `internal/kube/kubetest` (a small Kubernetes API that
