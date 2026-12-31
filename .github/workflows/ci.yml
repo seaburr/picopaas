@@ -207,6 +207,17 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: SQLite, coverage floor 96%, fuzzing
+            runs: lite live
+            floor: 96
+          - name: PostgreSQL and MySQL
+            runs: pg my
+            floor: 0
+    name: go-server (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -219,14 +230,19 @@ jobs:
           cache: pip
       - run: python -m venv .venv && .venv/bin/pip install -q -r requirements-dev.txt
       - name: format, vet, known vulnerabilities
+        if: matrix.floor > 0
         working-directory: server
         run: |
           test -z "$(gofmt -l . | tee /dev/stderr)"
           go vet ./...
           go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-      - name: tests on SQLite, PostgreSQL and MySQL with the race detector, coverage floor 96%
+      - name: tests with the race detector
         run: server/test.sh -race
+        env:
+          RUNS: ${{ matrix.runs }}
+          MIN_COVERAGE: ${{ matrix.floor }}
       - name: fuzz the parsers, the query translator and whole requests
+        if: matrix.floor > 0
         run: JOBS=2 server/fuzz.sh 15
 
   # The Go server against the Python one.
