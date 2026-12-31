@@ -148,7 +148,7 @@ def sync_app(session: Session, app: models.App, kube: KubeProvider) -> None:
     """Make the namespace's CronJobs match the app's AppJob rows (idempotent). A re-pinned image, a changed limit,
     sleep/suspend and a missing CronJob (cluster rebuilt) all show up as a different hash or a missing name."""
     ns = k8s_manifests.namespace_name(app.id)
-    jobs = session.execute(select(models.AppJob).where(models.AppJob.app_id == app.id)).scalars().all()
+    jobs = session.execute(select(models.AppJob).where(models.AppJob.app_id == app.id).order_by(models.AppJob.id)).scalars().all()
     existing = {c["name"] for c in kube.list_cronjobs(ns)}
     wanted: set[str] = set()
     for j in jobs:
