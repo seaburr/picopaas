@@ -106,3 +106,19 @@ func TestBackups(t *testing.T) {
 		}
 	}
 }
+
+// A sweep deletes whatever is old among the exports, so they must never share a folder with the repositories.
+func TestBackupFolders(t *testing.T) {
+	for prefix, want := range map[string]struct {
+		folder string
+		safe   bool
+	}{"": {"", true}, "/": {"", true}, "/a/b//": {"a/b/", true}, "exports": {"exports/", false}, "exports/x": {"exports/x/", false}, "exports2": {"exports2/", true}} {
+		b := Backup{Prefix: prefix}
+		if b.Folder() != want.folder || b.Repositories() != want.folder+"apps/" || b.ExportsSafe() != want.safe {
+			t.Errorf("%q: %q, %q, %v", prefix, b.Folder(), b.Repositories(), b.ExportsSafe())
+		}
+	}
+	if _, err := load("BACKUP_TICK_SECONDS", "0"); err == nil {
+		t.Error("a tick that never waits")
+	}
+}

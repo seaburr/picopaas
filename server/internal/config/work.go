@@ -25,7 +25,52 @@ type Work struct {
 	FlowRelay                       string        // address of the Hubble relay; "" = don't watch what apps connect to
 	Backups, VolumeBackups          bool          // set up, and allowed to put their key into apps' namespaces
 	BackupEndpoint                  string        // URL
+	Backup                          Backup
 }
+
+// Backup is how backups are made, and where they go.
+type Backup struct {
+	Bucket, Prefix, Region, KeyID, Secret string
+	SignRegion                            string // what requests are signed for
+	PathStyle                             bool   // of the bucket's address
+	Image                                 string
+	Keep, KeepPlatform                    Keep
+	Version                               string // of the platform, for whoever opens a download later
+	Platform                              bool   // back up the platform's own database
+	PlatformEvery                         time.Duration
+	Hour, AtOnce                          int // the hour (UTC) that the daily ones start in, and how many jobs run at the same time
+	Every, Deadline, KeepDeleted          time.Duration
+	SweepEvery, QueuedMost                time.Duration
+	OrphanAge, UploadAge                  time.Duration
+	SweepMost                             int
+	UploadKiB, VolumeUploadKiB            int // for each job and second
+	ExportFor                             time.Duration
+	RestoresPerDay                        int
+	BucketMost, VolumeExportMost          int64 // bytes
+	MeasureEvery, MeasureDeadline         time.Duration
+}
+
+// Keep is how many of the newest backups of each kind stay.
+type Keep struct{ Last, Daily, Weekly, Monthly int }
+
+// ExportPrefix is where downloads of backups are put, and removed from by age. It must not overlap with the repositories.
+const ExportPrefix = "exports/"
+
+// ExportsSafe reports whether it doesn't.
+func (b *Backup) ExportsSafe() bool {
+	return !strings.HasPrefix(b.Repositories(), ExportPrefix) && !strings.HasPrefix(ExportPrefix, b.Repositories())
+}
+
+// Folder is the prefix of everything but the exports.
+func (b *Backup) Folder() string {
+	if p := strings.Trim(b.Prefix, "/"); p != "" {
+		return p + "/"
+	}
+	return ""
+}
+
+// Repositories is where each app has a folder with its repositories.
+func (b *Backup) Repositories() string { return b.Folder() + "apps/" }
 
 // Storage says how to reach the object store: DigitalOcean with a region and a token, or Garage with the rest.
 type Storage struct{ Region, Token, KeyID, Secret, AdminURL, AdminToken, Endpoint string }
@@ -80,5 +125,24 @@ func loadWork(provider string, str func(k, def string) string, num func(string, 
 	w.Backups = str("BACKUPS_ENABLED", "0") == "1" && w.BackupEndpoint != "" && str("BACKUP_BUCKET", "") != "" &&
 		str("BACKUP_ACCESS_KEY_ID", "") != "" && str("BACKUP_SECRET_ACCESS_KEY", "") != ""
 	w.VolumeBackups = w.Backups && str("BACKUP_KEY_SCOPED", "0") == "1"
+	w.Backup = Backup{Bucket: str("BACKUP_BUCKET", ""), Prefix: str("BACKUP_PREFIX", "backups/"), Region: str("BACKUP_REGION", ""), KeyID: str("BACKUP_ACCESS_KEY_ID", ""),
+		Secret: str("BACKUP_SECRET_ACCESS_KEY", ""), PathStyle: provider == "generic", Image: str("BACKUP_IMAGE", "ghcr.io/seaburr/picopaas-backup:latest"),
+		Keep:         Keep{num("BACKUP_KEEP_LAST", 3), num("BACKUP_KEEP_DAILY", 1), num("BACKUP_KEEP_WEEKLY", 1), num("BACKUP_KEEP_MONTHLY", 1)},
+		KeepPlatform: Keep{0, num("PLATFORM_BACKUP_KEEP_DAILY", 7), num("PLATFORM_BACKUP_KEEP_WEEKLY", 4), num("PLATFORM_BACKUP_KEEP_MONTHLY", 3)},
+		Version:      str("PICOPAAS_VERSION", "dev"),
+		Platform:     str("PLATFORM_BACKUP_ENABLED", "1") == "1", PlatformEvery: time.Duration(num("PLATFORM_BACKUP_INTERVAL_HOURS", 24)) * time.Hour,
+		Hour: num("BACKUP_SCHEDULE_HOUR", 3), AtOnce: num("BACKUP_MAX_CONCURRENT", 2), Every: seconds("BACKUP_TICK_SECONDS", 60), Deadline: seconds("BACKUP_JOB_DEADLINE_SECONDS", 1800),
+		KeepDeleted: time.Duration(num("BACKUP_DELETED_RETENTION_DAYS", 14)) * 24 * time.Hour, SweepEvery: time.Duration(num("BACKUP_SWEEP_MINUTES", 10)) * time.Minute,
+		QueuedMost: seconds("BACKUP_QUEUED_MAX_SECONDS", 12*3600), OrphanAge: seconds("BACKUP_ORPHAN_MIN_AGE_SECONDS", 900), UploadAge: seconds("BACKUP_STALE_UPLOAD_SECONDS", 24*3600),
+		SweepMost: num("BACKUP_SWEEP_LIMIT", 50), UploadKiB: num("BACKUP_UPLOAD_LIMIT_KIB", 2048), VolumeUploadKiB: num("BACKUP_VOLUME_UPLOAD_LIMIT_KIB", 2048),
+		ExportFor: seconds("BACKUP_EXPORT_TTL_SECONDS", 3600), SignRegion: str("BACKUP_REGION", "us-east-1"), RestoresPerDay: num("OWNER_RESTORES_PER_DAY", 3),
+		BucketMost: int64(num("BACKUP_BUCKET_MAX_BYTES", 512<<20)), VolumeExportMost: int64(num("BACKUP_VOLUME_EXPORT_MAX_BYTES", 1<<30)),
+		MeasureEvery: seconds("VOLUME_STAT_INTERVAL_SECONDS", 900), MeasureDeadline: seconds("VOLUME_STAT_DEADLINE_SECONDS", 120)}
+	if provider == "generic" && w.Backup.Region == "" { // Garage takes no other
+		w.Backup.SignRegion = w.Storage.Region
+	}
+	if w.Backup.Every <= 0 || w.Backup.SweepEvery <= 0 {
+		return w, fmt.Errorf("BACKUP_TICK_SECONDS and BACKUP_SWEEP_MINUTES must be at least 1")
+	}
 	return w, nil
 }

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/config"
@@ -188,10 +189,14 @@ type answer struct {
 type inside struct {
 	private []netip.Prefix
 	resolve func(ctx context.Context, host string) ([]netip.Addr, error)
-	known   map[string]answer
+
+	mu    sync.Mutex // apps and backups are looked after at the same time
+	known map[string]answer
 }
 
 func (i *inside) lookup(ctx context.Context, host string) []string {
+	i.mu.Lock()
+	defer i.mu.Unlock()
 	old, ok := i.known[host]
 	if host == "" || ok && time.Since(old.at) < addressesFor {
 		return old.ips

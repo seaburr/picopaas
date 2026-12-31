@@ -126,6 +126,36 @@
   "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/%24%40%3A%2C%3B%5B%5D%7B%7D%7C%5C%5E%60%22%3C%3E?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=b51d1c0513387ca4d0e7239524ce2fa91eb04dfbd4e67dfff8a7cf215b304305"
  },
  {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "exports/1/3.sql.gz",
+  "method": "GET",
+  "size": 0,
+  "file": "My_app-db-backup1.sql.gz",
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/exports/1/3.sql.gz?response-content-disposition=attachment%3B%20filename%3D%22My_app-db-backup1.sql.gz%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=1b6705a1833662450399021f482c01c3c5cfaeebcdd9d03c0b7961ea9974fa91"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "exports/1/3.sql.gz",
+  "method": "GET",
+  "size": 0,
+  "file": "app-backup12.tar.gz",
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/exports/1/3.sql.gz?response-content-disposition=attachment%3B%20filename%3D%22app-backup12.tar.gz%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=c81e3dd90539ad952d188cb0c081428e3e3d6f4f34b740cb3e40894779f95487"
+ },
+ {
+  "endpoint": "https://atl1.digitaloceanspaces.com",
+  "region": "atl1",
+  "path": false,
+  "key": "exports/1/3.sql.gz",
+  "method": "GET",
+  "size": 0,
+  "file": "a.b-volume-backup3.tar.gz",
+  "url": "https://pp-1-abc123.atl1.digitaloceanspaces.com/exports/1/3.sql.gz?response-content-disposition=attachment%3B%20filename%3D%22a.b-volume-backup3.tar.gz%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fatl1%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=2a8869d51246a24ca70216388b45f0dc7b919211e71674751be916b04bb043be"
+ },
+ {
   "endpoint": "http://garage.store:3900",
   "region": "garage",
   "path": true,
@@ -252,6 +282,36 @@
   "url": "http://garage.store:3900/pp-1-abc123/%24%40%3A%2C%3B%5B%5D%7B%7D%7C%5C%5E%60%22%3C%3E?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=3c03012baf4f6cc297b864998ec533369076c037915400e6a16dd7d39f944143"
  },
  {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "exports/1/3.sql.gz",
+  "method": "GET",
+  "size": 0,
+  "file": "My_app-db-backup1.sql.gz",
+  "url": "http://garage.store:3900/pp-1-abc123/exports/1/3.sql.gz?response-content-disposition=attachment%3B%20filename%3D%22My_app-db-backup1.sql.gz%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=ae9e69f4a513ac582ee3baddec3fa4d0f9db5409813f92b87d3afd1db4f3dd91"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "exports/1/3.sql.gz",
+  "method": "GET",
+  "size": 0,
+  "file": "app-backup12.tar.gz",
+  "url": "http://garage.store:3900/pp-1-abc123/exports/1/3.sql.gz?response-content-disposition=attachment%3B%20filename%3D%22app-backup12.tar.gz%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=672a877af3c21193a7422d8a7c1276f6fc190840875b3c829802e56472e5cd98"
+ },
+ {
+  "endpoint": "http://garage.store:3900",
+  "region": "garage",
+  "path": true,
+  "key": "exports/1/3.sql.gz",
+  "method": "GET",
+  "size": 0,
+  "file": "a.b-volume-backup3.tar.gz",
+  "url": "http://garage.store:3900/pp-1-abc123/exports/1/3.sql.gz?response-content-disposition=attachment%3B%20filename%3D%22a.b-volume-backup3.tar.gz%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=36e24f2d13e9ca6fb9d3be00e45d561e5f76459bd2f0858db299dc1f5bba2d4c"
+ },
+ {
   "endpoint": "https://s3.example.com:443",
   "region": "garage",
   "path": true,
@@ -376,5 +436,35 @@
   "method": "PUT",
   "size": 5,
   "url": "https://s3.example.com:443/pp-1-abc123/%24%40%3A%2C%3B%5B%5D%7B%7D%7C%5C%5E%60%22%3C%3E?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=4a2c0818af8a180a4fbb415b4e74c315c87963e5eb4346f8a19e929a2fdff3fc"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "exports/1/3.sql.gz",
+  "method": "GET",
+  "size": 0,
+  "file": "My_app-db-backup1.sql.gz",
+  "url": "https://s3.example.com:443/pp-1-abc123/exports/1/3.sql.gz?response-content-disposition=attachment%3B%20filename%3D%22My_app-db-backup1.sql.gz%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=68a6453805be63f2bca2ac01f61381eb974312e4deb526c0f51860b0ca7c2b61"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "exports/1/3.sql.gz",
+  "method": "GET",
+  "size": 0,
+  "file": "app-backup12.tar.gz",
+  "url": "https://s3.example.com:443/pp-1-abc123/exports/1/3.sql.gz?response-content-disposition=attachment%3B%20filename%3D%22app-backup12.tar.gz%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=b800ffa327b65678dc3e28ba095aad4b26991a641bb225eba6774e59af4a8965"
+ },
+ {
+  "endpoint": "https://s3.example.com:443",
+  "region": "garage",
+  "path": true,
+  "key": "exports/1/3.sql.gz",
+  "method": "GET",
+  "size": 0,
+  "file": "a.b-volume-backup3.tar.gz",
+  "url": "https://s3.example.com:443/pp-1-abc123/exports/1/3.sql.gz?response-content-disposition=attachment%3B%20filename%3D%22a.b-volume-backup3.tar.gz%22&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=KEYID%2F20260102%2Fgarage%2Fs3%2Faws4_request&X-Amz-Date=20260102T030405Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=8391d70491fd21b0a3482796fe216a1d96a3da80b18f5151b8c77f761d9495dd"
  }
 ]

@@ -71,32 +71,3 @@ func BucketSize(ctx context.Context, q Q, appID, size int64) error {
 	_, err := q.ExecContext(ctx, "UPDATE app_storage SET size_bytes = ? WHERE app_id = ?", size, appID)
 	return err
 }
-
-// Backups are the backup settings of an app and how its last ones went.
-type Backups struct {
-	Enabled, Locked            bool // Locked: by an administrator
-	Schedule                   string
-	Most                       sql.NullInt64 // bytes; NULL is the platform's limit
-	Next, Succeeded, CreatedAt Time
-	Status                     sql.NullString // of the last one, whatever it was of
-	Database, Volume, Bucket   PartBackup
-}
-
-// PartBackup is the last backup of one part of an app's data, and how much all of that part's take.
-type PartBackup struct {
-	At     Time
-	Status sql.NullString
-	Bytes  int64
-}
-
-// BackupsOf returns nil for an app that has never had anything to do with backups.
-func BackupsOf(ctx context.Context, q Q, appID int64) (*Backups, error) {
-	b := &Backups{}
-	fields := []any{&b.Enabled, &b.Locked, &b.Schedule, &b.Most, &b.Next, &b.Succeeded, &b.CreatedAt, &b.Status}
-	for _, p := range []*PartBackup{&b.Database, &b.Volume, &b.Bucket} {
-		fields = append(fields, &p.At, &p.Status, &p.Bytes)
-	}
-	return none(b, q.QueryRowContext(ctx, "SELECT enabled, admin_disabled, schedule, max_bytes_override, next_backup_at, last_success_at, created_at, last_status, "+
-		"db_last_backup_at, db_last_status, db_repo_bytes, vol_last_backup_at, vol_last_status, vol_repo_bytes, bucket_last_backup_at, bucket_last_status, "+
-		"bucket_repo_bytes FROM app_backup_config WHERE app_id = ?", appID).Scan(fields...))
-}

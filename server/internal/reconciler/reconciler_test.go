@@ -787,7 +787,7 @@ func until(t *testing.T, ok func() bool) {
 
 func TestStart(t *testing.T) {
 	t.Parallel()
-	p := setup(t)
+	p := setup(t, "BACKUPS_ENABLED", "1", "BACKUP_BUCKET", "b", "BACKUP_REGION", "r", "BACKUP_ACCESS_KEY_ID", "k", "BACKUP_SECRET_ACCESS_KEY", "not-the-password")
 	p.app(1, "running", nil)
 	p.database(1, "FALSE")
 	p.Sizes["1"] = 7
@@ -1099,4 +1099,58 @@ func TestVersionsKept(t *testing.T) {
 	}
 	p.is("SELECT COUNT(*) FROM app_image_history", "5")
 	p.is("SELECT MIN(digest) FROM app_image_history", "sha256:2") // the newest five
+}
+
+// The backups of an app that uses everything, up to the one that is made before it goes for good.
+func TestBackups(t *testing.T) {
+	t.Parallel()
+	p := full(t, "running")
+	p.exec("UPDATE apps SET volume_phase = 'Bound'")
+	p.exec("INSERT INTO app_backup_config (app_id, enabled, schedule, admin_disabled, next_backup_at, db_repo_bytes, vol_repo_bytes, bucket_repo_bytes, created_at) VALUES (1, TRUE, 'daily', FALSE, '2026-01-01 00:00:00', 0, 0, 0, '2026-01-01 00:00:00')")
+	tick := func() {
+		t.Helper()
+		if err := p.Backups.Tick(t.Context(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end := func() { // every job that is there
+		for path, o := range p.kube.All() {
+			if strings.Contains(path, "/jobs/") {
+				o = maps.Clone(o)
+				o["status"] = map[string]any{"succeeded": 1}
+				p.kube.Put(path, o)
+			}
+		}
+	}
+	tick()
+	const jobs = "/apis/batch/v1/namespaces/picopaas-backup/jobs/bk-1"
+	if p.kube.Get(jobs) == nil || p.kube.Get("/api/v1/namespaces/picopaas-backup/secrets/bk-1") == nil {
+		t.Fatal("no job:", p.kube.Calls())
+	}
+	rule := p.kube.Get("/apis/networking.k8s.io/v1/namespaces/picopaas-backup/networkpolicies/allow-egress-spaces")
+	if text := fmt.Sprint(rule); !strings.Contains(text, "10.20.0.7/32") || strings.Contains(text, "8.8.8.8") {
+		t.Error("the jobs can reach", text)
+	}
+	for range 4 {
+		end()
+		tick()
+	}
+	p.is("SELECT COUNT(*) FROM backup_runs WHERE status = 'succeeded'", "4") // and the volume's clean-up
+
+	p.exec("UPDATE apps SET deleted_at = '2026-01-02 00:00:00'")
+	p.kube.Put("/api/v1/namespaces/app-1", kubetest.Object{"metadata": map[string]any{"name": "app-1"}})
+	p.pass()
+	if p.is("SELECT COUNT(*) FROM app_databases", "1"); p.kube.Get("/api/v1/namespaces/app-1") == nil {
+		t.Fatal("deleted before its last backup")
+	}
+	for range 4 {
+		tick()
+		end()
+	}
+	p.pass()
+	p.is("SELECT COUNT(*) FROM app_databases", "0")
+	p.status("deleted")
+	if _, err := p.Backups.Sweep(t.Context(), time.Now()); err != nil {
+		t.Error(err)
+	}
 }

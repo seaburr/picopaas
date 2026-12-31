@@ -280,6 +280,15 @@ func (a *App) database(c *config.Cluster) (M, int64) {
 	return M{"ipBlock": M{"cidr": cidr}}, port
 }
 
+// StoreRule lets pods outside of apps' namespaces reach an object store at an address inside the platform's network. It is
+// false when there is no such address.
+func StoreRule(c *config.Cluster, e *Endpoint) (M, bool) {
+	if o := &c.ObjectStore; o.InCluster {
+		return M{"to": []any{pods(o.Namespace, labels(o.Labels))}, "ports": tcp(e.Port)}, true
+	}
+	return M{"to": addresses(e.IPs), "ports": tcp(e.Port)}, len(e.IPs) > 0
+}
+
 // policies starts from nothing allowed; the others add up.
 func policies(c *config.Cluster, a *App) []any {
 	everyPod, appPods := M{}, M{}

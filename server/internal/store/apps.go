@@ -243,8 +243,9 @@ var notices = map[string]string{"crashed": "crash", "disk": "crash", "evicted": 
 // AddEvent records something that happened to an app, notifies its owner and drops all but the newest events. key makes a
 // repeat of the same occurrence fail.
 func (db *DB) AddEvent(ctx context.Context, tx *Tx, appID int64, at Time, kind, message, key string) error {
+	message = Cut(message, 255)
 	if _, err := tx.ExecContext(ctx, "INSERT INTO app_events (app_id, at, kind, message, dedupe_key) VALUES (?, ?, ?, ?, ?)",
-		appID, at, kind, Cut(message, 255), Cut(key, 160)); err != nil {
+		appID, at, kind, message, Cut(key, 160)); err != nil {
 		return err
 	}
 	if n := notices[kind]; n != "" {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,9 +23,9 @@ func TestPresignLikePython(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases []struct {
-		Endpoint, Region, Key, Method, URL string
-		Path                               bool
-		Size                               int64
+		Endpoint, Region, Key, Method, File, URL string
+		Path                                     bool
+		Size                                     int64
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) < 40 {
 		t.Fatal(len(cases), err)
@@ -32,10 +33,20 @@ func TestPresignLikePython(t *testing.T) {
 	for _, k := range cases {
 		c := &Client{Endpoint: k.Endpoint, Region: k.Region, KeyID: "KEYID", Secret: "not-the-password", PathStyle: k.Path,
 			Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) }}
-		if got, err := c.Presign(k.Method, "pp-1-abc123", k.Key, k.Size, 5*time.Minute); err != nil || got != strings.Replace(k.URL, ":443/", "/", 1) { // it signs without the port but shows it
+		got, err := c.Presign(k.Method, "pp-1-abc123", k.Key, k.Size, 5*time.Minute)
+		if k.File != "" {
+			got, err = c.PresignFile("pp-1-abc123", k.Key, k.File, 5*time.Minute)
+		}
+		if err != nil || inOrder(got) != inOrder(strings.Replace(k.URL, ":443/", "/", 1)) { // it signs without the port but shows it
 			t.Errorf("%s %q at %s:\n go     %s, %v\n python %s", k.Method, k.Key, k.Endpoint, got, err, k.URL)
 		}
 	}
+}
+
+// inOrder sorts the parameters of a URL: the signature covers them sorted, wherever they are.
+func inOrder(u string) string {
+	at, query, _ := strings.Cut(u, "?")
+	return at + "?" + strings.Join(slices.Sorted(strings.SplitSeq(query, "&")), "&")
 }
 
 func answer(t *testing.T, status int, body string) *Client {

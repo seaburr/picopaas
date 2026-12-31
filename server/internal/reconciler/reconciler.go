@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/alerts"
+	"github.com/seaburr/picopaas/server/internal/backup"
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
 	"github.com/seaburr/picopaas/server/internal/fernet"
@@ -60,7 +61,8 @@ type Deps struct {
 	Images    Images
 	Resolve   func(ctx context.Context, host string) ([]netip.Addr, error) // nil = DNS
 
-	// LastBackup makes the backup that a deleted app's data gets before it goes, and reports whether that is over. May be nil.
+	// LastBackup makes the backup that a deleted app's data gets before it goes, and reports whether that is over. nil = Backups
+	// does it.
 	LastBackup func(ctx context.Context, d *store.Deploy) (done bool, err error)
 }
 
@@ -73,6 +75,8 @@ type Reconciler struct {
 	limits *resources.Rules
 	box    *fernet.Box
 	inside inside
+
+	Backups *backup.Engine
 
 	health   health
 	kubelets kube.Kubelets
@@ -99,7 +103,7 @@ func New(cfg *config.Config, db *store.DB, box *fernet.Box, d Deps) *Reconciler 
 	}
 	r.watch = &alerts.Watch{DB: db, Config: cfg, Limits: r.limits}
 	r.flows = &hubble.Feed{Counts: alerts.NewFlows(), Relay: hubble.New(cfg.Work.FlowRelay)}
-	r.inside = inside{resolve: d.Resolve, known: map[string]answer{}}
+	r.inside.resolve, r.inside.known = d.Resolve, map[string]answer{}
 	if d.Resolve == nil {
 		r.inside.resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
@@ -107,6 +111,13 @@ func New(cfg *config.Config, db *store.DB, box *fernet.Box, d Deps) *Reconciler 
 	}
 	for _, c := range cfg.Cluster.PrivateCIDRs {
 		r.inside.private = append(r.inside.private, netip.MustParsePrefix(c)) // checked by config
+	}
+	r.Backups = &backup.Engine{DB: db, Config: cfg, Settings: set, Limits: r.limits, Box: box, Runner: &backup.Cluster{Kube: d.Kube, Config: cfg,
+		Policy: func(ctx context.Context) (manifests.M, bool) {
+			return manifests.StoreRule(&cfg.Cluster, r.endpoint(ctx, cfg.Work.BackupEndpoint))
+		}}}
+	if r.LastBackup == nil {
+		r.LastBackup = func(ctx context.Context, d *store.Deploy) (bool, error) { return r.Backups.Final(ctx, d, time.Now()) }
 	}
 	return r
 }
@@ -562,12 +573,10 @@ func (r *Reconciler) remove(ctx context.Context) error {
 }
 
 func (r *Reconciler) delete(ctx context.Context, d *store.Deploy) error {
-	if r.LastBackup != nil {
-		if done, err := r.LastBackup(ctx, d); err != nil {
-			slog.Error("the last backup of a deleted app failed; deleting it without", "app", d.ID, "err", err)
-		} else if !done {
-			return nil
-		}
+	if done, err := r.LastBackup(ctx, d); err != nil {
+		slog.Error("the last backup of a deleted app failed; deleting it without", "app", d.ID, "err", err)
+	} else if !done {
+		return nil
 	}
 	failed := []error{r.Kube.DeleteNamespace(ctx, manifests.Name(d.ID))}
 	if d.Database != nil {

@@ -142,6 +142,21 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch r.Method {
+	case http.MethodPost:
+		var o Object
+		if json.NewDecoder(r.Body).Decode(&o) != nil {
+			refuse(http.StatusBadRequest, "BadRequest")
+			return
+		}
+		meta, _ := o["metadata"].(Object)
+		name, _ := meta["name"].(string)
+		if _, there := s.objects[path+"/"+name]; there {
+			refuse(http.StatusConflict, "AlreadyExists")
+			return
+		}
+		s.objects[path+"/"+name] = o
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(o)
 	case http.MethodPatch:
 		var o Object
 		if q.Get("fieldManager") == "" || q.Get("force") != "true" || r.Header.Get("Content-Type") != "application/apply-patch+yaml" || json.NewDecoder(r.Body).Decode(&o) != nil {

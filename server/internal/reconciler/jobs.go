@@ -22,6 +22,9 @@ const (
 	noticesEvery = 20 * time.Second
 	noticesKept  = 7 * 24 * time.Hour
 
+	backupsAfter   = 30 * time.Second
+	leftoversAfter = 5 * time.Minute
+
 	sampleAfter = 45 * time.Second
 	alertsAfter = 90 * time.Second
 	flowsAfter  = 2 * time.Minute
@@ -72,6 +75,13 @@ func (r *Reconciler) Start(ctx context.Context) (wait func()) {
 		{name: "old notifications", after: time.Hour, every: time.Hour, run: func(ctx context.Context) error { return store.PurgeNotices(ctx, r.db, noticesKept) }},
 		{name: "health", every: healthKept, everywhere: true, run: func(ctx context.Context) error { r.refresh(ctx); return nil }},
 		{name: "samples", after: sampleAfter, every: w.SampleEvery, run: r.Sample}, {name: "security alerts", after: alertsAfter, every: alerts.Every, run: r.Alerts}}
+	if w.Backups {
+		jobs = append(jobs, job{name: "backups", after: backupsAfter, every: w.Backup.Every, run: func(ctx context.Context) error { return r.Backups.Tick(ctx, time.Now()) }},
+			job{name: "backup leftovers", after: leftoversAfter, every: w.Backup.SweepEvery, run: func(ctx context.Context) error {
+				_, err := r.Backups.Sweep(ctx, time.Now())
+				return err
+			}})
+	}
 	if w.AuditRetention > 0 {
 		jobs = append(jobs, job{name: "audit log", after: purgeAfter, every: purgeEvery, run: func(ctx context.Context) error {
 			n, err := r.db.PurgeAudit(ctx, store.At(time.Now().Add(-w.AuditRetention)))

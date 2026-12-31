@@ -603,6 +603,9 @@ def clusters():
 def presigned():
     """URLs that boto3 signs for one object, at a fixed time."""
     import botocore.auth
+    from app import config
+    from app.providers import cloud
+    from app.providers.backup import KubeBackupRunner
     from app.providers.digitalocean.spaces import SpacesStore
     from app.providers.generic.garage import GarageStore
 
@@ -616,6 +619,17 @@ def presigned():
         for key in ("a.txt", "a/b c/d+e&f=g?h#i%20~-_.!*'()", "\u00e9\U0001f600", "/lead//double/", "a/../b", " ", "$@:,;[]{}|\\^`\"<>"):
             for method, size in (("GET", None), ("PUT", 5)):
                 out.append({"endpoint": store.endpoint, "region": store.region, "path": store is not spaces, "key": key, "method": method, "size": size or 0, "url": store.presign(1, method, key, 300, size)["url"]})
+        monkey = {"BACKUP_BUCKET": "pp-1-abc123", "BACKUP_ENDPOINT": store.endpoint, "BACKUP_REGION": store.region, "BACKUP_ACCESS_KEY_ID": "KEYID", "BACKUP_SECRET_ACCESS_KEY": "not-the-password"}
+        old = {k: getattr(config, k) for k in monkey}
+        for k, v in monkey.items():
+            setattr(config, k, v)
+        target, cloud.backup_target = cloud.backup_target, lambda: type("T", (), {"s3_addressing_style": lambda self: "virtual" if store is spaces else "path", "endpoint": lambda self, *a: store.endpoint})()  # noqa: B023
+        for name in ("My_app-db-backup1.sql.gz", "app-backup12.tar.gz", "a.b-volume-backup3.tar.gz"):
+            url = KubeBackupRunner.presign_export(object.__new__(KubeBackupRunner), "exports/1/3.sql.gz", 300, name)
+            out.append({"endpoint": store.endpoint, "region": store.region, "path": store is not spaces, "key": "exports/1/3.sql.gz", "method": "GET", "size": 0, "file": name, "url": url})
+        cloud.backup_target = target
+        for k, v in old.items():
+            setattr(config, k, v)
     return out
 
 

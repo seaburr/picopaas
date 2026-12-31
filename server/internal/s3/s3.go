@@ -136,6 +136,15 @@ func (c *Client) now() time.Time {
 
 // Presign returns a URL that does one thing with one object until it expires: GET, or PUT of exactly size bytes.
 func (c *Client) Presign(method, bucket, key string, size int64, expires time.Duration) (string, error) {
+	return c.presign(method, bucket, key, "", size, expires)
+}
+
+// PresignFile is a Presign for GET that has browsers save the object under a name.
+func (c *Client) PresignFile(bucket, key, name string, expires time.Duration) (string, error) {
+	return c.presign(http.MethodGet, bucket, key, `attachment; filename="`+name+`"`, 0, expires)
+}
+
+func (c *Client) presign(method, bucket, key, disposition string, size int64, expires time.Duration) (string, error) {
 	scheme, host, path, err := c.address(bucket, key)
 	if err != nil {
 		return "", err
@@ -144,8 +153,12 @@ func (c *Client) Presign(method, bucket, key string, size int64, expires time.Du
 	if method == http.MethodPut {
 		headers["content-length"] = strconv.FormatInt(size, 10)
 	}
-	q := query(map[string]string{"X-Amz-Algorithm": algorithm, "X-Amz-Credential": c.KeyID + "/" + c.scope(now), "X-Amz-Date": now.Format(stampForm),
-		"X-Amz-Expires": strconv.Itoa(int(expires.Seconds())), "X-Amz-SignedHeaders": strings.Join(slices.Sorted(maps.Keys(headers)), ";")})
+	parts := map[string]string{"X-Amz-Algorithm": algorithm, "X-Amz-Credential": c.KeyID + "/" + c.scope(now), "X-Amz-Date": now.Format(stampForm),
+		"X-Amz-Expires": strconv.Itoa(int(expires.Seconds())), "X-Amz-SignedHeaders": strings.Join(slices.Sorted(maps.Keys(headers)), ";")}
+	if disposition != "" {
+		parts["response-content-disposition"] = disposition
+	}
+	q := query(parts)
 	_, signature := c.sign(now, method, path, q, headers, unsigned)
 	return scheme + "://" + host + path + "?" + q + "&X-Amz-Signature=" + signature, nil
 }
@@ -214,6 +227,60 @@ type Object struct {
 	Key          string
 	Size         int64
 	LastModified time.Time
+}
+
+// Folders are the names right under a prefix, which ends in a slash.
+func (c *Client) Folders(ctx context.Context, bucket, prefix string) (names []string, err error) {
+	for after := ""; ; {
+		q := map[string]string{"list-type": "2", "max-keys": strconv.Itoa(batchMax), "delimiter": "/", "prefix": prefix}
+		if after != "" {
+			q["continuation-token"] = after
+		}
+		var out struct {
+			CommonPrefixes        []struct{ Prefix string }
+			IsTruncated           bool
+			NextContinuationToken string
+		}
+		if err := c.do(ctx, http.MethodGet, bucket, "", q, nil, nil, &out); err != nil {
+			return nil, err
+		}
+		for _, p := range out.CommonPrefixes {
+			names = append(names, strings.Trim(strings.TrimPrefix(p.Prefix, prefix), "/"))
+		}
+		if after = out.NextContinuationToken; !out.IsTruncated || after == "" {
+			return names, nil
+		}
+	}
+}
+
+// Upload is one in parts that hasn't been completed.
+type Upload struct {
+	Key, UploadID string
+	Initiated     time.Time
+}
+
+// UnmarshalXML reads the API's names.
+func (u *Upload) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	var raw struct {
+		Key       string
+		UploadID  string `xml:"UploadId"`
+		Initiated time.Time
+	}
+	err := d.DecodeElement(&raw, &start)
+	*u = Upload(raw)
+	return err
+}
+
+// Uploads returns the first thousand unfinished uploads whose keys start with prefix.
+func (c *Client) Uploads(ctx context.Context, bucket, prefix string) ([]Upload, error) {
+	var out struct{ Upload []Upload }
+	err := c.do(ctx, http.MethodGet, bucket, "", map[string]string{"uploads": "", "prefix": prefix, "max-uploads": strconv.Itoa(batchMax)}, nil, nil, &out)
+	return out.Upload, err
+}
+
+// Abort drops the parts of an unfinished upload.
+func (c *Client) Abort(ctx context.Context, bucket string, u Upload) error {
+	return c.do(ctx, http.MethodDelete, bucket, u.Key, map[string]string{"uploadId": u.UploadID}, nil, nil, nil)
 }
 
 // List returns up to a thousand objects whose keys start with prefix, and what to pass as after for the next ones: "" at

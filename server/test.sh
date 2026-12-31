@@ -28,7 +28,7 @@ for _ in $(seq 90); do
   sleep 1
 done
 pkgs=$(go list ./internal/... | grep -vE 'storetest|registrytest|kubetest|servicetest' | paste -sd, -)
-db=(./internal/alerts ./internal/httpapi ./internal/store ./internal/ratelimit ./internal/reconciler)
+db=(./internal/alerts ./internal/backup ./internal/httpapi ./internal/store ./internal/ratelimit ./internal/reconciler)
 run() { # name, packages...
   local name=$1 code=0; shift
   go test -count=1 -timeout=20m -cover -coverpkg="$pkgs" "${flags[@]+"${flags[@]}"}" "$@" -args -test.gocoverdir="$work/$name" >"$work/$name.txt" 2>&1 || code=$?
@@ -44,7 +44,7 @@ TEST_DATABASE_URL=mysql+pymysql://root@$(docker port "$my" 3306 | head -1)/ run 
   # shellcheck source=/dev/null
   . "$GARAGE_DEV_DIR/garage.env"
   export TEST_DATABASE_URL; TEST_DATABASE_URL=mysql+pymysql://root@$(docker port "$my" 3306 | head -1)/
-  run live ./internal/dbadmin ./internal/objectstore ) & pids+=($!)
+  run live ./internal/dbadmin ./internal/objectstore ./internal/s3 ) & pids+=($!)
 for p in "${pids[@]}"; do wait "$p" || failed=1; done
 go tool covdata textfmt -i="$work/lite,$work/pg,$work/my,$work/live" -o="$work/c.out"
 [ -z "${COVER_OUT:-}" ] || cp "$work/c.out" "$COVER_OUT"
