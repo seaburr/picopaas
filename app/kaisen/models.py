@@ -210,7 +210,7 @@ class KaisenSnapshot(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     build_id: Mapped[int] = mapped_column(ForeignKey("kaisen_builds.id", ondelete="CASCADE"), nullable=False, index=True)
     run_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # run_start | before_restore
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # run_start | before_restore | pre_foundation
     created_at: Mapped[datetime] = mapped_column(default=_utcnow, nullable=False)
     files_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # uncompressed total

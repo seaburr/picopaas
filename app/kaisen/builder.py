@@ -450,7 +450,7 @@ def start_build(s: Session, b: KaisenBuild, user_id: int | None = None) -> tuple
     if (limit := members.check(s, b.project_id, b.id, user_id)):
         return None, limit
     if last and last.status in ("stopped", "error") and last.messages:
-        if last.error_reason in ("starter_gone", "project_suspended") and last.error:
+        if last.error_reason in ("starter_gone", "suspended") and last.error:
             # Resume runs as the caller, so a different active member can continue a run whose starter is gone; the
             # same refusal applies only while it would still hit the person resuming
             if _gone_reason(s, b, user_id) is not None:
@@ -580,7 +580,7 @@ _GONE_PENDING = "The person who started this run is not approved yet."
 _GONE_SUSPENDED = "The person who started this run was suspended."
 _GONE_NOT_MEMBER = "The person who started this run is no longer a member of this project."
 # run.error_reason for a run stopped by one of the texts above: the UI must not offer Resume for these
-GONE_CODES = {_GONE_PROJECT: "project_suspended", _GONE_NO_ACCOUNT: "starter_gone", _GONE_REJECTED: "starter_gone",
+GONE_CODES = {_GONE_PROJECT: "suspended", _GONE_NO_ACCOUNT: "starter_gone", _GONE_REJECTED: "starter_gone",
               _GONE_PENDING: "starter_gone", _GONE_SUSPENDED: "starter_gone", _GONE_NOT_MEMBER: "starter_gone"}
 
 

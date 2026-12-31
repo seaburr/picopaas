@@ -15,7 +15,7 @@ os.environ.setdefault("RATE_LIMIT_ENABLED", "0")
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -39,6 +39,16 @@ DEFAULT_FAKE_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
 def utcnow_naive() -> datetime:
     """The current UTC time without a timezone, as the DB columns store it (datetime.utcnow() is deprecated)."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+@event.listens_for(Base, "before_insert", propagate=True)
+@event.listens_for(Base, "before_update", propagate=True)
+def _texts_fit_their_columns(mapper, connection, row) -> None:
+    """SQLite takes a text of any length; MySQL and PostgreSQL refuse one that is too long for its column."""
+    for attr in mapper.column_attrs:
+        size, value = getattr(attr.columns[0].type, "length", None), row.__dict__.get(attr.key)
+        if size and isinstance(value, str) and len(value) > size:
+            raise AssertionError(f"{mapper.local_table}.{attr.key} holds {size} characters, got {len(value)}")
 
 
 @pytest.fixture(autouse=True)

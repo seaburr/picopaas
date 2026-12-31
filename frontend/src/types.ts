@@ -1145,7 +1145,7 @@ export interface KaisenSnapshot {
   id: number
   run_id: number | null
   run_number: number | null
-  kind: 'run_start' | 'before_restore'
+  kind: 'run_start' | 'before_restore' | 'pre_foundation'
   created_at: string
   files_count: number
   bytes: number

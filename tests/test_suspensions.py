@@ -819,7 +819,7 @@ def test_starter_suspended_mid_run_sets_error_reason_starter_gone(k):
 def test_project_suspended_mid_run_sets_error_reason_project_suspended(k):
     _run(k.a, k.bid)
     go(FakeModelClient([lambda m: (_suspend(k), reply(write("a.txt", "one")))[1]]))
-    assert _last_run(k.bid).error_reason == "project_suspended"
+    assert _last_run(k.bid).error_reason == "suspended"
 
 
 def test_starter_removed_sets_error_reason_and_another_member_can_resume(k):

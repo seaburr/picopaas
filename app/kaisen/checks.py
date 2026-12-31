@@ -11,7 +11,7 @@ from . import appfoundation, deploy
 RUNTIMES = ("static", "python", "node")
 PWA_SHORT_NAME_MAX = 12
 PWA_DISPLAYS = ("standalone", "fullscreen", "minimal-ui")
-MANIFEST_KEYS = ("runtime", "start", "health", "database", "bucket", "volume", "test", "foundation")
+MANIFEST_KEYS = ("runtime", "start", "health", "database", "bucket", "volume", "test", "jobs", "foundation")
 
 
 def _manifest_problems(data) -> list[str]:

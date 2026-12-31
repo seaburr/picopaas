@@ -141,3 +141,8 @@ def test_builder_prompt_explains_jobs_email_cms_search_i18n_and_websockets():
     for needle in ("fd.admin.register", "LIKE", "Accept-Language", "WebSocket"):
         assert needle in t
     assert "background workers or cron" not in t
+
+
+def test_jobs_are_a_known_key_of_the_manifest():
+    from app.kaisen import checks
+    assert checks.check("kaisen.json", _files([{"name": "a", "schedule": "0 3 * * *", "command": ["true"]}])["kaisen.json"]) == ""

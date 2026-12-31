@@ -26,7 +26,7 @@ const name = ref('')
 const source = ref<'current' | number>('current')
 const items = ref<KaisenSnapshot[] | null>(null)
 const loadError = ref('')
-const label = (s: KaisenSnapshot) => (s.kind === 'run_start' ? `Before run #${s.run_number ?? s.run_id ?? '?'}` : 'Before restore')
+const label = (s: KaisenSnapshot) => (s.kind === 'run_start' ? `Before run #${s.run_number ?? s.run_id ?? '?'}` : s.kind === 'pre_foundation' ? 'Before the foundation' : 'Before restore')
 const ACTIVE_WHY = 'A run is in progress. Fork from a restore point, or wait for it to finish.'
 
 async function load() {

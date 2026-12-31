@@ -88,6 +88,19 @@ def test_spec_yaml_and_owned_keys():
     assert "db_engine: mysql" in y and '"FOO": "bar"' in y and '- "TOK"' in y and '"KAISEN_BUNDLE_SHA256": "abc"' in y
 
 
+@pytest.mark.parametrize("text", ["Tea \U0001f375", '\U0001f375 "red" \\ \u2028\n: #', "caf\u00e9", "a\x00\x7f\x85", "\ufeffx", "${{ db.url }}", ""])
+def test_spec_yaml_keeps_any_text(text):
+    import yaml
+    spec = yaml.safe_load(deploy.spec_yaml(text, "img:1", "abc", "proj", keep_env={"FOO": text}))
+    assert spec["name"] == text and spec["env"]["FOO"] == text
+
+
+@pytest.mark.parametrize("path", [5, None, ["/data"], True])
+def test_volume_path_that_is_not_text_is_refused(path):
+    with pytest.raises(deploy.DeployError, match='"volume" path'):
+        deploy.wanted_from_manifest({"volume": {"path": path}})
+
+
 def test_user_env_and_close_notices(make_client):
     from app import crypto
     make_client()

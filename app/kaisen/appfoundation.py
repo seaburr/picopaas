@@ -330,7 +330,7 @@ def sync(s: Session, build_id: int, floor: int | None = None) -> list[str]:
     gone = []
     if clashing or shadowing or bad_req:  # K208: the builder's own files are about to go: keep a restore point first
         from . import snapshots  # late: snapshots imports this module
-        snapshots.take(s, build_id, "before_foundation")
+        snapshots.take(s, build_id, "pre_foundation")
     for p in clashing:
         gone.append(p)
         s.delete(rows[p])

@@ -275,7 +275,7 @@ def test_enabling_takes_a_restore_point_before_removing_the_builders_clashing_fi
     db().commit()
     assert any("restore point was taken first" in n and "foundation/mine.py" in n for n in notes)
     snap = snapshots.newest(db(), bid)
-    assert snap is not None and snap.kind == "before_foundation"
+    assert snap is not None and snap.kind == "pre_foundation"
     saved = snapshots.load(snap)
     assert saved["foundation/mine.py"] == "x = 1\n" and saved["foundation.py"] == "y = 2\n"
     assert "foundation/mine.py" not in files_of(bid)

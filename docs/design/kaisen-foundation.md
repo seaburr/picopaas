@@ -429,7 +429,7 @@ What holds: request cardinality (matched templates only, 404 and unmatched go to
 
 Fixed in the working tree (with tests): default `list_columns` skipped nothing, so a table registered without `list_columns` showed password-hash-like columns in its first six (K209); `$` in the event, property and table name patterns accepted a trailing newline (now `\Z`, K211).
 
-Open: delete works on any registered table, including view-only ones (K210); string primary keys are not URL-quoted in links (K212); small items K213 (sync DB calls on the event loop for first-request route load and `track()`, rollup race between two flushers, `json.loads` RecursionError on admin input, `before_foundation` snapshots can rotate out restore points).
+Open: delete works on any registered table, including view-only ones (K210); string primary keys are not URL-quoted in links (K212); small items K213 (sync DB calls on the event loop for first-request route load and `track()`, rollup race between two flushers, `json.loads` RecursionError on admin input, `pre_foundation` snapshots can rotate out restore points).
 
 ### 10.9 Boot check review (security-reviewer, 2026-12-20)
 

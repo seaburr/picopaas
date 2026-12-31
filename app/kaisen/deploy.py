@@ -134,8 +134,9 @@ def wanted_from_manifest(data: dict) -> Wanted:
         if not isinstance(volume, dict) or set(volume) - {"path"}:
             raise DeployError('kaisen.json "volume" must look like {"path": "/data"}.')
         from app import volumes
+        path = volume.get("path", config.VOLUME_DEFAULT_MOUNT_PATH)
         try:
-            want.volume_path = volumes.validate_mount_path(volume.get("path", config.VOLUME_DEFAULT_MOUNT_PATH))
+            want.volume_path = volumes.validate_mount_path(path if isinstance(path, str) else "")
         except ValueError as exc:
             raise DeployError(f'kaisen.json "volume" path: {exc}') from None
         if not config.VOLUMES_ENABLED:
@@ -254,6 +255,12 @@ def owned_key(key: str) -> bool:
     return key.startswith(config.KAISEN_RESERVED_ENV_PREFIXES) or key in ("DATABASE_URL", *BUCKET_ENV, FOUNDATION_PROXIES_ENV)
 
 
+def _scalar(text: str) -> str:
+    """A YAML string. JSON's are the same but for characters above U+FFFF, such as emoji, which JSON writes as two halves
+    that YAML doesn't join again."""
+    return '"' + "".join(json.dumps(c)[1:-1] if ord(c) < 0x10000 else f"\\U{ord(c):08x}" for c in text) + '"'
+
+
 def spec_yaml(name: str, image: str, sha: str, project_slug: str, database: str | None = None,
               keep_env: dict[str, str] | None = None, keep_secrets: list[str] | None = None, *,
               bucket: bool = False, volume_path: str | None = None, build_secrets: list[str] | None = None,
@@ -262,7 +269,7 @@ def spec_yaml(name: str, image: str, sha: str, project_slug: str, database: str 
     """The bundle URL is a bearer capability, so it goes in as a spec secret (KAISEN_BUNDLE_URL), never in the YAML.
     keep_env / keep_secrets carry the user's own variables (names only for secrets) through the deploy; build_secrets are
     the names of the build's own secrets (values travel in the deploy request, never in the YAML)."""
-    q = json.dumps  # JSON strings are valid YAML scalars
+    q = _scalar
     out = (f"apiVersion: picopaas/v1\nname: {q(name)}\nimage: {q(image)}\nport: {config.KAISEN_PREVIEW_PORT}\n"
            f"project: {q(project_slug)}\nhealthCheck:\n  enabled: false\n")
     if database or bucket or volume_path:
