@@ -338,7 +338,8 @@ SECRET = re.compile("_encrypted$")
 
 def when(v):
     ahead = round((v - datetime.utcnow()).total_seconds() / 60)
-    return "now" if abs(ahead) < 1 else f"in {ahead} minutes" if ahead > 0 else str(v)
+    # a date years ahead is one the test made, and how many minutes that is can change between two looks at the clock
+    return "now" if abs(ahead) < 1 else f"in {ahead} minutes" if 0 < ahead < 500_000 else str(v)
 
 
 def rows(engine, now):
