@@ -35,7 +35,7 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 
 ## What's built
 
-151 of 209 routes:
+184 of 209 routes:
 
 - **Slice 1:** `/healthz`, `/auth/*` and `/api/keys`, plus what every later route needs: encryption, password hashes,
   sessions, API keys, throttles, audit log, account guards, CSRF guard, host routing, security headers, static files and
@@ -64,6 +64,10 @@ switch. Fixes and dependency updates still land there; rerun `gen_golden.py` aft
 - **Slice 7c:** the routes for all of that: backups with their settings, restores, downloads and deletions, for owners and for
   administrators, and downloads of the platform's own database. Also the health page and the advice pages. The 16 advice rules
   give the same words as Python's on 180 random apps (`server/testdata/advice.json`).
+- **Slice 8a:** Kaisen's settings, spending and builds: create, run, ask, answer, stop, restore, fork, secrets, output, the
+  file and diff views, the download, and the bundle that a preview fetches. A run is queued as before, and Python's worker
+  still does the work. The credential scan, the masking of secrets, the app foundation, diffs, restore points and every message
+  to the model are compared with Python on thousands of made-up cases (`server/testdata/kaisen_*.json`).
 
 `server/parity/reconcile.py` gives both reconcilers the same random apps, cluster and failures, and compares the rows, the
 cluster's objects and every call after each step. It's part of `server/parity/run.sh`.
@@ -74,7 +78,7 @@ cluster's objects and every call after each step. It's part of `server/parity/ru
 
 In this order, because each step needs the one before it:
 
-1. Kaisen: API, worker, builder, packages, uploads, foundation.
+1. Kaisen: uploads, pushes to GitHub, deploys and *Improve brief* (slice 8b), then the worker (8c).
 2. Public pages, compression, `/metrics`, `app.manage`, the `migrate` command, then staging and the cutover.
 
 The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` stays in the repo for one more release, because
@@ -83,8 +87,8 @@ The CLI is done: `cli-go/`, released from version 0.2.0 on. `cli/picopaas.py` st
 ## How it's checked
 
 `server/parity/run.sh` sends the same requests to both servers and compares status, headers and bodies. It then compares
-every table of the two databases row by row, audit log included, and tries each server's session on the other. All 4,024
-checks pass on SQLite, and all 4,026 on MySQL 8.4 and PostgreSQL 17. No check asks a real service: both servers read their
+every table of the two databases row by row, audit log included, and tries each server's session on the other. All 4,805
+checks pass on SQLite, and all 4,807 on MySQL 8.4 and PostgreSQL 17. No check asks a real service: both servers read their
 images from `server/parity/registry.json`, their pods from a stand-in cluster (`server/parity/cluster`), and what is in
 databases and buckets from `server/parity/services.json`. Each server has a cluster of its own, and what they wrote to it must
 be the same too. The two extra ones send requests at the same moment: one
@@ -112,7 +116,7 @@ Known differences:
 Go's own tests cover 97% of `server/internal` over the three databases. Python's suite covers 96.2% of the whole
 platform, and 99% of the lines in the modules ported so far. Most of what's left is handling for database errors that can't be provoked in a test.
 `server/parity/pytest.sh` runs Python's own tests, the pentest and security ones included, against the Go server. Tests
-for routes that aren't ported yet are skipped. 1,282 of about 6,000 count today.
+for routes that aren't ported yet are skipped. 2,152 of about 6,000 count today.
 
 ### SQL injection and fuzzing
 
