@@ -5,6 +5,9 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-31 [scm-security] DONE: K258 and the Go review fixes released as v0.14.3 together with slice 9 (cdd62a0..275d959). Red on the way: 53005439827 and 53011767700 (`go-parity`). CI 53014637180 green, release 53018178276, deploy 53018178294, healthz 200.
+- 2026-12-31 [scm-security] START: push the Haiku price fix. No security review.
+- 2026-12-31 [manager] HANDOFF scm-security: Kaisen counted Haiku 5.5's long prompts at a fifth of their price: above 100,000 prompt tokens (cached ones included) Anthropic charges 5x for the whole call. Fixed in both servers. Costs that are already recorded stay as they are.
 - 2026-12-31 [scm-security] START: push K258 and the fixes from the Go review (replaces the red slice 9 run 53005439827).
 - 2026-12-31 [manager] HANDOFF scm-security: K258, for both servers: `app/body_limit.py`, and the same in Go with more besides from the security review of the Go server: a bug that shows with one app, run or log no longer stops the others or the process (`internal/safely`), and `TestAccess` calls every route without a login, before approval, as a stranger and with a read-only key. Also fixes slice 9's red `go-parity` job (two tests set a fraction of a second, which isn't a setting). Staging rehearsal on a throwaway cluster: switched a running installation from Python to Go and back, no app restarted or changed; e2e + pentest suites incl. the slow ones and leaked credentials: the same results on both servers (63 pass; 4 fail on both for local reasons: no public DNS, no image pod, a disk faster than the quota check).
 - 2026-12-31 [manager] START: security review of the Go server, staging rehearsal of the cutover.
