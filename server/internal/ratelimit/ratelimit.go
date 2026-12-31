@@ -244,6 +244,11 @@ func (l *Limiter) CheckHookIP(ctx context.Context, ip string) error {
 	})
 }
 
+// CheckBundle counts a preview's download of its code against the client IP, whether or not its token is known.
+func (l *Limiter) CheckBundle(ctx context.Context, ip string) error {
+	return l.one(ctx, "check_bundle_fetch", key("kaisen-bundle-ip", ip), l.cfg.KaisenBundleMax, config.HourWindow)
+}
+
 // HookUnknown counts a token that no deploy hook has.
 func (l *Limiter) HookUnknown(ctx context.Context, ip string) {
 	_ = l.safe("record_deploy_hook_invalid", func() error { return l.bump(ctx, key("deploy-hook-invalid-ip", ip), config.HookInvalidWindow) })

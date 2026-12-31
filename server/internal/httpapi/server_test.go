@@ -60,6 +60,8 @@ func TestRoutesMatchReference(t *testing.T) {
 		adminAction:   {"get_current_user", "require_admin_action", "require_platform_admin"},
 		adminStop:     {"get_current_user", "require_admin_stop", "require_platform_admin"},
 		rootKey:       {"_require_root_key"},
+		kaisenUser:    {"get_active_user", "get_current_user", "require_kaisen"},
+		kaisenOpen:    {"require_kaisen"},
 	}
 	for _, r := range routes {
 		guards, ok := want[r.method+" "+r.path]

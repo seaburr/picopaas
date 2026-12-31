@@ -11,11 +11,15 @@ Afterwards every table of the two databases is compared, and each server's sessi
 import base64
 import hashlib
 import http.client
+import io
 import itertools
 import json
 import os
 import re
+import socket
+import struct
 import sys
+import tarfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
@@ -26,7 +30,7 @@ from cryptography.fernet import Fernet
 
 HEADERS = ("content-type", "cache-control", "vary", "x-robots-tag", "strict-transport-security", "x-content-type-options",
            "x-frame-options", "content-security-policy", "clear-site-data", "retry-after", "allow", "location",
-           "www-authenticate", "content-encoding", "x-total-count", "content-disposition")
+           "www-authenticate", "content-encoding", "x-total-count", "content-disposition", "x-bundle-sha256")
 MASKS = [
     (re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?"), "<time>"),
     (re.compile(r"pp_sk_[0-9a-f]{64}"), "<key>"),
@@ -42,6 +46,7 @@ MASKS = [
     (re.compile(r"\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b"), "<hostname>"),
     (re.compile(r'"(uptime_seconds|age_s|age_seconds)":\d+'), r'"\1":"<seconds>"'),
     (re.compile(r"-\d{4}-\d\d-\d\d\."), "-<day>."),
+    (re.compile(r'"date":"\d{4}-\d\d-\d\d"'), '"date":"<day>"'),
     (re.compile(r"\b\d\d:\d\d UTC"), "<clock> UTC"),
     (re.compile(r"\b[\d.]+ \w+ ago\b"), "<age> ago"),
     (re.compile(r"X-Amz-Credential=[^&\"]+"), "X-Amz-Credential=<key and day>"),
@@ -79,11 +84,13 @@ class Side:
         if method == "SQL":  # sets up what no ported route can do yet
             with self.db.begin() as c:
                 text = self.fill(path)
+                if self.db.dialect.name == "postgresql":
+                    text = re.sub(r"\bx'([0-9a-f]+)'", r"'\\x\1'", text)
                 c.execute(sa.text(text.replace("`", '"') if self.db.dialect.name == "postgresql" else text))
             return {"status": 0, "headers": {}, "body": ""}
         if method == "ID":
             with self.db.begin() as c:
-                self.vars[save[4:]] = str(c.execute(sa.text(path)).scalar_one())
+                self.vars[save[4:]] = str(c.execute(sa.text(self.fill(path))).scalar_one())
             return {"status": 0, "headers": {}, "body": ""}
         c = http.client.HTTPConnection(self.host, timeout=30)
         h = {k: self.fill(v) for k, v in (headers or {}).items()}
@@ -96,6 +103,8 @@ class Side:
         c.request(method, self.fill(path), body=body, headers=h)
         r = c.getresponse()
         raw = r.read()
+        if c.sock:  # don't leave it waiting: three runs at once would use up the machine's ports
+            c.sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         c.close()
         got = {k: v for k, v in ((k.lower(), v) for k, v in r.getheaders()) if k in HEADERS}
         cookie = r.getheader("set-cookie")
@@ -115,10 +124,19 @@ class Side:
         if path == "/admin/suspensions" and r.status == 200 and self.db.dialect.name == "mysql":
             # newest first, and MySQL keeps whole seconds: the order within one is a coin toss on both servers
             raw = json.dumps(sorted(json.loads(raw), key=lambda e: (e["type"], e["id"])), ensure_ascii=False).encode()
-        text = raw.decode("utf-8", "backslashreplace")
+        text = unpacked(raw) or raw.decode("utf-8", "backslashreplace")
         if cookie:
             got["set-cookie"] = "; ".join(sorted(p.strip().lower() if i else p for i, p in enumerate(mask(cookie).split(";"))))
         return {"status": r.status, "headers": got, "body": mask(text)}
+
+
+def unpacked(raw):
+    """What is in a tar.gz, as text: the two servers compress in their own ways."""
+    try:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as t:
+            return "\n".join(f"{m.name} {m.size} {m.mode:o} {m.type} {m.uid} {m.gid} {m.uname}{m.gname} {datetime.fromtimestamp(m.mtime, timezone.utc):%Y-%m-%dT%H:%M:%S} {t.extractfile(m).read()!r}" for m in t)
+    except (tarfile.TarError, EOFError, OSError):
+        return None
 
 
 def mask(s):
@@ -1435,6 +1453,326 @@ def backup_steps():
     yield sql("two is only a member now", "UPDATE project_members SET role = 'member' WHERE project_id = {{bk}} AND user_id = 2")  # owners can have only so many projects
 
 
+def kaisen_steps():
+    """Kaisen's settings and builds. No worker runs here, so what is queued stays queued; SQL plays the worker's part."""
+    B, O, OWN = {"Cookie": "{{two}}"}, {"Cookie": "{{three}}"}, {"Authorization": "Bearer {{kaisenkey}}"}
+    READ = {"Authorization": "Bearer {{kaisenread}}"}
+    K, P = "/kaisen/builds", "/projects/{{kai}}/kaisen"
+
+    def sql(name, text):
+        return name, "SQL", text, None, None, None
+
+    def put(table, **cols):
+        return sql(f"{table} {next(iter(cols.values()))}", f"INSERT INTO {table} ({', '.join(f'`{c}`' for c in cols)}) VALUES ({', '.join('NULL' if v is None else str(v) for v in cols.values())})")
+
+    def j(v):  # no line breaks and no letters that JSON escapes: MySQL reads backslashes in its own way
+        return "'" + json.dumps(v).replace("'", "''") + "'"
+
+    def when(minutes):
+        return "'{{ago%d}}'" % minutes
+
+    def build(n, slug, **cols):
+        return put("kaisen_builds", **{"id": n, "project_id": "{{kai}}", "created_by": 2, "name": f"'{slug} build'", "slug": f"'{slug}'", "brief": "'Make <b>it</b>.'", "status": "'idle'", "created_at": "'2026-01-02 03:04:05'", **cols})
+
+    def file(n, path, text):
+        return put("kaisen_files", build_id=n, path=f"'{path}'", content="'" + text.replace("'", "''") + "'", size=len(text.encode()))
+
+    def run(n, of, status, kind="build", messages=(), **cols):
+        return put("kaisen_runs", **{"id": n, "build_id": of, "status": f"'{status}'", "kind": f"'{kind}'", "messages": j(list(messages)), "cost_usd": 0.1234567, "created_at": "'2026-01-03 00:00:00'",
+                                     "finished_at": "'2026-01-03 00:05:00'" if status in ("done", "error", "stopped") else None, **cols})
+
+    def item(n, of, kind, status="open", **cols):
+        return put("kaisen_inbox", **{"id": n, "build_id": of, "kind": f"'{kind}'", "text": "'It says not-the-password.'", "status": f"'{status}'", "created_at": f"'2026-01-03 00:0{n % 10}:00'", **cols})
+
+    def spent(usd, minutes, user=2, of=None, project="{{kai}}", **cols):
+        return put("kaisen_events", **{"usd": usd, "at": when(minutes), "user_id": user, "build_id": of, "project_id": project, "model": "'m'", "input_tokens": 1, "output_tokens": 1, "cache_write_tokens": 0, "cache_read_tokens": 0, **cols})
+
+    yield "keys", "POST", "/api/keys", {}, B, "key:kaisenkey"
+    yield "a read key", "POST", "/api/keys", {"scope": "read"}, B, "key:kaisenread"
+    for name, var, owner in (("Kaisen", "kai", 2), ("Money", "money", 2)):
+        yield sql(f"project {name}", f"INSERT INTO projects (name, slug, is_personal, created_by, created_at, status, app_limit) VALUES ('{name}', 'parity-{var}', false, {owner}, '2026-01-01 00:00:00', 'active', 9)")
+        yield "its id", "ID", f"SELECT id FROM projects WHERE slug = 'parity-{var}'", None, None, f"sql:{var}"
+        yield sql("members", f"INSERT INTO project_members (project_id, user_id, role, added_at) VALUES ({{{{{var}}}}}, 2, 'owner', '2026-01-01 00:00:00'), ({{{{{var}}}}}, 1, 'member', '2026-01-01 00:00:00')")
+
+    # who may do what, and what is there before anything is
+    calls = [("GET", P, None), ("PUT", P, {}), ("GET", P + "/members", None), ("PUT", P + "/members/2", {}), ("GET", P + "/spend", None), ("GET", "/kaisen/spend?project_id={{kai}}", None), ("GET", K + "?project_id={{kai}}", None),
+             ("POST", K, {"project_id": 1}), *((m, K + "/999999" + p, b) for m, p, b in [("GET", "", None), ("DELETE", "", None), ("POST", "/run", None), ("POST", "/runs/1/interrupt", None), ("POST", "/runs/1/stop", None),
+             ("GET", "/runs/1/diff", None), ("POST", "/fork", {}), ("POST", "/feedback", {"text": "x"}), ("POST", "/inbox/1/answer", {"text": "x"}), ("POST", "/inbox/1/dismiss", None), ("GET", "/files/a/b", None), ("GET", "/files/", None),
+             ("GET", "/snapshots", None), ("GET", "/snapshots/1/diff", None), ("POST", "/snapshots/1/restore", None), ("GET", "/download", None), ("PUT", "/instructions", {"text": "x"}), ("GET", "/secrets", None),
+             ("PUT", "/secrets/A", {"value": "x"}), ("DELETE", "/secrets/A", None), ("GET", "/foundation-admin", None), ("GET", "/output", None), ("PUT", "/output", {}), ("GET", "/browser-errors", None), ("PUT", "/browser-errors", {"enabled": True})])]
+    for m, path, body in calls:
+        for who, h in [("nobody", None), ("a stranger", O), ("read key", READ), ("key", OWN), ("member", A)]:
+            yield f"{who}: {m} {path}", m, path, body, h, None
+        yield f"odd ids: {m} {path}", m, path.replace("{{kai}}", "x").replace("999999", "x").replace("/1/", "/99999999999/"), body, B, None
+        if body is not None:
+            for i, bad in enumerate(([], None, {"nope": 1}, "x")):
+                yield f"bad body {i}: {m} {path}", m, path, bad, B, None
+    yield "off", "PUT", "/admin/settings", {"settings": {"kaisen_enabled": False}}, A, None
+    for m, path, body in [*calls, ("GET", "/kaisen/bundles/x.tar.gz", None)]:
+        yield f"off: {m} {path}", m, path, body, B, None
+    yield "off for nobody", "GET", K, None, None, None
+    yield "on", "PUT", "/admin/settings", {"settings": {"kaisen_enabled": True}}, A, None
+
+    # settings
+    changes = [{"model": "claude-opus-5-6", "effort": "high"}, {"model": "gpt"}, {"model": None, "effort": None}, {"effort": "max"}, {"cap_run": 1, "cap_day": "2.5", "cap_build": True}, {"cap_run": -0.01}, {"cap_day": 1000.01}, {"cap_build": "x"},
+               {"cap_run": [], "cap_day": {}}, {"cap_run": None}, {"cap_run": "nan"}, {"cap_day": "1e400"}, {"cap_day": 0, "cap_build": 1000}, {"anthropic_key": " not-a-real-key-0001 "}, {"anthropic_key": "  "}, {"anthropic_key": None}, {"anthropic_key": "x" * 501},
+               {"clear_anthropic_key": True}, {"clear_anthropic_key": True, "anthropic_key": "not-a-real-key-0002"}, {"anthropic_key": "not-the-password", "github_token": "short"}, {"clear_anthropic_key": None}, {"clear_github_token": "yes"},
+               {"github_token": "not-a-github-token", "clear_github_token": False}, {"web_access": True}, {"web_access": None}, {"web_allowed_domains": ["Docs.Example.com/", " docs.example.com", "a.b/c?", ""]}, {"web_allowed_domains": ["https://x.com"]},
+               {"web_allowed_domains": ["docs.example.com", "Example.org/path/"]}, {"web_allowed_domains": ["x"]}, {"web_allowed_domains": ["a.b"] * 21}, {"web_allowed_domains": [1, "a.b"]}, {"web_allowed_domains": "a.b"}, {"web_allowed_domains": None},
+               {"reviewer": "on", "reviewer_model": "claude-sonnet-5-6"}, {"reviewer": "maybe"}, {"reviewer_model": "x"}, {"reviewer_model": ""}, {"reviewer_model": None, "reviewer": None}, {"package_steward": "off"}, {"package_steward": "x" * 9}, {"package_steward": ""},
+               {"plan_first": True}, {"plan_first": "no"}, {"plan_first": None}, {"instructions": "  Caf\u00e9 first.\n "}, {"instructions": "Caf\u00e9 first."}, {"instructions": None}, {"instructions": "x" * 8193}, {"instructions": "x" * 16385},
+               {"instructions": "use sk-" + "ant-" + "abcdefghijklmnop"}, {"instructions": ""}, {"instructions": "Always say <hi>.", "model": "claude-haiku-5-5"}, {"model": "gpt", "effort": "x", "cap_run": -1}, {"nope": 1, "cap_run": "x"}]
+    for i, body in enumerate(changes):
+        yield f"settings {i}", "PUT", P, body, B, None
+    yield "features", "PUT", "/admin/projects/{{kai}}/features", {"kaisen_uploads": True, "kaisen_web_search": False, "kaisen_browser_errors": False}, A, None
+    yield "no web", "PUT", P, {"web_access": True}, B, None
+    yield "without web", "GET", P, None, A, None
+    yield "features back", "PUT", "/admin/projects/{{kai}}/features", {"kaisen_web_search": True}, A, None
+    yield "with web", "PUT", P, {"web_access": True, "web_allowed_domains": []}, B, None
+    yield sql("an old model", "UPDATE kaisen_settings SET model = 'claude-opus-5-5', reviewer_model = 'claude-sonnet-5-5' WHERE project_id = {{kai}}")
+    yield "its successor", "GET", P, None, B, None
+    yield "a model without web", "PUT", P, {"model": "claude-haiku-5-5"}, B, None
+    for i, body in enumerate([{"cap_day": 1.5}, {"cap_build": 0}, {"cap_day": None}, {"cap_day": "3", "cap_build": None}, {"cap_day": -1}, {"cap_build": 1001}, {"cap_build": "inf"}, {"cap_day": "x"}, {}]):
+        yield f"limits {i}", "PUT", P + "/members/1", body, B, None
+    for n in ("3", "999999", "x"):
+        yield f"limits of {n}", "PUT", P + f"/members/{n}", {"cap_day": 1}, B, None
+
+    # spending: a project of its own, whose answers don't depend on the day of the month
+    yield build(9101, "money", project_id="{{money}}")
+    yield build(9102, "money-gone", project_id="{{money}}", deleted_at="'2026-01-05 00:00:00'")
+    yield run(9101, 9101, "done")
+    yield run(9102, 9101, "done")
+    for usd, minutes, user, of, extra in [(1.005, 0, 2, 9101, {"run_id": 9101}), (2.5, 0, 1, 9101, {"run_id": 9102}), (0.333, 3 * 1440 + 9, 2, 9102, {}), (0.1, 3 * 1440 + 8, 2, None, {"kind": "'improve'"}), (4, 10 * 1440, None, 9199, {}),
+                                          (7, 40 * 1440, 1, 9101, {}), (0.015, 8 * 1440, 1, None, {"kind": "'improve'"})]:
+        yield spent(usd, minutes, user, of, "{{money}}", **extra)
+    for who, h in (("owner", B), ("member", A), ("stranger", O)):
+        for q in ("", "?window=1d", "?window=30d", "?window=2d", "?window=", "?window=1d&window=7d"):
+            yield f"spend of {who} {q}", "GET", "/projects/{{money}}/kaisen/spend" + q, None, h, None
+        yield f"members seen by {who}", "GET", "/projects/{{money}}/kaisen/members", None, h, None
+    yield spent(0.25, 0)
+    yield spent(50, 45 * 1440)
+    for q in ("", "?project_id=", "?project_id=x", "?project_id=999999", "?project_id={{kai}}"):
+        yield f"spend {q}", "GET", "/kaisen/spend" + q, None, B, None
+
+    # builds
+    good = {"project_id": "{{kai}}", "name": "Caf\u00e9 & Bar!", "brief": "A page about  tea.", "start": False}
+    bodies = [{}, {"name": " "}, {"name": ""}, {"name": "x" * 61}, {"brief": " \u00a0"}, {"brief": "x" * 8001}, {"name": None, "brief": 5}, {"project_id": 999999}, {"project_id": "x"}, {"project_id": 99999999999}, {"start": "maybe"}, {"start": None}, {"plan_first": True},
+              {"plan_first": False, "name": "No plan"}, {"browser_errors": True}, {"browser_errors": None}, {"improve_ids": [1, "2", 0, -5, 1]}, {"improve_ids": ["x", 1.5]}, {"improve_ids": [1] * 21}, {"improve_ids": None}, {"output": {}}, {"output": None}, {"output": []},
+              {"output": {"mode": "github"}}, {"output": {"mode": "github", "repo": "https://github.com/a/b.git", "auth": "project", "open_pr": True, "push_on_finish": False}}, {"output": {"mode": "x", "nope": 1}}, {"output": {"mode": "ftp"}},
+              {"output": {"auth": "build", "github_token": "not-a-build-token", "branch": "main"}}, {"name": "gh" + "p_" + "abcdefghijklmnopqrstuvwxyz0123"}, {"brief": "Use sk-" + "ant-" + "abcdefghijklmnop here"}, {"nope": 1}]
+    for i, more in enumerate(bodies):
+        yield f"new build {i}", "POST", K, {**good, **more}, B, None
+    yield "a personal build", "POST", K, {"name": "Mine", "brief": "x"}, B, "json:mine:id"
+    yield "a started build", "POST", K, {**good, "name": "Started", "start": True}, B, "json:b:id"
+    yield "delete it later", "GET", K + "/{{b}}", None, B, None
+    yield spent(0.5, 60, kind="'improve'", id=9301)
+    yield spent(0.5, 60, 1, kind="'improve'", id=9302)
+    yield spent(0.5, 1500, kind="'improve'", id=9303)
+    yield spent(0.5, 60, id=9304)
+    yield "with its presses", "POST", K, {**good, "name": "Pressed", "improve_ids": [9301, 9302, 9303, 9304, 9301]}, B, "json:pressed:id"
+    yield "they are taken", "POST", K, {**good, "name": "Pressed", "improve_ids": [9301]}, B, None
+    for q in ("", "?project_id={{kai}}", "?project_id=x", "?project_id=999999"):
+        yield f"builds {q}", "GET", K + q, None, B, None
+    yield "builds of admin", "GET", K, None, A, None
+
+    # what a run left behind
+    yield sql("no queue", "UPDATE kaisen_runs SET status = 'error', error = 'It broke: not-the-password.', error_reason = 'hung', hang_retries = 2, finished_at = '2026-01-04 00:00:00' WHERE build_id = {{b}}")
+    yield sql("nor there", "UPDATE kaisen_builds SET status = 'error', test_status = 'fail', test_ran_at = '2026-01-04 00:00:00', test_tail = '1 failed: not-the-password' WHERE id = {{b}}")
+    talk = [{"role": "user", "content": "<brief> not-the-password </brief>"}, {"role": "assistant", "content": [{"type": "thinking", "thinking": "hm"}, {"type": "text", "text": "I will."}, {"type": "tool_use", "id": "t1", "name": "write_file", "input": {"path": "a", "content": "x"}}]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}, {"role": "user", "content": "go on", "checkpoint": "auto"}, {"role": "assistant", "content": [{"type": "server_tool_use", "id": "t2", "name": "web_search", "input": {"query": "tea"}}]}]
+    review = {"verdict": "changes", "model": "m", "findings": ["Look at not-the-password", "5"], "note": "fine", "response": ["done"], "files_changed": True, "packages": {"verdict": "ok", "model": "m", "checked": 3, "findings": [], "requested": ["left-pad"]}}
+    yield run(9110, "{{b}}", "done", messages=talk, summary="'All done, not-the-password.'", suggestions=j(["More tea", "not-the-password"]), review=j(review), created_at="'2026-01-05 00:00:00'", started_by=2)
+    yield run(9111, "{{b}}", "waiting", "resume", [*talk, {"role": "assistant", "content": [{"type": "tool_use", "id": "q1", "name": "ask_human", "input": {"question": "Red?"}}]}], pending=j({"ask_id": "q1", "results": []}), mode="'build'")
+    for n, (kind, status, of) in enumerate([("question", "open", 9111), ("hang", "closed", 9110), ("deploy", "open", None), ("question", "closed", 9110), ("budget", "open", 9110)]):
+        yield item(9110 + n, "{{b}}", kind, status, run_id=of, answer="'Yes, not-the-password.'" if status == "closed" else None)
+    yield item(9119, "{{pressed}}", "question", run_id=9111)
+    F = '{"runtime": "python", "start": "python app.py", "database": true, "foundation": '
+    for path, text in [("index.html", "<img src=/uploads/logo.png> xuploads/a.png uploads/Gone.svg, a.uploads/b.png uploads/logo.PNG. key: not-the-password"), ("kaisen.json", '{"runtime": "static"}'), ("PLAN.md", "- [ ] tea"), ("CONVERSATION.md", "old"), ("uploads/x.txt", "uploads/other.png")]:
+        yield file("{{b}}", path, text)
+    for n, (kind, path) in enumerate([("asset", "uploads/logo.png"), ("reference", "notes.txt")]):
+        yield put("kaisen_assets", id=9110 + n, build_id="{{b}}", kind=f"'{kind}'", path=f"'{path}'", name_orig="'x'", mime="'image/png'", ext="'png'", size=1500, sha256=f"'{n}'", orig_sha256=f"'{n}'", width=5, height=6, data="x'00ff10'", description="'A logo'", created_by=2,
+                  created_at="'2026-01-05 00:00:00'", updated_at="'2026-01-05 00:00:00'")
+    yield put("apps", id=9110, owner_id=2, project_id="{{kai}}", name="'preview'", hostname="'kaisen-9110'", image="'reg.example.com/app:1'", port=8080, want_db="false", want_storage="false", status="'running'", created_at="'2026-02-01 00:00:00'", kaisen_build_id="{{b}}")
+    yield sql("the app of the build", "UPDATE kaisen_builds SET app_id = 9110 WHERE id = {{b}}")
+    for key, secret in (("API_TOKEN", "true"), ("PLAIN", "false")):
+        yield sql(f"env {key}", f"INSERT INTO app_env_vars (app_id, `key`, value_encrypted, is_secret) VALUES (9110, '{key}', '{{{{enc_secret}}}}', {secret})")
+    yield put("kaisen_pushes", id=9110, build_id="{{b}}", status="'running'", created_at="'2026-01-05 00:00:00'")
+    yield put("kaisen_bundles", build_id="{{b}}", token_hash="'" + hashlib.sha256(b"parity-bundle").hexdigest() + "'", sha256="'" + "ab" * 32 + "'", data="x'636f6465'", created_at="'2026-01-04 00:00:00'")
+    for who, h in (("owner", B), ("member", A), ("read key", READ), ("stranger", O)):
+        yield f"the build for {who}", "GET", K + "/{{b}}", None, h, None
+    yield "in the list", "GET", K + "?project_id={{kai}}", None, B, None
+    for token in ("parity-bundle", "nope", "parity-bundle.tar.gz"):
+        yield f"bundle {token}", "GET", f"/kaisen/bundles/{token}.tar.gz", None, None, None
+    yield "bundle without an ending", "GET", "/kaisen/bundles/parity-bundle", None, None, None
+
+    # secrets, with one in the texts above
+    names = [("API_TOKEN", "not-the-password"), ("API_TOKEN", "another-long-value"), ("B2", "not-the-password"), ("lower", "long-enough"), ("KAISEN_X", "long-enough"), ("DB_X", "long-enough"), ("S3_BUCKET", "long-enough"), ("PORT", "long-enough"), ("A" * 65, "long-enough"), ("A" * 64, "long-enough"),
+             ("SHORT", "12345"), ("LONG", "x" * 4000), ("LONG", "x" * 4001), ("REF", "a ${{ db.url }}"), ("%2E", "long-enough"), ("CAF%C3%89", "long-enough"), ("A%27B%22", "long-enough"), ("ghp" + "_abcdefghijklmnopqrstuvwxyz0123", "long-enough"), ("NUL", 5), ("NUL", None)]
+    for name, value in names:
+        yield f"secret {name[:20]} {str(value)[:9]}", "PUT", K + f"/{{{{b}}}}/secrets/{name}", {"value": value}, B, None
+    yield sql("a platform secret", "INSERT INTO kaisen_secrets (build_id, name, value_enc, updated_at) VALUES ({{b}}, 'KAISEN_ADMIN_PASSWORD', '{{enc_secret}}', '2026-01-01 00:00:00'), ({{b}}, 'Z_BROKEN', 'nonsense', '2026-01-01 00:00:00')")
+    for i in range(18):
+        yield f"secret number {i}", "PUT", K + f"/{{{{b}}}}/secrets/N{i}", {"value": "long-enough"}, B, None
+    yield "secrets", "GET", K + "/{{b}}/secrets", None, READ, None
+    yield "the build with secrets", "GET", K + "/{{b}}", None, B, None
+    yield "is it an app of the web", "SQL", "UPDATE kaisen_builds SET used_web = true WHERE id = {{pressed}}", None, None, None
+    yield "no secret after the web", "PUT", K + "/{{pressed}}/secrets/A", {"value": "long-enough"}, B, None
+    for name in ("API_TOKEN", "API_TOKEN", "KAISEN_ADMIN_PASSWORD", "N0", "x%27", "PLAIN"):
+        yield f"delete secret {name}", "DELETE", K + f"/{{{{b}}}}/secrets/{name}", None, B, None
+    yield "the app now", "GET", "/apps/9110", None, B, None
+
+    # the foundation's first password
+    yield "no foundation", "GET", K + "/{{b}}/foundation-admin", None, B, None
+    for i, text in enumerate([F + "true}", F + '{"signup": "open", "roles": ["editor"], "admin": false}}', F + '{"signup": "x"}}', "[]", "{", F + "false}", F + "{}}"]):
+        yield sql(f"manifest {i}", "UPDATE kaisen_files SET content = '" + text + "' WHERE path = 'kaisen.json' AND build_id = {{b}}")
+        yield f"foundation {i}", "GET", K + "/{{b}}/foundation-admin", None, B, None
+        yield f"build with foundation {i}", "GET", K + "/{{b}}", None, B, None
+    for who, h in (("a member", A), ("a key", OWN)):
+        yield f"foundation password for {who}", "GET", K + "/{{b}}/foundation-admin", None, h, None
+
+    # files
+    for path in ("index.html", "kaisen.json", "INDEX.HTML", "a/../index.html", "./index.html", "uploads//x.txt", "%2Findex.html", "..", ".git/x", "nope", "index.html/", "a%00b", "caf%C3%A9", "'"):
+        yield f"file {path}", "GET", K + "/{{b}}/files/" + quote(path, safe="/%"), None, B, None
+    yield "download", "GET", K + "/{{b}}/download", None, B, None
+    yield "download by a reader", "GET", K + "/{{b}}/download", None, READ, None
+    yield "nothing to download", "GET", K + "/{{pressed}}/download", None, B, None
+
+    # runs
+    yield "it waits", "POST", K + "/{{b}}/run", None, B, None
+    yield "no change now", "POST", K + "/{{b}}/feedback", {"text": "More tea."}, B, None
+    yield "no copy now", "POST", K + "/{{b}}/fork", {}, B, None
+    for n in ("9110", "9111", "9101", "999999", "x"):
+        yield f"interrupt {n}", "POST", K + f"/{{{{b}}}}/runs/{n}/interrupt", None, B, None
+    for n in ("9112", "9119", "999999"):
+        yield f"answer {n}", "POST", K + f"/{{{{b}}}}/inbox/{n}/answer", {"text": "Red."}, B, None
+    for i, body in enumerate([{}, {"text": " "}, {"text": ""}, {"text": "x" * 4001}, {"text": 5}, {"text": "x", "mode": "build"}, {"text": "it is sk-" + "ant-" + "abcdefghijklmnop"}]):
+        yield f"bad answer {i}", "POST", K + "/{{b}}/inbox/9110/answer", body, B, None
+    for n in ("9110", "9112", "9112", "9119", "999999"):
+        yield f"dismiss {n}", "POST", K + f"/{{{{b}}}}/inbox/{n}/dismiss", None, B, None
+    yield "a good answer", "POST", K + "/{{b}}/inbox/9110/answer", {"text": " Red, with caf\u00e9. "}, A, None
+    yield "once is enough", "POST", K + "/{{b}}/inbox/9110/answer", {"text": "Blue."}, B, None
+    for i in range(5):
+        yield sql("it runs", "UPDATE kaisen_runs SET status = 'running', attempt = attempt + 1, last_progress_at = '2026-01-05 00:00:00', error = 'x' WHERE id = 9111")
+        yield f"interrupted {i}", "POST", K + "/{{b}}/runs/9111/interrupt", None, B, None
+    yield "stop what runs", "POST", K + "/{{b}}/runs/9111/stop", None, B, None
+    for pending in ({"ask_id": "q2", "results": [{"type": "tool_result", "tool_use_id": "q0", "content": "ok"}]}, {"ask_id": None}, None):
+        yield sql("it waits again", "UPDATE kaisen_runs SET status = 'waiting', pending = " + (j(pending) if pending else "NULL") + ", finished_at = NULL WHERE id = 9111")
+        yield item(9310 + len(pending or ()), "{{b}}", "question", run_id=9111)
+        yield "stop", "POST", K + "/{{b}}/runs/9111/stop", None, B, None
+    yield "stopped already", "POST", K + "/{{b}}/runs/9111/stop", None, B, None
+    yield "resume", "POST", K + "/{{b}}/run", None, B, None
+
+    def over(status="done"):
+        return sql("it is over", f"UPDATE kaisen_runs SET status = '{status}', finished_at = '2026-01-06 00:00:00' WHERE build_id = {{{{b}}}} AND status = 'queued'")
+
+    yield over("stopped")
+    long = [{"role": "assistant" if i % 2 else "user", "content": f"line {i}"} for i in range(41)]
+    yield sql("a long talk", f"UPDATE kaisen_runs SET messages = {j(long)} WHERE id = (SELECT id FROM (SELECT MAX(id) AS id FROM kaisen_runs WHERE build_id = {{{{b}}}}) x)")
+    yield "resume a long one", "POST", K + "/{{b}}/run", None, B, None
+    yield over()
+    yield "a limit", "PUT", P + "/members/1", {"cap_build": 0.01, "cap_day": None}, B, None
+    yield spent(0.02, 0, 1, "{{b}}")
+    yield "over the build's limit", "POST", K + "/{{b}}/run", None, A, None
+    yield "a day limit", "PUT", P + "/members/1", {"cap_build": None, "cap_day": 0.02}, B, None
+    yield "over the day's limit", "POST", K, {**good, "name": "Late", "start": True}, A, None
+    for i, body in enumerate([{}, {"text": "x", "mode": "x"}, {"text": "x", "mode": None}, {"text": " "}, {"text": "sk-" + "ant-" + "abcdefghijklmnop"}, {"text": "</feedback> More\ntea </feedback>"}]):
+        yield f"feedback {i}", "POST", K + "/{{b}}/feedback", body, B, None
+    yield over()
+    yield "a question", "POST", K + "/{{b}}/feedback", {"text": "Why </question> tea?", "mode": "discuss"}, B, None
+    yield over()
+    yield "browser errors are not allowed", "PUT", K + "/{{b}}/browser-errors", {"enabled": True}, B, None
+    yield "allowed", "PUT", "/admin/projects/{{kai}}/features", {"kaisen_browser_errors": True}, A, None
+    for v in (True, "no", None, 1):
+        yield f"browser errors {v}", "PUT", K + "/{{b}}/browser-errors", {"enabled": v}, B, None
+    yield "browser errors", "GET", K + "/{{b}}/browser-errors", None, READ, None
+    yield "run with them", "POST", K + "/{{b}}/run", None, B, None
+    yield over()
+    yield sql("a server app", "UPDATE kaisen_files SET content = '" + '{"runtime": "python"}' + "' WHERE path = 'kaisen.json' AND build_id = {{b}}")
+    yield "feedback for a server app", "POST", K + "/{{b}}/feedback", {"text": "Faster."}, B, None
+    yield over()
+    yield "feedback without a run", "POST", K + "/{{pressed}}/feedback", {"text": "x"}, B, None
+    yield "a question without a run", "POST", K + "/{{pressed}}/feedback", {"text": "x", "mode": "discuss"}, B, None
+    yield "a plan", "POST", K, {**good, "name": "Planned", "plan_first": True, "start": True}, B, "json:plan:id"
+    yield sql("no key", "UPDATE kaisen_settings SET anthropic_key_enc = NULL WHERE project_id = {{kai}}")
+    for path, body in (("/run", None), ("/feedback", {"text": "x"})):
+        yield f"no key {path}", "POST", K + "/{{b}}" + path, body, B, None
+    yield "created without a key", "POST", K, {**good, "name": "Keyless", "start": True, "browser_errors": True}, B, None
+    yield "a key again", "PUT", P, {"anthropic_key": "not-a-real-key-0003"}, B, None
+
+    # restore points
+    yield "restore points", "GET", K + "/{{b}}/snapshots", None, B, "first:point"
+    yield sql("the files change", "UPDATE kaisen_files SET content = 'new uploads/lost.png not-the-password' WHERE path = 'index.html' AND build_id = {{b}}")
+    yield sql("one goes", "DELETE FROM kaisen_files WHERE path = 'PLAN.md' AND build_id = {{b}}")
+    yield file("{{b}}", "app.py", "print(1)")
+    for n in ("{{point}}", "999999", "x"):
+        yield f"diff with {n}", "GET", K + f"/{{{{b}}}}/snapshots/{n}/diff", None, B, None
+    yield "the first run with one", "ID", "SELECT MIN(run_id) FROM kaisen_snapshots WHERE build_id = {{b}}".replace("{{b}}", "(SELECT id FROM kaisen_builds WHERE slug = 'started')"), None, None, "sql:snaprun"
+    yield "the last run with one", "ID", "SELECT MAX(run_id) FROM kaisen_snapshots WHERE build_id = (SELECT id FROM kaisen_builds WHERE slug = 'started')", None, None, "sql:lastrun"
+    for n in ("{{snaprun}}", "{{lastrun}}", "9110", "x"):
+        yield f"diff of run {n}", "GET", K + f"/{{{{b}}}}/runs/{n}/diff", None, B, None
+    for i, body in enumerate([{}, {"name": " Copy "}, {"name": " "}, {"name": None, "snapshot_id": None}, {"snapshot_id": 999999}, {"snapshot_id": "x"}, {"snapshot_id": 0}, {"name": "gh" + "p_" + "abcdefghijklmnopqrstuvwxyz0123"}, {"nope": 1}]):
+        yield f"fork {i}", "POST", K + "/{{b}}/fork", body, B, None
+    yield "a long name", "SQL", "UPDATE kaisen_builds SET name = '" + "n" * 54 + "   end' WHERE id = {{pressed}}", None, None, None
+    yield "a fork of nothing", "POST", K + "/{{pressed}}/fork", {}, B, None
+    yield sql("it is over there too", "UPDATE kaisen_runs SET status = 'done' WHERE build_id = {{pressed}}")
+    yield "a fork of nothing now", "POST", K + "/{{pressed}}/fork", {}, B, None
+    yield "the point by the web", "POST", "/projects", {"name": "x"}, None, None
+    for n in ("{{point}}", "{{point}}", "999999"):
+        yield f"restore {n}", "POST", K + f"/{{{{b}}}}/snapshots/{n}/restore", None, B, None
+    yield "a build with the foundation", "PUT", K + "/{{b}}/instructions", {"text": "Be kind."}, B, None
+    yield sql("asks for it", "UPDATE kaisen_files SET content = '" + F + 'true}' + "' WHERE path = 'kaisen.json' AND build_id = {{b}}")
+    yield "a fork with the foundation", "POST", K + "/{{b}}/fork", {"name": "Founded"}, B, "json:founded:id"
+    yield "its download", "GET", K + "/{{founded}}/download", None, B, None
+    yield "changes of a fork", "POST", K + "/{{founded}}/feedback", {"text": "More."}, B, None
+    yield "restore while it runs", "POST", K + "/{{founded}}/snapshots/1/restore", None, B, None
+    yield "restore points of the fork", "GET", K + "/{{founded}}/snapshots", None, B, "first:fpoint"
+    yield "a point while it runs", "POST", K + "/{{founded}}/snapshots/{{fpoint}}/restore", None, B, None
+    yield "a fork of a point", "POST", K + "/{{founded}}/fork", {"snapshot_id": "{{fpoint}}"}, B, None
+    yield "a point of another build", "POST", K + "/{{b}}/fork", {"snapshot_id": "{{fpoint}}"}, B, None
+    yield sql("a broken point", "UPDATE kaisen_snapshots SET `blob` = x'00' WHERE id = {{point}}")
+    for m, path, body in (("GET", "/snapshots/{{point}}/diff", None), ("POST", "/snapshots/{{point}}/restore", None), ("POST", "/fork", {"snapshot_id": "{{point}}"})):
+        yield f"broken: {m} {path}", m, K + "/{{b}}" + path, body, B, None
+
+    # instructions and output
+    for i, text in enumerate(["  Be brief. ", "Be brief.", "", "x" * 8193, "x" * 16385, "sk-" + "ant-" + "abcdefghijklmnop", None, "\u4e2d\u6587"]):
+        yield f"instructions {i}", "PUT", K + "/{{b}}/instructions", {"text": text}, A, None
+    outputs = [{}, {"mode": "github"}, {"mode": None}, {"auth": None}, {"mode": "github", "repo": "a/b"}, {"repo": "https://gitlab.com/a/b"}, {"repo": None, "mode": "download"}, {"branch": "a..b"}, {"branch": " main "}, {"branch": None}, {"auth": "build"}, {"mode": "github", "auth": "build", "repo": "a/b"},
+               {"mode": "github", "auth": "build", "repo": "http://github.com/A-b/c.d.git/", "github_token": " not-a-build-token "}, {"push_on_finish": None, "open_pr": None}, {"push_on_finish": "yes", "open_pr": 1}, {"clear_github_token": True}, {"auth": "project", "github_token": "not-a-build-token"},
+               {"auth": "project"}, {"mode": "x" * 17}, {"repo": 5}, {"clear_github_token": None}, {"mode": "download", "repo": "", "branch": "x.lock"}]
+    for i, body in enumerate(outputs):
+        yield f"output {i}", "PUT", K + "/{{b}}/output", body, B, None
+        yield f"output is {i}", "GET", K + "/{{b}}/output", None, A, None
+
+    # a full project, a suspended one, and the end
+    yield sql("many builds", "INSERT INTO kaisen_builds (project_id, created_by, name, slug, brief, status, created_at) VALUES " + ", ".join(f"({{{{kai}}}}, 2, 'm', 'many-{i}', 'x', 'idle', '2026-01-01 00:00:00')" for i in range(20)))
+    yield "one too many", "POST", K, good, B, None
+    yield "a fork too many", "POST", K + "/{{b}}/fork", {}, B, None
+    yield sql("fewer builds", "DELETE FROM kaisen_builds WHERE slug LIKE 'many-%'")
+    yield sql("suspended", "UPDATE projects SET status = 'suspended', suspended_reason = 'Too much tea.' WHERE id = {{kai}}")
+    for m, path, body in [("GET", "", None), ("GET", "/download", None), ("POST", "/run", None), ("PUT", "/output", {}), ("DELETE", "", None)]:
+        for who, h in (("owner", B), ("member", A)):
+            yield f"suspended: {who} {m} {path}", m, K + "/{{b}}" + path, body, h, None
+    yield "suspended: settings", "PUT", P, {}, B, None
+    yield "suspended: new", "POST", K, good, B, None
+    yield sql("restored", "UPDATE projects SET status = 'active', suspended_reason = NULL WHERE id = {{kai}}")
+    yield sql("a stopped app", "UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 9110")
+    yield "a stopped app stays", "DELETE", K + "/{{b}}?delete_app=1", None, B, None
+    yield "a secret of a stopped app", "DELETE", K + "/{{b}}/secrets/N1", None, B, None
+    yield sql("it runs again", "UPDATE apps SET status = 'running', suspended_via = NULL WHERE id = 9110")
+    yield "delete how", "DELETE", K + "/{{b}}?delete_app=maybe", None, B, None
+    yield "delete with its app", "DELETE", K + "/{{b}}?delete_app=true", None, B, None
+    yield "a fork of what is gone", "GET", K + "/{{founded}}", None, B, None
+    for m, path in (("GET", K + "/{{b}}"), ("DELETE", K + "/{{b}}"), ("GET", "/apps/9110"), ("GET", "/kaisen/bundles/parity-bundle.tar.gz")):
+        yield f"gone: {m} {path}", m, path, None, B, None
+    yield sql("another app", "UPDATE apps SET deleted_at = NULL, project_id = {{money}}, kaisen_build_id = {{founded}} WHERE id = 9110")
+    yield sql("that moved away", "UPDATE kaisen_builds SET app_id = 9110 WHERE id = {{founded}}")
+    yield "a build whose app moved", "GET", K + "/{{founded}}", None, B, None
+    yield "delete while it is queued", "DELETE", K + "/{{founded}}", None, B, None
+    yield "delete a plan", "DELETE", K + "/{{plan}}?delete_app=1", None, A, None
+    yield "what is left", "GET", K, None, B, None
+    yield sql("two has room for other projects", "DELETE FROM project_members WHERE project_id IN ({{kai}}, {{money}})")
+
+
 def hostile_steps():
     """Text that would hurt inside a query: both servers keep it as text and answer the same."""
     E = {"Cookie": "{{eve}}"}  # a new account, which has no projects yet: there's a cap
@@ -1526,7 +1864,7 @@ CRASHES = {
     "hostile project ' NUL": (500, 422), "hostile search ' NUL": (500, 422),  # PostgreSQL has no NUL in text; MySQL and SQLite do
     "register, bad body 12": (500, 400),  # NaN echoed in a 422
     "register, bad body 30": (500, 400),  # half a surrogate pair
-    "apps?project_id=99999999999": (500, 404), "move 6": (500, 404), "revoke 99999999999999999999999": (500, 404),  # an id beyond 64 bits on SQLite or 32 on PostgreSQL; on MySQL Python answers 404 too
+    "apps?project_id=99999999999": (500, 404), "move 6": (500, 404), "new build 9": (500, 404), "revoke 99999999999999999999999": (500, 404),  # an id beyond 64 bits on SQLite or 32 on PostgreSQL; on MySQL Python answers 404 too
 }
 
 
@@ -1556,7 +1894,7 @@ def compare(a, b):
 
 SECRET = {"password_hash", "hashed", "prefix", "token_hash", "slug", "custom_domain_token", "value_encrypted", "dedupe_key",
           "access_key", "secret_key_encrypted", "password_encrypted", "admin_password_encrypted", "restart_nonce",
-          "url_encrypted", "secret_encrypted", "deploy_hook_hash", "deploy_hook_prefix"}  # random on each side
+          "url_encrypted", "secret_encrypted", "deploy_hook_hash", "deploy_hook_prefix", "value_enc", "anthropic_key_enc", "github_token_enc", "blob"}  # random on each side
 
 
 def rows(side, table):
@@ -1604,7 +1942,7 @@ RECORDED = []
 
 def record(name, method, path, body, headers, save, want):
     """Keep what a Go test can replay: no built frontend there, and no crashes to imitate."""
-    if name in CRASHES or path.startswith("/static/") or "text/html" in want["headers"].get("content-type", ""):
+    if name in CRASHES or path.startswith("/static/") or want["body"].startswith("started/") or want["body"].startswith("founded/") or "text/html" in want["headers"].get("content-type", ""):
         return
     if isinstance(body, (dict, list)):
         body = json.dumps(body)
@@ -1617,7 +1955,7 @@ def record(name, method, path, body, headers, save, want):
 def main():
     py, go = Side("python", sys.argv[1], sys.argv[3]), Side("go", sys.argv[2], sys.argv[4])
     total = bad = 0
-    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), ops_steps(), job_steps(), platform_steps(), backup_steps(), hostile_steps(), admin_steps(), flood_steps()):
+    for name, method, path, body, headers, save in itertools.chain(steps(), team_steps(), account_steps(), app_steps(), write_steps(), ops_steps(), job_steps(), platform_steps(), backup_steps(), kaisen_steps(), hostile_steps(), admin_steps(), flood_steps()):
         want = py.send(method, path, body, headers, save)
         diff = compare(want, go.send(method, path, body, headers, save))
         record(name, method, path, body, headers, save, want)

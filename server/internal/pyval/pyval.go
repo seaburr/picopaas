@@ -305,6 +305,80 @@ func (m *Model) ID(field string, required, nullable bool) (int64, bool) {
 	return n, ok
 }
 
+var goFloat = regexp.MustCompile(`(?i)^[+-]?(?:inf|infinity|nan|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)$`)
+
+// Float reads an optional number. null is the value with valid false; ok is false when it is absent or refused.
+func (m *Model) Float(field string) (f float64, valid, ok bool) {
+	v, sent := m.get(field, false)
+	switch x := v.(type) {
+	case nil:
+		return 0, false, sent
+	case bool:
+		if x {
+			f = 1
+		}
+		return f, true, true
+	case int64:
+		return float64(x), true, true
+	case float64:
+		return x, true, true
+	case *big.Int:
+		if f, _ := new(big.Float).SetInt(x).Float64(); !math.IsInf(f, 0) {
+			return f, true, true
+		}
+	case string:
+		text := strings.TrimSpace(x)
+		plain := strings.ReplaceAll(text, "_", "")
+		if goFloat.MatchString(plain) && !strings.HasPrefix(text, "_") && !strings.HasSuffix(text, "_") && !strings.Contains(text, "__") {
+			f, _ := strconv.ParseFloat(plain, 64) // out of range is infinite, as in Python
+			return f, true, true
+		}
+		m.fail(field, "float_parsing", "Input should be a valid number, unable to parse string as a number", v, nil)
+		return 0, false, false
+	}
+	m.fail(field, "float_type", "Input should be a valid number", v, nil)
+	return 0, false, false
+}
+
+// short refuses a list of more than most items, before anything looks at them.
+func (m *Model) short(field string, list []any, most int) bool {
+	if len(list) <= most {
+		return true
+	}
+	m.fail(field, "too_long", fmt.Sprintf("List should have at most %s after validation, not %d", items(most), len(list)), list,
+		pyjson.Obj{{K: "field_type", V: "List"}, {K: "max_length", V: most}, {K: "actual_length", V: len(list)}})
+	return false
+}
+
+func items(n int) string {
+	if n == 1 {
+		return "1 item"
+	}
+	return fmt.Sprintf("%d items", n)
+}
+
+// Ints reads an optional list of at most `most` whole numbers. One that no row id can be comes back as -1.
+func (m *Model) Ints(field string, most int) (out []int64) {
+	v, sent := m.get(field, false)
+	list, ok := v.([]any)
+	if sent && !ok {
+		m.fail(field, "list_type", "Input should be a valid list", v, nil)
+	}
+	if !m.short(field, list, most) {
+		return nil
+	}
+	for i, x := range list { // each one like a field of its own
+		one := &Model{in: pyjson.Obj{{K: "", V: x}}, loc: m.at(field, i), seen: map[string]bool{}}
+		n, _ := one.ID("", true, false)
+		for _, e := range one.errs {
+			e.Loc = one.loc
+			m.errs = append(m.errs, e)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
 // OneOf reads a Literal; ok is false when it is absent, null (if nullable) or refused.
 func (m *Model) OneOf(field string, required, nullable bool, values ...string) (string, bool) {
 	v, sent := m.get(field, required)
@@ -397,6 +471,16 @@ func (m *Model) List(field string, nullable bool, fn func(*Model)) bool {
 	return ok
 }
 
+// Strings reads an optional list of at most `most` strings; ok is false when it is absent, null or refused.
+func (m *Model) Strings(field string, most int) ([]string, bool) {
+	v, _ := m.in.Get(field)
+	if list, _ := v.([]any); !m.short(field, list, most) {
+		m.seen[field] = true
+		return nil, false
+	}
+	return m.StrList(field, false, true, 0)
+}
+
 // StrList reads a list of at least `least` strings; ok is false when it is absent, null (if nullable) or refused.
 func (m *Model) StrList(field string, required, nullable bool, least int) (out []string, ok bool) {
 	v, sent := m.get(field, required)
@@ -417,7 +501,7 @@ func (m *Model) StrList(field string, required, nullable bool, least int) (out [
 		}
 	}
 	if len(list) < least {
-		m.fail(field, "too_short", fmt.Sprintf("List should have at least %d item%s after validation, not %d", least, map[bool]string{true: "s"}[least > 1], len(list)), v,
+		m.fail(field, "too_short", fmt.Sprintf("List should have at least %s after validation, not %d", items(least), len(list)), v,
 			pyjson.Obj{{K: "field_type", V: "List"}, {K: "min_length", V: least}, {K: "actual_length", V: len(list)}})
 		return nil, false
 	}

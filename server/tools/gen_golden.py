@@ -19,6 +19,7 @@ import random
 import re
 import subprocess
 import sys
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -38,6 +39,7 @@ from app import (  # noqa: E402
     abuse_signals, cloudflare_ips, config, cronspec, env_refs, health_path, k8s_manifests, log_redact, naming, notifications, platform_settings, reconciler, schemas, security, spec, volumes,
 )
 from app.db import Base  # noqa: E402
+from app.kaisen import appfoundation, paths as kaisen_paths, redact as kaisen_redact, secretscan  # noqa: E402
 from app.main import app as api  # noqa: E402
 from app.providers import hubble  # noqa: E402
 from app.providers import kube as kube_client  # noqa: E402
@@ -745,6 +747,257 @@ def advice():
     return {"now": now.isoformat(), "tables": [[t, x] for t, x in rows.items()], "want": want}
 
 
+def veiled(text):
+    """Text that looks like it holds keys, written so that no scanner takes the test data for a leak."""
+    return bytes(b ^ 0x5A for b in text.encode()).hex()
+
+
+def kaisen_text():
+    """What the credential scan, the masking of secrets and the path rules make of text."""
+    r = random.Random(8)
+    hexes, mix, up = "0123456789abcdef" * 4, "AbCdEfGh1234567890IjKlMnOpQrStUvWxYz" * 3, "ABCDEFGH23456789" * 3
+    keys = ["-----BEGIN " + "RSA PRIVATE KEY-----", "-----BEGIN " + "PRIVATE KEY-----", "sk-" + "ant-" + mix[:12], "sk-" + "ant-" + mix[:9], "sk-" + mix[:32], "sk-" + mix[:31], "sk-" + "proj-" + mix[:40], "pp_" + "sk_" + mix[:10], "gh" + "p_" + mix[:20], "gh" + "x_" + mix[:20],
+            "github_" + "pat_" + mix[:22], "AK" + "IA" + up[:16], "AS" + "IA" + up[:17], "AK" + "IA" + "EXAMPLE" + up[:9], "xox" + "b-" + mix[:12], "sk_" + "live_" + mix[:16], "rk_" + "live_" + mix[:15], "AI" + "za" + mix[:35], "AI" + "za" + mix[:36], "do" + "p_v1_" + hexes[:40],
+            "do" + "o_v1_" + hexes[:39], "ey" + "J" + mix[:9] + ".ey" + "J" + mix[:9] + "." + mix[:9]]
+    ordinary = ["password", "PASSWORD", "db_passwd", "secret_name", "token", "TOKEN2", "api_key", "apikey", "ap\u0131-key", "to\u212aen", "pa\u017f\u017fword", ":", "=", " = ", ": ", "\u00a0=\u2003", "'", '"', "`", " ", "\t", "\n", "\r\n", "\u2028", "\x1c", "\x85", "\u200b", "\u00ad", "\u00e9", "\u00b2", "\u0663",
+                "\u4e2d", "x", "-", "_", ".", "/", "+", ",", "&", "%", "@", "abcdefghijklmnop", "abcdefghijklmno1", "1234567890123456", "your-token-1234567", "example0123456789", "process.env.DB_PASSWORD1", "envabcdefabcdef1234", "TODO1234567890abcd", "test-0123456789abc", "xxxx1234567890ab",
+                "https://", "postgres://", "mysql+pymysql://", "a.b-postgres://", "user:", "root:", "hunter22@", "p4ssw0rdz9@", "password123@", "postgres1@", "%s1234567@", "%S1234567@", "*******1@", "xxxx1234@", "XXXX1234@", "${DB}1234@", "short1@", "\u0663abcdefg@", "abcdefg\u00b2@", "db:5432/app", "localhost", "", "Set the password in the settings page.",
+                "&amp;", "&#8203;", "&#x2d;", "&#45", "&#8;", "&#0;", "&#13;", "&#128;", "&#x81;", "&#xD800;", "&#xFFFE;", "&#99999999999;", "&notit;", "&lt", "&hyphen;", "&nosuch;", "%2D", "%2d", "%C3%A9", "%C3", "%E2%82", "%zz", "%F0%9F%98", "%ED%A0%80"]
+
+    def disguise(t):
+        raw = t.encode()
+        b = base64.b64encode(raw).decode()
+        return r.choice([lambda: b, lambda: base64.urlsafe_b64encode(b"\xfb\xff" + raw).decode(), lambda: b.rstrip("="), lambda: base64.b64encode(b.encode()).decode(), lambda: base64.b64encode(base64.b64encode(b.encode())).decode(),
+                         lambda: "\n".join(b[i:i + 20] for i in range(0, len(b), 20)), lambda: base64.b64encode(b"x" * r.randint(1, 9) + raw + b"!" * r.randint(0, 5)).decode(), lambda: base64.b64encode(b"\xe9" + raw).decode(), lambda: raw.hex(), lambda: raw.hex().upper(), lambda: "a" + raw.hex(),
+                         lambda: base64.b32encode(raw).decode(), lambda: base64.b32encode(raw).decode().lower().rstrip("="), lambda: "".join(f"%{c:02x}" for c in raw), lambda: "".join(f"&#{c};" for c in raw), lambda: "".join(f"&#x{c:x}" + ";" for c in raw), lambda: "".join(chr(ord(c) + 0xFEE0) if "!" <= c <= "~" else c for c in t),
+                         lambda: "\u200b".join(t), lambda: "\u0301".join(t), lambda: t[::-1], lambda: "\U000e0041".join(t), lambda: "%C3\u00e9".join([t[:4], t[4:]]), lambda: "&shy;".join([t[:5], t[5:]]), lambda: "&#8;".join([t[:5], t[5:]])])()
+    texts = [*keys, *ordinary, *(a + k + b for k in keys for a, b in (("x", ""), ("\u00e9", "\u00e9"), ("-", "-"), ("a\n\n", " z"), ("\u00b2", "\u00b2")))]
+    texts += [f"{n}{s}{q}{v}{q}" for n in ("password", "Secret_Key", "api-key", "ap\u0131key", "x") for s in ("=", " : ", "\u00a0=") for q in ("", "'", '"') for v in (mix[:16], mix[:15], "your-token-1234567", "example0123456789", "dummy0123456789ab", "process.env.TOKEN1", "abcdefghijklmnop")]
+    texts += [f"{a}{u}://{n}:{p}@{h}" for a in ("", "\u00e9", "x.") for u in ("postgres", "mysql+pymysql", "h", "a234567890123456789012") for n in ("app", "") for p in ("hunter22", "pass1234", "x9y8z7w6", "%s123456", "xxxx1234", "root1234", "${PASS}1", "abcdefgh") for h in ("db", "")]
+    for _ in range(1500):
+        t = "".join(disguise(r.choice(keys)) if (x := r.random()) < 0.3 else r.choice(keys) if x < 0.4 else r.choice(ordinary) for _ in range(r.randint(1, 5)))
+        texts.append(disguise(t) if r.random() < 0.1 else t)
+
+    def hit(h):
+        return None if h is None else [h[0], h[1]]
+    scans = [[veiled(t), hit(secretscan.find(t)), hit(secretscan.find(t, code=True)), hit(secretscan.find_token(t))] for t in dict.fromkeys(texts)]
+    values = ["not-the-password", "short", "sixsix", "caf\u00e9 & cr\u00e8me/br\u00fbl\u00e9e", "tab\there", 'quo"te\\back', "\U0001f600emoji\U0001f600", "a+b/c?d=e~f", "\x7f\x01control", "sixsixsix", "ends in space ", "%2F%2f-percent"]
+    masks = []
+    for _ in range(800):
+        some = r.sample(values, r.randint(1, 3))
+        text = "".join(r.choice([lambda v: v, disguise, lambda v: json.dumps(v), lambda v: "".join(f"\\u{ord(c):04x}" for c in v), lambda v: urllib.parse.quote(v, safe=""), lambda v: urllib.parse.quote_plus(v), lambda v: re.sub("%..", lambda m: m.group(0).lower(), urllib.parse.quote(v, safe="")),
+                                 lambda v: "between "])(r.choice(values)) for _ in range(r.randint(1, 6)))
+        masks.append([some, text, kaisen_redact.redact(text, some)])
+    parts = ["app.py", "public", "uploads", "Uploads", "references", ".", "..", "", " ", "/", ".git", ".GitHub", ".gitignore", ".env", "prod.env", ".env.local", "id_rsa.pub", "my.key", "KEY", "key", "a.PEM", "index.html", "x~", "node_modules", "secrets.txt", "Dockerfile", "data.db", "x.php", "a\\b", "nul\0", "\u00e9", "\u0130.key", ".kaisen-uploads.json", "foundation", "Foundation",
+             "foundation.py", ".kaisen-foundation.json", "x" * 199, "\u00e9" * 200, "credentials", "wp-config.php.bak", "json.py", "fastapi.py", "FastAPI.py", "src", "service-account"]
+    names = [*parts, " /", "./ /", "a/ ", *("/".join(r.choice(parts) for _ in range(r.randint(2, 4))) for _ in range(900))]
+
+    def told(fn, *a):
+        try:
+            return {"ok": fn(*a)}
+        except kaisen_paths.ToolError as e:
+            return {"error": str(e)}
+    paths = [[n, told(kaisen_paths.normalize_path, n), kaisen_paths.is_reserved_upload_path(n), told(kaisen_paths.check_write_name, n), appfoundation.is_reserved(n), appfoundation.shadow_problem(n)] for n in dict.fromkeys(names)]
+    return {"scans": scans, "masks": masks, "paths": paths}
+
+
+def kaisen_runs():
+    """Diffs, archives, and what runs say. Every message a model could write badly is in here: Go must read it as Python does."""
+    from unittest.mock import patch
+    from app import crypto
+    from app.kaisen import builder, buildsecrets, export, packages, reviewing, settings as ksettings, snapshots, uploads
+    from app.routers import kaisen as router
+    r = random.Random(10)
+    secret = "not-the-password"
+
+    def told(fn, *a):
+        try:
+            return {"ok": fn(*a)}
+        except (ValueError, snapshots.SnapshotError) as e:
+            return {"error": str(e)}
+
+    def short(t):
+        return t if len(t) < 300 else "sha256:" + hashlib.sha256(t.encode()).hexdigest()
+
+    words = ["a", "b", "c", "", " ", "}", "return x", "    pass", secret, "caf\u00e9", "\u2028", "x\x0cy", "\x1c", "same", "same", "same"]
+
+    def text(n):
+        return "".join(r.choice(words) + r.choice(["\n"] * 9 + ["\r\n", "\r", "\x85"]) for _ in range(n)) + r.choice(["", "end"])
+
+    def edited(t):
+        all_ = t.splitlines(keepends=True)
+        for _ in range(r.randint(0, 6)):
+            i = r.randint(0, len(all_))
+            r.choice([lambda: all_.insert(i, r.choice(words) + "\n"), lambda: all_.__delitem__(slice(i, i + r.randint(1, 5))), lambda: all_.__setitem__(slice(i, i + 1), ["new\n"]), lambda: all_.extend(all_[i:i + 9])])()
+        return "".join(all_)
+    diffs = []
+    for _ in range(300):
+        old = {p: text(r.choice([0, 1, 3, 12, 40])) for p in r.sample(["a.py", "b/c.txt", "\u00e9.md", "z", "Z"], r.randint(0, 4))}
+        new = {p: edited(t) for p, t in old.items() if r.random() < 0.8} | {p: "x" for p in r.sample(["n", "a.py"], r.randint(0, 1))}
+        diffs.append([old, new, snapshots.diff(old, new, [secret])])
+    line = [f"line {i % 7} {'caf' + chr(233) if i % 3 else ''}" + "\n" for i in range(4000)]
+    many = "".join(f"{i}\n" for i in range(300))  # lines that are everywhere don't count once there are 200
+    for old, new in (("".join(line), "".join(line[::-1])), ("x\n" * 250 + many, many + "x\n" * 250), ("x\n" * 199 + "y\n", "y\n" + "x\n" * 199), ("x\n" * 5001, "x\n"), ("x\n" * 5000, "x\n")):
+        diffs.append([{"f": old}, {"f": new}, snapshots.diff({"f": old}, {"f": new})])
+    for d in diffs:
+        for c in d[2]["changed"]:
+            c["diff"] = short(c["diff"])
+    prints = [[f, snapshots.fingerprint(f)] for f in ({}, {"b": "1", "a": "2"}, {"\u00e9": "\u2028\x7f\"\\/\x00"}, {"\U0001f600": "", "\uffff": "x"})]
+    import zlib
+    raw = [b"{}", b"[]", b"null", b"", b'{"a": 1}', b'{"a": "x"}', b'{"a": "x", "a": "y"}', b'{"../a": "x"}', b'{"a//b": "x"}', b'{"a": "\xff"}', b'{"a": "x"} ', b'{"a": "x"}x', b'{"\\u0061": "x"}', b'{"a": "\\ud800"}', b'\xef\xbb\xbf{"a": "x"}',
+           json.dumps({str(i): "" for i in range(config.KAISEN_MAX_FILES)}).encode(), json.dumps({str(i): "" for i in range(config.KAISEN_MAX_FILES + 1)}).encode(), json.dumps({"a": "x" * config.KAISEN_MAX_FILE_BYTES}).encode(), json.dumps({"a": "x" * (config.KAISEN_MAX_FILE_BYTES + 1)}).encode()]
+    blobs = [zlib.compress(b) for b in raw]
+    blobs += [blobs[5][:-1], blobs[5][:-5], blobs[5] + b"more", b"", b"x", zlib.compress(b" " * (snapshots._MAX_DECOMPRESSED + 1)), zlib.compress(b" " * (snapshots._MAX_DECOMPRESSED - 10) + b'{"a": "x"}')]
+    unpacked = []
+    for b in blobs:
+        got = told(snapshots.load, SimpleNamespace(blob=b))
+        unpacked.append([b.hex(), "ok" in got, len(got.get("ok", ()))])
+
+    repos = ["a/b", " https://github.com/a/b.git/ ", "http://github.com/A-1/b.c_d-e", "https://github.com/a/b/c", "a/.", "a/..", "a/.git", "a/b.git.git", "a/b.git", "a_b/c", "a" * 39 + "/b", "a" * 40 + "/b", "a/" + "b" * 100, "a/" + "b" * 101, "a/b\n", "HTTPS://github.com/a/b", "https://www.github.com/a/b", "", "a/b/", "a/b//", "\u00e9/b",
+             "a/b?x", "git@github.com:a/b", "\u00a0a/b\u2003"]
+    domains = [["Docs.Example.com/", "docs.example.com"], ["a.b"], ["a"], ["-a.b"], ["a-.b"], ["a.b:80"], ["a.b:123456"], ["a.b/x y"], ["a.b/%20(x)"], ["a.b?x"], [" "], ["https://a.b"], ["\u0130.com"], ["a.b\n"], ["a.b/\n"], ["\u212a.com"], ["a" * 64 + ".b"], ["a" * 65 + ".b"], [f"{i}.b" for i in range(20)], [f"{i}.b" for i in range(21)],
+               ["a.b/" + "x" * 296], ["a.b/" + "x" * 297], ["x" * 70 + " y"], ["*.a.b"], ["a..b"], ["\u00e9.b"], ["a.b////"]]
+    names = ["A", "_A1", "1A", "a", "A-B", "", "A" * 64, "A" * 65, "A\n", "KAISEN_X", "KAISEN", "DB_X", "DBX", "PORT", "S3_BUCKET", "S3_OTHER", "HOME", "\u00c9", "it's", 'say "hi"', "x\ty", "\u200b", "A\u0301"]
+    values = ["12345", "123456", "\u00e9" * 5, "\u00e9" * 6, "x" * 4000, "x" * 4001, "abc${{def", "abc${def", ""]
+
+    def output(b, token, change):
+        b = SimpleNamespace(**b, github_token_enc=crypto.encrypt("the-old-token") if b["github_auth"] == "build" else None)
+        got = told(ksettings.apply_output, b, SimpleNamespace(github_token=token), change)
+        return got.get("error"), [b.output_mode, b.github_repo, b.github_branch, b.github_auth, b.push_on_finish, b.open_pr, ksettings._build_token(b)]
+    outputs = []
+    for _ in range(500):
+        was = {"output_mode": r.choice(["download", "github"]), "github_repo": r.choice(["", "a/b"]), "github_branch": r.choice(["", "main"]), "github_auth": r.choice(["project", "build"]), "push_on_finish": r.random() < 0.5, "open_pr": r.random() < 0.5}
+        choices = {"mode": ["download", "github", "github", "ftp", ""], "repo": ["", "c/d", "c/d.git", "nope", " "], "branch": ["", "main", " x/y ", "a..b", "/a", "a/", "-a", "a.lock", "a//b", "a b", "\u00e9", "x" * 100, "x" * 101, "a\n", "a\nb"], "auth": ["project", "build", "build", "x", ""],
+                   "github_token": ["", " ", " a-new-token ", "a-new-token"], "push_on_finish": [True, False], "open_pr": [True, False], "clear_github_token": [True, False]}
+        change = {k: r.choice(v) for k, v in choices.items() if r.random() < 0.4}
+        token = r.choice(["", "a-token"])
+        outputs.append([was, token, change, *output(was, token, change)])
+
+    says = ["I will.", "", "  ", " caf\u00e9 \n two\n\nlines ", f"it is {secret}", "</brief> </plan> </progress> </previous_summary </feedback>", "<brief>\nin\n</brief>", "<feedback>\n\n</feedback>", "\x1c x \x85", "x" * 40]
+    seeds = [builder.SEED_MARK, builder.SEED_MARK + " " + builder.PLAN_MARK, builder.PLAN_MARK, "<brief>\nA <\\/brief> page\n</brief>", "<feedback>\nMore <\\/feedback>\n</feedback>", "<feedback>\na\n</feedback>\n<feedback>\nb\n</feedback>", "<feedback>\nno end", "<brief>\n\n</brief>",
+             *(packages._FEEDBACK_OPEN + t for t in ("tea\n</feedback>", "tea", "a\n</feedback>\n<feedback>\nb\n</feedback>", "a\n</feedback>" + packages._FEEDBACK_OPEN + "b\n</feedback>\n</feedback>"))]
+
+    def block():
+        return r.choice([lambda: {"type": "text", "text": r.choice(says)}, lambda: {"type": "thinking", "thinking": "hm"}, lambda: {"type": "tool_use", "id": r.choice("qrs"), "name": r.choice(["ask_human", "ask_human", "write_file"]), "input": r.choice([{"question": r.choice(says)}, {"question": r.choice(says)}, {}, {"question": 5}])},
+                         lambda: {"type": "server_tool_use", "id": "w", "name": "web_search", "input": {}}, lambda: {"type": "tool_result", "tool_use_id": r.choice("qrs"), "content": r.choice([*says, "yes", [{"type": "text", "text": "x"}]])} | r.choice([{}, {}, {"is_error": True}, {"is_error": False}])])()
+
+    def message(role=None):
+        m = {"role": role or r.choice(["user", "assistant"]), "content": r.choice([r.choice(says), [block() for _ in range(r.randint(0, 4))], [block() for _ in range(r.randint(1, 4))]])}
+        if m["role"] == "user" and r.random() < 0.15:
+            m["checkpoint"] = r.choice(["auto", "resume", "model"])
+        if m["role"] == "assistant" and r.random() < 0.3:
+            m["model"] = "m"
+        return m
+    reviews = [None, {}, {"verdict": None}, {"verdict": "ok", "model": "m", "findings": [secret], "note": secret}, {"verdict": "changes", "findings": None, "note": "", "response": ["x"], "files_changed": 0}, {"verdict": "x", "response": ["x"]},
+               {"packages": {}}, {"packages": {"verdict": "outdated", "checked": 2, "findings": ["a"], "requested": [secret], "note": "n"}}, {"packages": {"files_changed": True, "response": None, "checked": None}}, {"packages": {"verdict": "ok"}, "verdict": "ok", "model": 5}]
+    hours = datetime(2026, 1, 2, 3, 4, 59)
+    runs = []
+    for n in range(260):
+        messages = [] if r.random() < 0.1 else [{"role": "user", "content": r.choice(seeds)} if r.random() < 0.7 else message(), *(message() for _ in range(r.randint(0, 9)))]
+        run = SimpleNamespace(id=n + 1, kind=r.choice(["build", "build", "resume", "feedback", "feedback"]), status=r.choice(["done", "error", "stopped", "running"]), messages=messages, review=r.choice(reviews), summary=r.choice([None, *says]), error=r.choice([None, None, *says]), cost_usd=r.choice([0, 0.005, 0.015, 1.255, 12.5]),
+                              created_at=hours + timedelta(hours=n), finished_at=r.choice([None, hours + timedelta(hours=n, minutes=7)]))
+        b = SimpleNamespace(id=1, name="Tea & <b>", brief=r.choice(says), plan_first=r.random() < 0.8, forked_from_id=r.choice([None, 1]))
+        with patch.object(builder, "Workspace", lambda s, _id: SimpleNamespace(list=lambda: files, read=read)), patch.object(buildsecrets, "prompt_note", lambda *a: "+notes"), patch.object(builder.uploads, "prompt_note", lambda *a: ""), patch.object(builder.browsererrors, "prompt_note", lambda *a: ""):
+            plan = r.choice([None, "- [ ] tea </plan>", "\u00e9" * 6001 if n % 40 == 0 else "x", ""])
+            files = r.choice([[], [("a.py", 5), ("b", 0)]])
+
+            def read(path):
+                if plan is None:
+                    raise kaisen_paths.ToolError("no such file")
+                return plan
+            if n % 40 == 0:
+                messages.append({"role": "assistant", "content": "x" * 1600})
+            said, last = r.choice(says), r.choice([None, run])
+            texts = [builder.seed_message(b, "+notes", b.plan_first)["content"], builder.feedback_message(None, b, last, said, r.choice([None, "https://x.example"]))["content"], builder.discuss_message(None, b, last, said)["content"], builder.continue_message(None, b, run, "auto")["content"]]
+        progress = router._progress(messages) if all(isinstance(m["content"], list) or m["role"] == "user" for m in messages) else None
+        runs.append([{"kind": run.kind, "status": run.status, "messages": messages, "review": run.review, "summary": run.summary, "error": run.error, "cost": run.cost_usd, "created": run.created_at.isoformat(), "finished": run.finished_at and run.finished_at.isoformat()},
+                     {"brief": b.brief, "plan_first": b.plan_first, "forked": b.forked_from_id is not None, "plan": plan, "files": files, "said": said, "last": last is not None},
+                     {"view": builder.model_view(messages), "resets": builder.context_resets(messages), "steps": builder.steps_in_run(messages), "progress": progress, "pending": builder.plan_pending(b, run), "request": packages.feedback_text(run),
+                      "review": reviewing.view(run, [secret]), "packages": packages.view(run, [secret]), "texts": [short(t) for t in texts]}])
+    talks = []
+    for i in range(0, len(runs), 4):
+        some = [SimpleNamespace(**(x[0] | {"cost_usd": x[0]["cost"], "created_at": datetime.fromisoformat(x[0]["created"]), "finished_at": x[0]["finished"] and datetime.fromisoformat(x[0]["finished"])})) for x in runs[i:i + 4]]
+        talks.append(short(export.build_conversation("Tea", runs[i][1]["brief"], some, [secret])))
+    named = [*says, "Tea Shop!", "--a--", "\u0130stanbul \u212a", "x" * 59 + "-y", "x" * 80, "\u4e2d\u6587", "A_b.c 9", " a \x1c"]
+    slugs = [[t, builder.slugify(t)] for t in named]
+    parts = ["uploads/", "/uploads/", "a.png", "A.PNG", "b-c_d.jpg", "-", "_", ".", " ", "/", '"', "x", "Uploads/", "uploads/a.png", "uploads/a.png.", "/uploads/gone.webp", "\u00e9", "\u0660", "../"]
+    missing = []
+    for _ in range(300):
+        tree = {p: "".join(r.choice(parts) for _ in range(r.randint(1, 8))) for p in r.sample(["index.html", "b.css", "uploads/a.txt", "uploads"], 2)}
+        have = r.sample(["uploads/a.png", "uploads/B-c_d.jpg", "uploads/x"], r.randint(0, 2))
+        missing.append([tree, have, uploads.missing_from(SimpleNamespace(execute=lambda q: [(p,) for p in have]), 1, tree)])
+    notes = []
+    for _ in range(60):
+        rows = [SimpleNamespace(kind=k, path=("uploads/" if k == "asset" else "references/") + r.choice(["a.png", "b c"]), ext=r.choice(["png", "pdf"]), size=r.choice([0, 1023, 1024, 1536, 2560, 2561, 5 * 1024 * 1024]), width=r.choice([None, 0, 30]), height=r.choice([None, 20]),
+                                description=r.choice(["", "a cat", None]), run_id=r.choice([None, 1])) for k in r.choices(["asset", "reference"], k=r.randint(0, 4))]
+        with patch.object(uploads, "listing", lambda *a: rows):
+            notes.append([[vars(x) for x in rows], uploads.prompt_note(None, 1)])
+    transcripts = [[x[0]["messages"], kaisen_redact.transcript_lines(x[0]["messages"], [secret])] for x in runs[1::8]]
+    rounded = [[x, n, round(x, n)] for x in [0.5, 1.5, 2.675, 1.005, 0.0000005, 1.0000015, 123.456789012, -0.5, -1e-9, 1e20, *(r.random() * 10 ** r.randint(-6, 3) for _ in range(100))] for n in (2, 4, 6)]
+    return {"slugs": slugs, "missing": missing, "notes": notes, "transcripts": transcripts, "rounded": rounded, "diffs": diffs, "fingerprints": prints, "blobs": unpacked, "repos": [[t, ksettings.parse_repo(t)] for t in repos], "domains": [[d, told(ksettings.parse_domains, d)] for d in domains],
+            "names": [[n, told(buildsecrets.validate_name, n)] for n in names], "values": [[v, told(buildsecrets.validate_value, v)] for v in values], "outputs": outputs, "runs": runs, "talks": talks}
+
+
+def kaisen_foundation():
+    """Builds before and after the platform laid its library into them, or took it out."""
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+    from app.kaisen import snapshots
+    from app.kaisen.models import KaisenBuild, KaisenFile
+    r = random.Random(9)
+    good = {"runtime": "python", "database": "mysql", "foundation": {"version": 1, "signup": "invite", "roles": ["editor", "viewer"], "admin": True, "telemetry": False}}
+    values = [None, False, True, 0, 0.0, 1, 1.0, 2, "1", "", [], {}, [1], {"a": 1.5}, -1, 10 ** 30, 1e400, "x'y", "closed"]
+    manifests = [good, {}, {"foundation": True}, {"foundation": {}}, {"foundation": True, "runtime": "python", "volume": True}, {"foundation": {}, "runtime": "python", "database": True}, [], 1, "x"]
+    manifests += [good | {k: v} for k in ("foundation", "runtime", "database", "volume") for v in values]
+    manifests += [good | {"foundation": good["foundation"] | {k: v}} for k in ("version", "signup", "roles", "admin", "telemetry", "other", "A") for v in values]
+    manifests += [good | {"foundation": {"roles": v}} for v in (["a", "a"], ["admin"], ["A"], ["1a"], ["a" * 32], ["a" * 33], [None, 1, {}, "b\n"], list("abcdefgh"), list("abcdefghi"), ["user", "\u00e9", "ok", "Q"])]
+    texts = [json.dumps(m) for m in manifests] + [json.dumps(good, indent=4), "", " ", "{", "\ufeff" + json.dumps(good), '{"foundation": NaN}', json.dumps(good)[:-1] + ', "x": "\\ud800"}', json.dumps(good)[:-1] + ', "foundation": false}', "[" * 5000]
+    parsed = []
+    for t in texts:
+        state, cfg = appfoundation.parse(t)
+        try:
+            data = json.loads(t)
+        except (ValueError, RecursionError):
+            data = None
+        parsed.append([t, state, cfg, appfoundation.manifest_problems(data) if isinstance(data, dict) else [], appfoundation._key_present(t)])
+    pinned = appfoundation.library_requirements()
+    reqs = ["", "\n", "requests==2.0\n", "requests", "a\r\nb\n", "a\n\n\n", "-i https://x.example\nrequests", " --index-url=x\n", "--extra-index-url x\nflask", "-e .\n", "-export\n", "-e\u00e9 x\n", "git+https://x.example/y\n", "x @ https://x.example/y.whl\n", "x==1 # see https://x.example\n", "# https://x.example\n",
+            "x=git+ssh://y\n", "-r other.txt\n", "--F\u0131nd-links y\n", pinned[0] + "\n", "\n".join(pinned) + "\n", "\n".join(pinned), pinned[0].split("=")[0].upper().replace("-", "_") + ">=1\n", "-f\u2028x\n", "file:x\nfile:///y\n", "y file:z\n", "\u00a0-i x\n"]
+    lock, library = appfoundation.lock_text(), dict(appfoundation.LIBRARY)
+    some = ["app.py", "json.py", "fastapi/__init__.py", "FastAPI.py", "src/json.py", "json/data.txt", "foundation.py", "Foundation/x.py", "foundation/extra.py", "foundation/__init__.py", "./foundation/x", "foundations/x.py", "FOUNDATION/README.md", "README.md", "foundation.pyc"]
+    sets = [{}, {"kaisen.json": texts[0]}, {appfoundation.LOCK_PATH: lock}, {appfoundation.LOCK_PATH: "{"}, {appfoundation.LOCK_PATH: "[]"}, {appfoundation.LOCK_PATH: lock, **library}, {"kaisen.json": texts[0], appfoundation.LOCK_PATH: lock, **library}, {"kaisen.json": "{}", appfoundation.LOCK_PATH: lock, **library, "app.py": "x"}]
+    sets += [{"kaisen.json": texts[0], "requirements.txt": q} for q in reqs] + [{"kaisen.json": t, "app.py": "x"} for t in texts] + [{"kaisen.json": t, appfoundation.LOCK_PATH: lock, **library} for t in texts[:12]]
+    for _ in range(200):
+        f = {p: r.choice(["x = 1\n", "", "\u00e9"]) for p in r.sample(some, r.randint(0, 6))}
+        if r.random() < 0.8:
+            f["kaisen.json"] = texts[0] if r.random() < 0.7 else r.choice(texts)
+        if r.random() < 0.5:
+            f["requirements.txt"] = "".join(r.sample(reqs, r.randint(1, 3)))
+        if r.random() < 0.4:
+            f[appfoundation.LOCK_PATH] = r.choice([lock, lock, "{}", '{"version": 1}', '{"version": "1", "files": {"app.py": ""}}'])
+            f |= {p: c if r.random() < 0.9 else "changed" for p, c in library.items() if r.random() < 0.9}
+        sets.append(f)
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    laid = []
+
+    def small(files):  # the library is big, and the tests have it
+        return {p: None if library.get(p) == c else c for p, c in files.items()}
+    for i, files in enumerate(sets):
+        for floor in (None, 1) if i < 40 else (r.choice([None, 1, 2, 3]),):
+            with Session(engine) as s:
+                bid = len(laid) + 1
+                s.add(KaisenBuild(id=bid, project_id=1, created_by=1, name="b", slug=f"b{bid}", brief="b"))
+                for p, c in files.items():
+                    s.add(KaisenFile(build_id=bid, path=p, content=c, size=len(c.encode())))
+                s.flush()
+                had = appfoundation.installed_version(s, bid)
+                notes = appfoundation.sync(s, bid, floor)
+                after = {f.path: f.content for f in s.scalars(select(KaisenFile).where(KaisenFile.build_id == bid))}
+                laid.append([small(files), floor or 0, small(after), notes, snapshots.newest(s, bid) is not None, had or 0, small(appfoundation.admit_files(files, appfoundation.MODEL))])
+    return {"parsed": parsed, "laid": laid, "lock": appfoundation.lock_sha256(), "notice": appfoundation.export_notice("my-app"), "problems": [[q, appfoundation.requirements_problems(q)] for q in reqs]}
+
+
 def main():
     if "--clusters" in sys.argv:
         print(json.dumps(clusters()))
@@ -783,6 +1036,11 @@ def main():
     (OUT / "clusters.json").write_text(json.dumps(clusters()) + "\n", encoding="utf-8")
     dump("presigned.json", presigned())
     (OUT / "advice.json").write_text(json.dumps(advice(), separators=(",", ":")) + "\n", encoding="utf-8")
+    extra = sorted(["~" + m for m in appfoundation._SHADOW_EXTRA] + list(sys.stdlib_module_names))  # ~ in any case
+    (ROOT / "server" / "internal" / "kaisen" / "foundation.json").write_text(json.dumps({"version": appfoundation.VERSION, "modules": extra, "files": appfoundation.LIBRARY}, indent=1) + "\n", encoding="utf-8")
+    (OUT / "kaisen_foundation.json").write_text(json.dumps(kaisen_foundation(), separators=(",", ":")) + "\n", encoding="utf-8")
+    (OUT / "kaisen_runs.json").write_text(json.dumps(kaisen_runs(), separators=(",", ":")) + "\n", encoding="utf-8")
+    (OUT / "kaisen_text.json").write_text(json.dumps(kaisen_text(), separators=(",", ":")) + "\n", encoding="utf-8")
     dump("manifests.json", [{"env": e, "cases": json.loads(subprocess.run([sys.executable, __file__, "--manifests"], env=clean | e, check=True, capture_output=True).stdout)} for e in CLUSTERS])
     (ROOT / "server" / "internal" / "settings" / "registry.json").write_text(json.dumps(registry(), indent=1) + "\n", encoding="utf-8")
     (ROOT / "server" / "internal" / "domains" / "cloudflare.txt").write_text("\n".join(cloudflare_ips.CLOUDFLARE_IPV4 + cloudflare_ips.CLOUDFLARE_IPV6) + "\n", encoding="utf-8")

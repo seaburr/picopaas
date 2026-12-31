@@ -23,7 +23,7 @@ func main() {
 	flag.Var(&headers, "H", "header, Name: value (repeatable)")
 	flag.Parse()
 
-	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: *n}, Timeout: 30 * time.Second}
+	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: *n, DisableCompression: true}, Timeout: 30 * time.Second}
 	var mu sync.Mutex
 	var all []time.Duration
 	codes := map[int]int{}

@@ -24,6 +24,9 @@ const (
 	adminAction   guard = "require_admin_action"  // admin on a web login: writes that change identity, privilege or policy
 	adminStop     guard = "require_admin_stop"    // admin on a web login or with a full key: reversible stops, for emergencies
 	rootKey       guard = "_require_root_key"     // the break-glass key, no account
+
+	kaisenUser guard = "require_kaisen"        // an active user, while Kaisen is on
+	kaisenOpen guard = "require_kaisen_public" // anybody, while Kaisen is on: previews fetch their code
 )
 
 // lastUsedEvery bounds writes: a busy key doesn't update its row on every request.
@@ -84,6 +87,12 @@ func (s *Server) resolve(r *request) error {
 var presignPath = regexp.MustCompile(`^(/api)?/apps/\d+/storage/presign/?$`)
 
 func (s *Server) authorize(r *request, g guard) error {
+	if g == kaisenUser || g == kaisenOpen {
+		if !s.cfg.KaisenEnabled || !s.set.Bool(r.Context(), "kaisen_enabled") {
+			return fail(404, noPage)
+		}
+		g = map[guard]guard{kaisenUser: activeUser, kaisenOpen: public}[g]
+	}
 	if g == public {
 		return nil
 	}

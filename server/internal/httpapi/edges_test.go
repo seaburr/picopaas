@@ -127,7 +127,7 @@ func TestEveryGuard(t *testing.T) {
 		n++ // an address of its own: made-up keys are throttled by address
 		from := []string{"X-Forwarded-For", fmt.Sprintf("10.0.0.%d", n)}
 		code := func(h ...string) int { return c.do(r.method, path, "{}", append(h, from...)...).Code }
-		if r.guard == public {
+		if r.guard == public || r.guard == kaisenOpen {
 			continue
 		}
 		if got := code(); got != 401 {

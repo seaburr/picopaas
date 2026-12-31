@@ -48,6 +48,7 @@ var masks = []struct {
 	{regexp.MustCompile(`\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b`), "<hostname>"},
 	{regexp.MustCompile(`"(uptime_seconds|age_s|age_seconds)":\d+`), `"$1":"<seconds>"`},
 	{regexp.MustCompile(`-\d{4}-\d\d-\d\d\.`), "-<day>."},
+	{regexp.MustCompile(`"date":"\d{4}-\d\d-\d\d"`), `"date":"<day>"`},
 	{regexp.MustCompile(`\b\d\d:\d\d UTC`), "<clock> UTC"},
 	{regexp.MustCompile(`\b[\d.]+ \w+ ago\b`), "<age> ago"},
 	{regexp.MustCompile(`X-Amz-Credential=[^&"]+`), "X-Amz-Credential=<key and day>"},

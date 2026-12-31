@@ -23,7 +23,7 @@ var sideTables = []string{"auth_throttle", "audit_log", "security_alerts"}
 func snapshot(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, table := range []string{"users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "kaisen_builds", "security_alerts", "notification_outbox", "notification_channels", "app_jobs", "app_runs", "db_servers", "app_backup_config", "backup_runs", "backup_sets", "platform_backup_runs"} {
+	for _, table := range append(slices.Clone(kaisenTables), "users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "security_alerts", "notification_outbox", "notification_channels", "app_jobs", "app_runs", "db_servers", "app_backup_config", "backup_runs", "backup_sets", "platform_backup_runs") {
 		rows, err := db.Query("SELECT * FROM " + table)
 		if err != nil {
 			t.Fatal(err)
@@ -221,6 +221,42 @@ func TestDatabaseFailures(t *testing.T) {
 		{"GET", "/admin/health/logs/pods", "", "admin", 200},
 		{"GET", "/admin/health/logs?" + oneLog, "", "admin", 200},
 		{"GET", "/admin/health/logs/download?" + oneLog, "", "admin", 200},
+		{"GET", "/projects/50/kaisen", "", "two", 200},
+		{"PUT", "/projects/50/kaisen", bodies["PUT /projects/{project_id}/kaisen"], "two", 200},
+		{"GET", "/projects/50/kaisen/members", "", "two", 200},
+		{"PUT", "/projects/50/kaisen/members/2", `{"cap_day":1}`, "two", 200},
+		{"GET", "/projects/50/kaisen/spend", "", "two", 200},
+		{"GET", "/kaisen/spend?project_id=50", "", "two", 200},
+		{"GET", "/kaisen/builds", "", "two", 200},
+		{"POST", "/kaisen/builds", strings.Replace(bodies["POST /kaisen/builds"], `"start":true`, `"start":false`, 1), "two", 201},
+		{"POST", "/kaisen/builds", `{"project_id":50,"name":"New","brief":"A page.","improve_ids":[1]}`, "admin", 201},
+		{"GET", "/kaisen/builds/1", "", "two", 200},
+		{"DELETE", "/kaisen/builds/1", "", "two", 204},
+		{"DELETE", "/kaisen/builds/1?delete_app=1", "", "two", 204},
+		{"POST", "/kaisen/builds/1/run", "", "two", 200},
+		{"POST", "/kaisen/builds/1/runs/1/interrupt", "", "two", 200},
+		{"POST", "/kaisen/builds/1/runs/1/stop", "", "two", 200},
+		{"GET", "/kaisen/builds/1/runs/1/diff", "", "two", 200},
+		{"POST", "/kaisen/builds/1/fork", `{"snapshot_id":1}`, "two", 201},
+		{"POST", "/kaisen/builds/1/feedback", `{"text":"More."}`, "two", 200},
+		{"POST", "/kaisen/builds/1/feedback", `{"text":"Why?","mode":"discuss"}`, "two", 200},
+		{"POST", "/kaisen/builds/1/inbox/1/answer", `{"text":"Red."}`, "two", 200},
+		{"POST", "/kaisen/builds/1/inbox/1/dismiss", "", "two", 200},
+		{"GET", "/kaisen/builds/1/files/index.html", "", "two", 200},
+		{"GET", "/kaisen/builds/1/snapshots", "", "two", 200},
+		{"GET", "/kaisen/builds/1/snapshots/1/diff", "", "two", 200},
+		{"POST", "/kaisen/builds/1/snapshots/1/restore", "", "two", 200},
+		{"GET", "/kaisen/builds/1/download", "", "two", 200},
+		{"PUT", "/kaisen/builds/1/instructions", `{"text":"Be brief."}`, "two", 200},
+		{"GET", "/kaisen/builds/1/secrets", "", "two", 200},
+		{"PUT", "/kaisen/builds/1/secrets/NEW", `{"value":"not-the-password"}`, "two", 200},
+		{"DELETE", "/kaisen/builds/1/secrets/TOKEN", "", "two", 200},
+		{"GET", "/kaisen/builds/1/foundation-admin", "", "two", 200},
+		{"GET", "/kaisen/builds/1/output", "", "two", 200},
+		{"PUT", "/kaisen/builds/1/output", bodies["PUT /kaisen/builds/{build_id}/output"], "two", 200},
+		{"GET", "/kaisen/builds/1/browser-errors", "", "two", 200},
+		{"PUT", "/kaisen/builds/1/browser-errors", `{"enabled":true}`, "two", 200},
+		{"GET", "/kaisen/bundles/" + bundleToken + ".tar.gz", "", "", 200},
 	}
 	root := strings.Repeat("root-key-for-tests-", 2)
 	for _, call := range calls {
@@ -245,12 +281,16 @@ func TestDatabaseFailures(t *testing.T) {
 			c.exec("INSERT INTO project_invites (project_id, token_hash, role, invited_by, created_at, expires_at) VALUES (3, ?, 'member', 1, ?, '2099-01-01 00:00:00')",
 				tokenHash("open-invite"), store.Now())
 			if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") || strings.HasPrefix(call.path, "/hooks") || strings.HasPrefix(call.path, "/admin/security") || strings.HasPrefix(call.path, "/admin/db") ||
-				strings.HasPrefix(call.path, "/admin/health") || strings.Contains(call.path, "backup") || strings.HasSuffix(call.path, "/advice") {
+				strings.HasPrefix(call.path, "/admin/health") || strings.Contains(call.path, "backup") || strings.HasSuffix(call.path, "/advice") || strings.Contains(call.path, "kaisen") {
 				c.oversight()
 				if call.path != "/apps/spec" { // a spec can't take a database away
 					c.deployed()
 					c.flagged()
 					c.backedUp()
+					if strings.Contains(call.path, "kaisen") {
+						c.exec("INSERT INTO project_members (project_id, user_id, role, added_at) VALUES (50, 1, 'owner', '2026-01-01 00:00:00')")
+						c.building()
+					}
 					if strings.HasSuffix(call.path, "/download") && !strings.Contains(call.path, "/2/") { // not the ones that are ready
 						c.exec("DELETE FROM backup_runs WHERE `trigger` = 'export'")
 						c.exec("DELETE FROM platform_backup_runs WHERE `trigger` = 'export'")
@@ -263,6 +303,19 @@ func TestDatabaseFailures(t *testing.T) {
 			}
 			if strings.HasPrefix(call.path, "/admin/backups/") { // nothing is restored over an app that runs
 				c.exec("UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 50")
+			}
+			if strings.HasSuffix(call.path, "/foundation-admin") {
+				c.exec("UPDATE kaisen_files SET content = '{\"runtime\": \"python\", \"database\": true, \"foundation\": true}' WHERE path = 'kaisen.json'")
+				c.exec("INSERT INTO kaisen_secrets (build_id, name, value_enc, updated_at) VALUES (1, 'KAISEN_ADMIN_PASSWORD', ?, '2026-01-01 00:00:00')", c.seal("not-the-password"))
+			}
+			if strings.Contains(call.path, "/interrupt") {
+				c.exec("UPDATE kaisen_runs SET status = 'running'")
+			}
+			if strings.HasSuffix(call.path, "/dismiss") {
+				c.exec("UPDATE kaisen_inbox SET kind = 'hang'")
+			}
+			if strings.HasSuffix(call.path, "/stop") || strings.HasSuffix(call.path, "/answer") {
+				c.exec(`UPDATE kaisen_runs SET status = 'waiting', pending = '{"ask_id": "q", "results": []}'`)
 			}
 			if strings.HasSuffix(call.path, "/wake") {
 				c.exec("UPDATE apps SET sleeping = TRUE, status = 'sleeping' WHERE id = 50")
@@ -313,7 +366,7 @@ func TestDatabaseFailures(t *testing.T) {
 						delete(after, side)
 					}
 					if !maps.Equal(before, after) && !lateFailure(call.method, call.path, before, after) {
-						t.Errorf("statement %d: a failed request changed the database", n)
+						t.Errorf("statement %d: a failed request changed the database: %v", n, changes(before, after))
 					}
 				default:
 					t.Errorf("statement %d: status %d: %s", n, w.Code, w.Body)
@@ -390,18 +443,30 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"POST /apps/50/backups/2/download":           {"backup_runs"},
 		"POST /apps/50/backups/sets/1/download":      {"backup_runs"},
 		"POST /admin/apps/50/backup-sets/1/download": {"backup_runs"},
+		"PUT /projects/50/kaisen":                    {"kaisen_settings"},
+		"PUT /projects/50/kaisen/members/2":          {"kaisen_member_limits"},
+		"PUT /kaisen/builds/1/output":                {"kaisen_builds"},
+		"PUT /kaisen/builds/1/instructions":          {"kaisen_builds"},
+		"PUT /kaisen/builds/1/secrets/NEW":           {"kaisen_secrets"},
+		"DELETE /kaisen/builds/1/secrets/TOKEN":      {"kaisen_secrets"},
+		"POST /kaisen/builds/1/inbox/1/dismiss":      {"kaisen_inbox"},
+		"POST /kaisen/builds/1/inbox/1/answer":       {"kaisen_builds", "kaisen_inbox", "kaisen_runs"},
+		"POST /kaisen/builds/1/runs/1/stop":          {"kaisen_builds", "kaisen_inbox", "kaisen_runs"},
+		"POST /kaisen/builds/1/runs/1/interrupt":     {"kaisen_builds", "kaisen_inbox", "kaisen_runs"},
+		"POST /kaisen/builds/1/run":                  {"kaisen_assets", "kaisen_builds", "kaisen_runs", "kaisen_snapshots"},
+		"POST /kaisen/builds/1/fork":                 {"kaisen_builds", "kaisen_files"},
 	}[method+" "+path]
-	var changed []string
-	for k := range after { // a table that was empty has no entry in before
-		if before[k] != after[k] {
-			changed = append(changed, k)
-		}
-	}
-	slices.Sort(changed)
+	changed := changes(before, after)
 	// approving an account without a personal project creates that first; it is complete and harmless on its own
 	fresh := strings.HasSuffix(path, "/approve") && slices.Equal(changed, []string{"project_members", "projects"})
 	if strings.HasSuffix(path, "/rotate-credentials") {
 		return slices.Equal(changed, []string{"app_databases", "apps"}) || slices.Equal(changed, []string{"app_storage", "apps"})
+	}
+	if path == "/kaisen/builds" { // started or not, with what it claims
+		return slices.Equal(changed, []string{"kaisen_builds"}) || slices.Equal(changed, []string{"kaisen_builds", "kaisen_events", "kaisen_runs"})
+	}
+	if strings.HasSuffix(path, "/feedback") { // a question or a change
+		return slices.Equal(changed, []string{"kaisen_builds", "kaisen_runs"}) || slices.Equal(changed, []string{"kaisen_assets", "kaisen_builds", "kaisen_runs", "kaisen_snapshots"})
 	}
 	if strings.HasSuffix(path, "/runs") && slices.Equal(changed, []string{"app_runs"}) || strings.HasSuffix(path, "/sleep") && slices.Equal(changed, []string{"apps"}) {
 		return true // before there was room for the run, and without an active one
@@ -410,6 +475,19 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		return slices.Equal(changed, []string{"app_jobs"}) || slices.Equal(changed, []string{"app_jobs", "apps"})
 	}
 	return fresh || whole != nil && slices.Equal(changed, whole)
+}
+
+// changes are the names of the tables that differ.
+func changes(before, after map[string]string) (out []string) {
+	for _, m := range []map[string]string{before, after} { // an empty table has no entry
+		for k := range m {
+			if before[k] != after[k] && !slices.Contains(out, k) {
+				out = append(out, k)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func TestStorageProviderWithoutAnObjectStore(t *testing.T) {

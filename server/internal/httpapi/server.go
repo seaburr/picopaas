@@ -86,6 +86,7 @@ type response struct {
 	status int
 	value  any
 	raw    []byte                // already encoded JSON, used instead of value
+	file   []byte                // a download; the handler has set the headers
 	stream func(io.Writer) error // writes a long body in pieces; the handler has set the headers
 }
 
@@ -270,24 +271,61 @@ var routes = []route{
 	{"GET", "/healthz", public, false, func(*Server, *request) (*response, error) {
 		return &response{status: 200, value: pyjson.Obj{{K: "status", V: "ok"}}}, nil
 	}},
+	{"GET", "/projects/{project_id}/kaisen", kaisenUser, false, (*Server).kaisenSettings},
+	{"PUT", "/projects/{project_id}/kaisen", kaisenUser, true, (*Server).putKaisenSettings},
+	{"GET", "/projects/{project_id}/kaisen/members", kaisenUser, false, (*Server).kaisenMembers},
+	{"PUT", "/projects/{project_id}/kaisen/members/{user_id}", kaisenUser, true, (*Server).putKaisenMember},
+	{"GET", "/projects/{project_id}/kaisen/spend", kaisenUser, false, (*Server).projectSpend},
+	{"GET", "/kaisen/spend", kaisenUser, false, (*Server).kaisenSpend},
+	{"GET", "/kaisen/builds", kaisenUser, false, (*Server).listBuilds},
+	{"POST", "/kaisen/builds", kaisenUser, true, (*Server).createBuild},
+	{"GET", "/kaisen/builds/{build_id}", kaisenUser, false, onBuild((*Server).getBuild)},
+	{"DELETE", "/kaisen/builds/{build_id}", kaisenUser, false, (*Server).deleteBuild},
+	{"POST", "/kaisen/builds/{build_id}/run", kaisenUser, false, onBuild((*Server).runBuild)},
+	{"POST", "/kaisen/builds/{build_id}/runs/{run_id}/interrupt", kaisenUser, false, (*Server).interruptRun},
+	{"POST", "/kaisen/builds/{build_id}/runs/{run_id}/stop", kaisenUser, false, (*Server).stopRun},
+	{"GET", "/kaisen/builds/{build_id}/runs/{run_id}/diff", kaisenUser, false, (*Server).runDiff},
+	{"POST", "/kaisen/builds/{build_id}/fork", kaisenUser, true, (*Server).forkBuild},
+	{"POST", "/kaisen/builds/{build_id}/feedback", kaisenUser, true, (*Server).giveFeedback},
+	{"POST", "/kaisen/builds/{build_id}/inbox/{item_id}/answer", kaisenUser, true, (*Server).answerQuestion},
+	{"POST", "/kaisen/builds/{build_id}/inbox/{item_id}/dismiss", kaisenUser, false, (*Server).dismissItem},
+	{"GET", "/kaisen/builds/{build_id}/files/{path:path}", kaisenUser, false, onBuild((*Server).buildFile)},
+	{"GET", "/kaisen/builds/{build_id}/snapshots", kaisenUser, false, onBuild((*Server).listSnapshots)},
+	{"GET", "/kaisen/builds/{build_id}/snapshots/{snapshot_id}/diff", kaisenUser, false, (*Server).snapshotDiff},
+	{"POST", "/kaisen/builds/{build_id}/snapshots/{snapshot_id}/restore", kaisenUser, false, (*Server).restoreSnapshot},
+	{"GET", "/kaisen/builds/{build_id}/download", kaisenUser, false, onBuild((*Server).downloadBuild)},
+	{"PUT", "/kaisen/builds/{build_id}/instructions", kaisenUser, true, (*Server).putInstructions},
+	{"GET", "/kaisen/builds/{build_id}/secrets", kaisenUser, false, onBuild((*Server).listBuildSecrets)},
+	{"PUT", "/kaisen/builds/{build_id}/secrets/{name}", kaisenUser, true, (*Server).putBuildSecret},
+	{"DELETE", "/kaisen/builds/{build_id}/secrets/{name}", kaisenUser, false, onBuild((*Server).deleteBuildSecret)},
+	{"GET", "/kaisen/builds/{build_id}/foundation-admin", kaisenUser, false, onBuild((*Server).foundationAdmin)},
+	{"GET", "/kaisen/builds/{build_id}/output", kaisenUser, false, onBuild((*Server).getOutput)},
+	{"PUT", "/kaisen/builds/{build_id}/output", kaisenUser, true, (*Server).putOutput},
+	{"GET", "/kaisen/builds/{build_id}/browser-errors", kaisenUser, false, onBuild((*Server).getBrowserErrors)},
+	{"PUT", "/kaisen/builds/{build_id}/browser-errors", kaisenUser, true, (*Server).putBrowserErrors},
+	{"GET", "/kaisen/bundles/{token}.tar.gz", kaisenOpen, false, (*Server).bundle},
 }
 
+// match compares a path with a pattern. {x} is one segment, perhaps with something fixed after it, and {x:path} is the rest.
 func match(pattern, path string) (map[string]string, bool) {
-	var params map[string]string
+	params := map[string]string{}
 	for {
 		p, prest, pmore := strings.Cut(pattern, "/")
+		if name, ok := strings.CutSuffix(p, ":path}"); ok {
+			params[name[1:]] = path
+			return params, true
+		}
 		s, srest, smore := strings.Cut(path, "/")
 		if pmore != smore {
 			return nil, false
 		}
 		if strings.HasPrefix(p, "{") {
-			if s == "" {
+			name, end, _ := strings.Cut(p[1:], "}")
+			v, ok := strings.CutSuffix(s, end)
+			if !ok || v == "" {
 				return nil, false
 			}
-			if params == nil {
-				params = map[string]string{}
-			}
-			params[strings.Trim(p, "{}")] = s
+			params[name] = v
 		} else if p != s {
 			return nil, false
 		}
@@ -384,6 +422,12 @@ func (s *Server) write(w http.ResponseWriter, resp *response) {
 			slog.Error("a download failed", "err", err)
 			panic(http.ErrAbortHandler)
 		}
+		return
+	}
+	if resp.file != nil {
+		w.Header().Set("Content-Length", strconv.Itoa(len(resp.file)))
+		w.WriteHeader(resp.status)
+		_, _ = w.Write(resp.file)
 		return
 	}
 	body := resp.raw

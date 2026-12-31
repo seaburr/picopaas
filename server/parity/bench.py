@@ -102,6 +102,9 @@ def main():
             if cookie is None:
                 r = call(port, "POST", "/auth/register", {"email": "admin@example.com", "password": PW, "accept_terms": True})
                 cookie = r.getheader("set-cookie").split(";")[0]
+                apps = ", ".join(f"(1, 1, 'app {i}', 'bench-{i}', 'reg.example.com/app:1', 8080, true, true, 'running', '2026-01-01 00:00:00')" for i in range(25))
+                docker("exec", f"{NET}-db", "mysql", "-h127.0.0.1", "-uroot", "bench", "-e",
+                       "INSERT INTO apps (owner_id, project_id, name, hostname, image, port, want_db, want_storage, status, created_at) VALUES " + apps)
             auth = ["-H", f"Cookie: {cookie}"]
             me = call(port, "GET", "/auth/me", headers={"Cookie": cookie})
             assert me.status == 200, me.status
@@ -110,7 +113,7 @@ def main():
                 ("healthz", "/healthz", 1, []), ("healthz", "/healthz", 32, []),
                 ("auth/me", "/auth/me", 1, auth), ("auth/me", "/auth/me", 32, auth),
                 ("auth/me 304", "/auth/me", 32, [*auth, "-H", f"If-None-Match: {me.getheader('etag')}"]),
-                ("api/keys", "/api/keys", 32, auth),
+                ("api/keys", "/api/keys", 32, auth), ("projects", "/projects", 32, auth), ("25 apps", "/apps", 1, auth), ("25 apps", "/apps", 32, auth),
                 ("login", "/auth/login", 4, ["-post", json.dumps({"email": "admin@example.com", "password": PW})]),
             ]:
                 rows[f"{case} x{n}"] = load(name, path, n, *extra)

@@ -79,6 +79,17 @@ var bodies = map[string]string{
 	"POST /admin/backups/{run_id}/restore":            `{"target_app_id":50,"overwrite_source":true}`,
 	"POST /admin/platform-backups/{run_id}/download":  `{"password":"not-the-password"}`,
 	"PATCH /admin/apps/{app_id}/resources":            `{"cpu_limit_m":300,"mem_limit_mi":400,"egress_mbit":null}`,
+	"PUT /projects/{project_id}/kaisen": `{"model":"claude-haiku-5-5","effort":"low","cap_run":1,"anthropic_key":"not-a-real-key","github_token":"not-a-token","web_access":false,"web_allowed_domains":["docs.example.com"],` +
+		`"reviewer":"off","reviewer_model":"claude-haiku-5-5","package_steward":"off","plan_first":false,"instructions":"Be kind."}`,
+	"PUT /projects/{project_id}/kaisen/members/{user_id}": `{"cap_day":1,"cap_build":null}`,
+	"POST /kaisen/builds":                                   `{"project_id":50,"name":"New","brief":"A page.","start":true,"plan_first":false,"improve_ids":[1],"output":{"mode":"github","repo":"a/b","branch":"main","auth":"build","github_token":"not-a-token"}}`,
+	"POST /kaisen/builds/{build_id}/fork":                   `{"name":"Copy","snapshot_id":1}`,
+	"POST /kaisen/builds/{build_id}/feedback":               `{"text":"More.","mode":"build"}`,
+	"POST /kaisen/builds/{build_id}/inbox/{item_id}/answer": `{"text":"Red."}`,
+	"PUT /kaisen/builds/{build_id}/instructions":            `{"text":"Be brief."}`,
+	"PUT /kaisen/builds/{build_id}/secrets/{name}":          `{"value":"not-the-password"}`,
+	"PUT /kaisen/builds/{build_id}/output":                  `{"mode":"github","repo":"a/b","branch":"main","push_on_finish":true,"open_pr":false,"auth":"build","github_token":"not-a-token"}`,
+	"PUT /kaisen/builds/{build_id}/browser-errors":          `{"enabled":true}`,
 }
 
 // queries are the query parameters each route reads.
@@ -95,6 +106,10 @@ var queries = map[string][]string{
 	"GET /admin/security-alerts":              {"status"},
 	"GET /admin/health/backups":               {"days"},
 	"GET /admin/abuse/apps":                   {"status"},
+	"GET /projects/{project_id}/kaisen/spend": {"window"},
+	"GET /kaisen/spend":                       {"project_id"},
+	"GET /kaisen/builds":                      {"project_id"},
+	"DELETE /kaisen/builds/{build_id}":        {"delete_app"},
 	"GET /admin/health/logs":                  {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
 	"GET /admin/health/logs/download":         {"namespace", "pod", "container", "tail", "since_seconds", "previous"},
 }
@@ -104,7 +119,8 @@ const oneLog = "namespace=traefik&pod=t-0&container=traefik"
 // needed are the query parameters without which a route does nothing. A later one of the same name counts.
 var needed = map[string]string{"GET /admin/health/logs": oneLog + "&", "GET /admin/health/logs/download": oneLog + "&"}
 
-var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": hookToken, "{job_id}": "1", "{run_id}": "1", "{channel_id}": "2", "{event_id}": "1", "{kind}": "event", "{pod}": "web", "{alert_id}": "1", "{server_id}": "1", "{set_id}": "1", "{export_id}": "3"}
+var ids = map[string]string{"{app_id}": "50", "{project_id}": "50", "{user_id}": "2", "{key_id}": "2", "{invite_id}": "1", "{token}": hookToken, "{job_id}": "1", "{run_id}": "1", "{channel_id}": "2", "{event_id}": "1", "{kind}": "event", "{pod}": "web", "{alert_id}": "1", "{server_id}": "1", "{set_id}": "1", "{export_id}": "3",
+	"{build_id}": "1", "{item_id}": "1", "{snapshot_id}": "1", "{name}": "TOKEN", "{path:path}": "index.html"}
 
 func fillPath(path string) string {
 	for k, v := range ids {
@@ -163,6 +179,8 @@ type attack struct {
 
 	backups bool // a route about backups, which an attack may have changed
 	restore bool // over an app, which has to be suspended
+	kaisen  bool // a route of Kaisen's
+	wrote   bool // since the build was made
 }
 
 // state is what no request below may change: who exists, what they may do, and the tables themselves.
@@ -195,6 +213,7 @@ func newAttack(t testing.TB) *attack {
 	c.deployed()
 	c.flagged()
 	c.backedUp()
+	c.building()
 	c.api.cfg.DatabaseURL = "mysql://not-used" // for the platform's own backups
 	c.exec("INSERT INTO project_members (project_id, user_id, role, added_at) VALUES (50, 1, 'owner', '2026-01-01 00:00:00')")
 	c.exec("UPDATE projects SET app_limit = 90 WHERE id = 50")
@@ -217,6 +236,10 @@ func (a *attack) ready() {
 	a.exec("DELETE FROM app_runs WHERE id > 1")
 	a.exec("DELETE FROM notification_channels WHERE id > 2")
 	a.exec("DELETE FROM auth_throttle")
+	if a.kaisen && a.wrote {
+		a.building()
+		a.wrote = false
+	}
 	if a.backups {
 		a.backedUp()
 		if a.restore {
@@ -234,6 +257,7 @@ func (a *attack) send(name, method, path, body string, headers ...string) *httpt
 	began := time.Now()
 	w := a.do(method, path, body, h...)
 	took := time.Since(began)
+	a.wrote = a.wrote || w.Code < 400 && !safeMethod(method)
 	lower := strings.ToLower(w.Body.String())
 	switch {
 	case w.Code >= 500:
@@ -277,6 +301,7 @@ func attackRoutes(t *testing.T, routes []route) {
 	for _, r := range routes {
 		route := r.method + " " + r.path
 		a.backups, a.restore = strings.Contains(r.path, "backup"), strings.HasPrefix(r.path, "/admin/backups/")
+		a.kaisen = strings.Contains(r.path, "kaisen")
 		as := []string{"Cookie", a.admin}
 		if r.guard == rootKey {
 			as = []string{"Authorization", "Bearer " + root}
@@ -297,7 +322,7 @@ func attackRoutes(t *testing.T, routes []route) {
 				}
 				a.ready()
 				w := a.send(name+" as "+param, r.method, fillPath(strings.ReplaceAll(r.path, param, escape(p))), body, as...)
-				if w.Code < 400 {
+				if w.Code < 400 && !(param == "{name}" && p == "_") { // which is a fine name
 					t.Errorf("%s as %s was accepted: %d %s", name, param, w.Code, w.Body)
 				}
 			}

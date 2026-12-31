@@ -47,13 +47,20 @@ BASE = {k: v for k, v in vars(config).items() if k.isupper()}  # before any test
 
 def _match(routes, method, path):
     path = path.split("?")[0]
-    return any(m == method and re.fullmatch(re.sub(r"\{[^}]*\}", "[^/]+", p), path) for m, p in routes)
+    def pattern(p):
+        return re.sub(r"\{[^}:]*\}", "[^/]+", re.sub(r"\{\w+:path\}", ".*", p))
+    return any(m == method and re.fullmatch(pattern(p), path) for m, p in routes)
 
 
+WORKER = {"KAISEN_RUNTIME_IMAGE"}  # only Python's worker reads these today, and it runs in the test's process
+THREADS = "runs Python's worker in two sessions at once, which one SQLite file doesn't take; Go has no worker yet"
 PAGES, GZIP = "the public pages aren't ported yet", "compression isn't ported yet"
 COMMIT = "patches SQLAlchemy; TestRotationThatCannotBeStored covers it"
 CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
 NOT_HERE = {
+    "test_late_tool_result_from_an_abandoned_attempt_is_discarded": THREADS,
+    "test_threaded_waiter_abandons_a_hung_tool_and_requeues": THREADS,
+    "test_threaded_waiter_abandons_when_interrupted_elsewhere": THREADS,
     "test_cached_15s": "sets Python's clock; TestLook covers it",
     "test_background_mode_never_blocks_and_warms": "sets Python's module state; TestLook covers it",
     "test_patch_invalidates_health_cache": "reaches into Python's cache; TestDatabaseServers and TestServerHealth cover it",
@@ -97,6 +104,8 @@ class Go:
         for k, was in self.base.items():
             v = getattr(self.config, k, was)
             if v is was or v == was:
+                continue
+            if k in WORKER:
                 continue
             if f'"{k}"' not in CONFIG_GO:
                 pytest.skip(f"go: config.{k} isn't an environment variable of the Go server")

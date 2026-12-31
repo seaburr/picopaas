@@ -225,11 +225,16 @@ func Unmarshal(doc []byte) (any, error) { return unmarshal(doc, false) }
 // UnmarshalAll is Unmarshal, but a name that is in an object more than once stays there every time.
 func UnmarshalAll(doc []byte) (any, error) { return unmarshal(doc, true) }
 
-func unmarshal(doc []byte, all bool) (any, error) {
-	if !utf8.Valid(doc) {
-		return nil, ErrEncoding
+// UnmarshalText is json.loads of a str, which is pickier about a byte order mark than json.loads of bytes and takes half a
+// surrogate pair. Go's strings can't hold one, so it becomes U+FFFD.
+func UnmarshalText(doc string) (any, error) {
+	if strings.HasPrefix(doc, "\ufeff") {
+		return nil, &SyntaxError{"Unexpected UTF-8 BOM (decode using utf-8-sig)", 0}
 	}
-	d := &decoder{s: []rune(strings.TrimPrefix(string(doc), "\ufeff")), all: all}
+	return (&decoder{s: []rune(doc)}).document()
+}
+
+func (d *decoder) document() (any, error) {
 	i := d.ws(0)
 	v, end, err := d.value(i, 0)
 	if err != nil {
@@ -237,6 +242,18 @@ func unmarshal(doc []byte, all bool) (any, error) {
 	}
 	if end = d.ws(end); end != len(d.s) {
 		return nil, &SyntaxError{"Extra data", end}
+	}
+	return v, nil
+}
+
+func unmarshal(doc []byte, all bool) (any, error) {
+	if !utf8.Valid(doc) {
+		return nil, ErrEncoding
+	}
+	d := &decoder{s: []rune(strings.TrimPrefix(string(doc), "\ufeff")), all: all}
+	v, err := d.document()
+	if err != nil {
+		return nil, err
 	}
 	if d.lone {
 		return nil, ErrEncoding

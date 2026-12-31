@@ -6,7 +6,7 @@
 # Tests about routes that aren't ported yet are skipped and counted. Coverage of the Go code is printed at the end.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-MIN_PASSED=1614
+MIN_PASSED=2150
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir "$work/cov"
 (cd server && go build -tags parity -cover -coverpkg=./... -o .build/api ./cmd/api)
