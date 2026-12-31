@@ -5,6 +5,8 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-31 [scm-security] START: push the cutover to the Go server, as one commit `feat(server)` that a `git revert` undoes. The manager runs the watch on CI, deploy and production. No independent security review yet.
+- 2026-12-31 [manager] HANDOFF scm-security: the cutover to the Go server. Chas, asked whether to switch the API and Kaisen's worker once both fixes are live: "Yes. We can always switch back." `-go` image for the API and Kaisen's worker, `migrate` init container, 5 s `preStop`, `GOMEMLIMIT`; the image pod stays in Python. Rehearsed on a throwaway cluster, back and forth. Way back: OPERATIONS "Going back to the Python server".
 - 2026-12-31 [scm-security] DONE: K258 and the Go review fixes released as v0.14.3 together with slice 9 (cdd62a0..275d959). Red on the way: 53005439827 and 53011767700 (`go-parity`). CI 53014637180 green, release 53018178276, deploy 53018178294, healthz 200.
 - 2026-12-31 [scm-security] START: push the Haiku price fix. No security review.
 - 2026-12-31 [manager] HANDOFF scm-security: Kaisen counted Haiku 5.5's long prompts at a fifth of their price: above 100,000 prompt tokens (cached ones included) Anthropic charges 5x for the whole call. Fixed in both servers. Costs that are already recorded stay as they are.
