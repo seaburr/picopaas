@@ -107,6 +107,18 @@ def test_deleting_without_delete_run_reverts(db_session, aid, runner):
     assert db_session.query(models.AppEvent).filter_by(app_id=aid, kind="backup_failed").count() == 1
 
 
+def test_deleting_the_same_backup_interrupted_twice(db_session, aid, runner):
+    sid = mkset(db_session, aid, 500)
+    part = db_session.query(models.BackupRun).filter_by(set_id=sid).one()
+    for hours in (3, 6):
+        part.status = "deleting"
+        db_session.commit()
+        res = sweep(db_session, runner, now=NOW + timedelta(hours=hours))
+        assert res["errors"] == []
+        assert run(db_session, part.id).status == "succeeded"
+        assert db_session.query(models.AppEvent).filter_by(app_id=aid, kind="backup_failed").one().at == NOW + timedelta(hours=hours)
+
+
 def test_deleting_with_live_delete_run_left_alone(db_session, aid, runner):
     sid = mkset(db_session, aid, 500)
     part = db_session.query(models.BackupRun).filter_by(set_id=sid).one()

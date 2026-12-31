@@ -89,6 +89,8 @@ def _sweep_deletes(session: Session, now: datetime, limit: int, cleaned: dict[st
         if last is not None and now - last < deadline:
             continue
         src.status = "succeeded"
+        session.query(models.AppEvent).filter(models.AppEvent.app_id == src.app_id, models.AppEvent.dedupe_key == f"backup-{src.id}"
+                                              ).delete(synchronize_session=False)  # it was interrupted before: the key is taken
         backups._event(session, src.app_id, src.id,
                        f"Deleting your {backups.KIND_LABEL.get(src.kind, src.kind)} backup was interrupted: "
                        f"{backups.INTERRUPTED_MSG}. The backup is still there.", now)
