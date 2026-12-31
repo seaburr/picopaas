@@ -88,8 +88,9 @@ func TestExplainLikePython(t *testing.T) {
 
 func TestCostLikePython(t *testing.T) {
 	rows := readDeploy(t).Costs
-	if len(rows) != 3*len(prices) {
-		t.Errorf("%d models have a price, not %d", len(prices), len(rows)/3)
+	const each = 5 // cases for a model
+	if len(rows) != each*len(prices) {
+		t.Errorf("%d models have a price, not %d", len(prices), len(rows)/each)
 	}
 	for _, row := range rows {
 		var model string

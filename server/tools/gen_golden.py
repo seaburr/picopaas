@@ -1050,7 +1050,7 @@ def kaisen_deploy():
     bodies = [json.dumps({"message": m}) for m in says] + ["", "not json", "[]", "5", "null", '{"message": null}', "h" * 300]
     hub = [[status, left, body, *github._plain(status, body, {} if left is None else {"x-ratelimit-remaining": left})] for status in (301, 400, 401, 403, 404, 409, 413, 422, 429, 500, 503) for body in bodies for left in ((None, "0", "5") if status == 403 else (None,))]
     names = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "web_search_requests")
-    costs = [[m, *u, builder.cost_usd(m, dict(zip(names, u, strict=True)))] for m in config.KAISEN_PRICES for u in ((0, 0, 0, 0, 0), (1, 1, 1, 1, 1), (123456, 7890, 50000, 999999, 3))]
+    costs = [[m, *u, builder.cost_usd(m, dict(zip(names, u, strict=True)))] for m in config.KAISEN_PRICES for u in ((0, 0, 0, 0, 0), (1, 1, 1, 1, 1), (123456, 7890, 50000, 999999, 3), (60000, 9, 30000, 10000, 0), (60000, 9, 30000, 10001, 0))]
     return {"wanted": wanted, "hub": hub, "costs": costs}
 
 

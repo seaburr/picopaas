@@ -571,6 +571,9 @@ KAISEN_PRICES = {
     "claude-sonnet-5-6": {"in": 2.00, "out": 10.00, "cache_read": 0.10, "cache_write": 2.50},
     "claude-haiku-5-5": {"in": 0.10, "out": 0.50, "cache_read": 0.01, "cache_write": 0.125},
 }
+# A call whose prompt has more tokens than this (cached ones included) costs more on Haiku 5.5, all of it.
+KAISEN_LONG_PROMPT_TOKENS = 100_000
+KAISEN_LONG_PROMPT_PRICES = {"claude-haiku-5-5": {"in": 0.50, "out": 2.50, "cache_read": 0.05, "cache_write": 0.625}}
 # Models offered for NEW selections (picker, settings validation). Prices above stay for older models so past runs,
 # spend views and in-flight runs still meter. 2026-12-23: Sonnet/Opus 5.5 replaced by 5.6 (same prices); Haiku has no 5.6.
 KAISEN_SELECTABLE_MODELS = ("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6")

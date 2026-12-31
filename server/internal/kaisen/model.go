@@ -79,9 +79,17 @@ var prices = map[string]price{
 	"claude-haiku-5-5":  {0.10, 0.50, 0.01, 0.125},
 }
 
+// longPrompt is the most tokens a prompt can have, cached ones included, before the whole call costs what longPrices says.
+const longPrompt = 100_000
+
+var longPrices = map[string]price{"claude-haiku-5-5": {0.50, 2.50, 0.05, 0.625}}
+
 // Cost is what a call costs in dollars.
 func Cost(model string, u Usage) float64 {
 	p := prices[model]
+	if long, ok := longPrices[model]; ok && u.In+u.CacheRead+u.CacheWrite > longPrompt {
+		p = long
+	}
 	return (float64(u.In)*p.in+float64(u.Out)*p.out+float64(u.CacheRead)*p.cacheRead+float64(u.CacheWrite)*p.cacheWrite)/1_000_000 + float64(u.Searches)*searchPrice
 }
 

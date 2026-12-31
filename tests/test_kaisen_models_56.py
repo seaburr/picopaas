@@ -7,6 +7,7 @@ import sys
 import pytest
 
 from app import config
+from app.kaisen import builder
 from app.kaisen import settings as ksettings
 from app.kaisen.models import KaisenSettings
 from app.routers.kaisen import get_github_factory, get_model_factory  # noqa: F401  (same fixtures as the API tests)
@@ -101,3 +102,12 @@ def test_migration_maps_settings_rows(tmp_path):
     con.close()
     assert got == [(1, "claude-sonnet-5-6", "claude-opus-5-6"), (2, "claude-opus-5-6", None),
                    (3, "claude-haiku-5-5", "claude-haiku-5-5"), (4, "claude-sonnet-5-6", None)]
+
+
+def test_a_long_prompt_costs_more_on_haiku_only():
+    """Over 100,000 prompt tokens, cached ones included, the whole call has the higher price (Anthropic's pricing page)."""
+    at = {"input_tokens": 60_000, "output_tokens": 1000, "cache_read_input_tokens": 30_000, "cache_creation_input_tokens": 10_000}
+    over = {**at, "input_tokens": 60_001}
+    assert builder.cost_usd("claude-haiku-5-5", at) == pytest.approx(0.00805)
+    assert builder.cost_usd("claude-haiku-5-5", over) == pytest.approx(0.0402505)
+    assert builder.cost_usd("claude-sonnet-5-6", over) == pytest.approx(0.158002)

@@ -517,7 +517,10 @@ def stop_waiting(s: Session, run: KaisenRun, who: str) -> bool:
 # ---- metering and caps -----------------------------------------------------
 
 def cost_usd(model: str, usage: dict) -> float:
+    prompt = sum(usage.get(k, 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
     p = config.KAISEN_PRICES[model]
+    if prompt > config.KAISEN_LONG_PROMPT_TOKENS:
+        p = config.KAISEN_LONG_PROMPT_PRICES.get(model, p)
     return (usage.get("input_tokens", 0) * p["in"] + usage.get("output_tokens", 0) * p["out"]
             + usage.get("cache_read_input_tokens", 0) * p["cache_read"]
             + usage.get("cache_creation_input_tokens", 0) * p["cache_write"]) / 1_000_000 \
