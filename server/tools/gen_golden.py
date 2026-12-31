@@ -687,8 +687,8 @@ def advice():
 
     digests = [f"sha256:{hashlib.sha256(bytes([i])).hexdigest()}" for i in range(4)]
     with Session(engine) as db:
-        db.add(m.User(id=1, email="o@example.com", password_hash="-"))
-        db.add(m.DbServer(id=1, name="s", host="h", admin_user="u", admin_password_encrypted="-"))
+        db.add(m.User(id=1, email="o@example.com", password_hash="-", created_at=now))
+        db.add(m.DbServer(id=1, name="s", host="h", admin_user="u", admin_password_encrypted="-", created_at=now))
         db.flush()
         for i in range(1, 181):
             status = r.choice(("running", "running", "running", "error", "error", "pending", "suspended", "sleeping"))
