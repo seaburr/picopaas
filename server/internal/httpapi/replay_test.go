@@ -49,6 +49,8 @@ var masks = []struct {
 	{regexp.MustCompile(`"uptime_seconds":\d+`), `"uptime_seconds":"<seconds>"`},
 }
 
+var day = regexp.MustCompile(`\b20\d{6}\b`)
+
 func mask(s string) string {
 	for _, m := range masks {
 		s = m.re.ReplaceAllString(s, m.to)
@@ -191,6 +193,8 @@ func check(t *testing.T, st step, w *httptest.ResponseRecorder) {
 			if a >= b-5 && a <= b+30 {
 				continue
 			}
+		case "content-disposition": // today's date is in the name of an export
+			got, want = day.ReplaceAllString(got, "<date>"), day.ReplaceAllString(want, "<date>")
 		case "set-cookie":
 			parts := strings.Split(mask(got), ";")
 			for i, p := range parts {

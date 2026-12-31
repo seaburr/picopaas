@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ var errInjected = errors.New("injected failure: secret-looking detail")
 
 func (f faulty) Driver() driver.Driver { return &sqlite.Driver{} }
 func (f faulty) Connect(context.Context) (driver.Conn, error) {
-	c, err := (&sqlite.Driver{}).Open(f.path)
+	c, err := (&sqlite.Driver{}).Open(f.path + "?_pragma=synchronous(0)")
 	return faultyConn{c, f.left}, err
 }
 
@@ -250,48 +251,56 @@ func TestDatabaseFailures(t *testing.T) {
 	for _, call := range calls {
 		t.Run(call.method+" "+call.path, func(t *testing.T) {
 			t.Parallel()
-			for n := 0; ; n++ { // 0 = no failure, to see that the call works at all
-				c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root, "VOLUMES_ENABLED": "1"})
-				as := map[string][]string{"": nil, "root": {"Authorization", "Bearer " + root}}
-				for _, u := range []string{"admin", "two", "three"} {
-					as[u] = []string{"Cookie", c.signup(u + "@example.com")}
+			c := start(t, map[string]string{"ROOT_MANAGEMENT_KEY": root, "VOLUMES_ENABLED": "1"})
+			as := map[string][]string{"": nil, "root": {"Authorization", "Bearer " + root}}
+			for _, u := range []string{"admin", "two", "three"} {
+				as[u] = []string{"Cookie", c.signup(u + "@example.com")}
+			}
+			_, key := c.key(as["admin"][1], "")
+			as["key"] = []string{"Authorization", "Bearer " + key}
+			c.want(201, c.do("POST", "/projects", `{"name":"Team"}`, as["admin"]...))
+			c.exec("UPDATE users SET status = 'active'")
+			// ids: personal projects 1, 2, 4 depend on signup order, so pin the team's
+			c.exec("UPDATE project_members SET project_id = 99 WHERE project_id = 3")
+			c.exec("UPDATE projects SET id = 99 WHERE id = 3")
+			c.exec("UPDATE project_members SET project_id = 3 WHERE project_id = 4")
+			c.exec("UPDATE projects SET id = 3 WHERE id = 4")
+			c.exec("INSERT INTO project_members (project_id, user_id, role, added_at) VALUES (3, 2, ?, ?)",
+				map[bool]string{true: "member", false: "owner"}[call.body == `{"role":"owner"}`], store.Now())
+			c.exec("INSERT INTO project_invites (project_id, token_hash, role, invited_by, created_at, expires_at) VALUES (3, ?, 'member', 1, ?, '2099-01-01 00:00:00')",
+				tokenHash("open-invite"), store.Now())
+			if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") || strings.HasPrefix(call.path, "/hooks") || strings.HasPrefix(call.path, "/admin/security") || strings.HasPrefix(call.path, "/admin/db") ||
+				strings.HasPrefix(call.path, "/admin/health") {
+				c.oversight()
+				if call.path != "/apps/spec" { // a spec can't take a database away
+					c.deployed()
+					c.flagged()
 				}
-				_, key := c.key(as["admin"][1], "")
-				as["key"] = []string{"Authorization", "Bearer " + key}
-				c.want(201, c.do("POST", "/projects", `{"name":"Team"}`, as["admin"]...))
-				c.exec("UPDATE users SET status = 'active'")
-				// ids: personal projects 1, 2, 4 depend on signup order, so pin the team's
-				c.exec("UPDATE project_members SET project_id = 99 WHERE project_id = 3")
-				c.exec("UPDATE projects SET id = 99 WHERE id = 3")
-				c.exec("UPDATE project_members SET project_id = 3 WHERE project_id = 4")
-				c.exec("UPDATE projects SET id = 3 WHERE id = 4")
-				c.exec("INSERT INTO project_members (project_id, user_id, role, added_at) VALUES (3, 2, ?, ?)",
-					map[bool]string{true: "member", false: "owner"}[call.body == `{"role":"owner"}`], store.Now())
-				c.exec("INSERT INTO project_invites (project_id, token_hash, role, invited_by, created_at, expires_at) VALUES (3, ?, 'member', 1, ?, '2099-01-01 00:00:00')",
-					tokenHash("open-invite"), store.Now())
-				if strings.HasPrefix(call.path, "/admin/users") || strings.HasPrefix(call.path, "/admin/projects") || call.path == "/admin/suspensions" || strings.Contains(call.path, "/apps") || strings.HasPrefix(call.path, "/hooks") || strings.HasPrefix(call.path, "/admin/security") || strings.HasPrefix(call.path, "/admin/db") ||
-					strings.HasPrefix(call.path, "/admin/health") {
-					c.oversight()
-					if call.path != "/apps/spec" { // a spec can't take a database away
-						c.deployed()
-						c.flagged()
-					}
-					c.exec("UPDATE projects SET app_limit = 9 WHERE id = 50")
-				}
-				if strings.HasSuffix(call.path, "apps/50/unsuspend") {
-					c.exec("UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 50")
-				}
-				if strings.HasSuffix(call.path, "/wake") {
-					c.exec("UPDATE apps SET sleeping = TRUE, status = 'sleeping' WHERE id = 50")
-				}
-				before := snapshot(t, c.db.RawForTests())
+				c.exec("UPDATE projects SET app_limit = 9 WHERE id = 50")
+			}
+			if strings.HasSuffix(call.path, "apps/50/unsuspend") {
+				c.exec("UPDATE apps SET status = 'suspended', suspended_via = 'admin' WHERE id = 50")
+			}
+			if strings.HasSuffix(call.path, "/wake") {
+				c.exec("UPDATE apps SET sleeping = TRUE, status = 'sleeping' WHERE id = 50")
+			}
+			made := snapshot(t, c.db.RawForTests())
+			c.db.Close()
+			path := strings.TrimPrefix(c.api.cfg.DatabaseURL, "sqlite:///")
+			file, err := os.ReadFile(path) // copying it for each statement takes much less time than all of the above
+			if err != nil {
+				t.Fatal(err)
+			}
 
+			for n := 0; ; n++ { // 0 = no failure, to see that the call works at all
+				if err := errors.Join(os.WriteFile(path, file, 0o600), os.RemoveAll(path+"-journal")); err != nil {
+					t.Fatal(err)
+				}
+				before := maps.Clone(made)
 				left := -1
 				if n > 0 {
 					left = n
 				}
-				path := strings.TrimPrefix(c.api.cfg.DatabaseURL, "sqlite:///")
-				c.db.Close()
 				db := store.Wrap(sql.OpenDB(faulty{path, &left}), store.SQLite)
 				db.RawForTests().SetMaxOpenConns(1)
 				c.connect(c.api.cfg, db)

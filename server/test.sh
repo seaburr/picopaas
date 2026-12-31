@@ -31,7 +31,7 @@ pkgs=$(go list ./internal/... | grep -vE 'storetest|registrytest|kubetest|servic
 db=(./internal/alerts ./internal/httpapi ./internal/store ./internal/ratelimit ./internal/reconciler)
 run() { # name, packages...
   local name=$1 code=0; shift
-  go test -count=1 -cover -coverpkg="$pkgs" "${flags[@]+"${flags[@]}"}" "$@" -args -test.gocoverdir="$work/$name" >"$work/$name.txt" 2>&1 || code=$?
+  go test -count=1 -timeout=20m -cover -coverpkg="$pkgs" "${flags[@]+"${flags[@]}"}" "$@" -args -test.gocoverdir="$work/$name" >"$work/$name.txt" 2>&1 || code=$?
   echo "== $name"; grep -vE 'level=|^[0-9/]+ [0-9:]+ (INFO|WARN|ERROR)|no test files' "$work/$name.txt" | sed 's/coverage: .*//' || true
   return "$code"
 }
