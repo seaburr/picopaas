@@ -14,6 +14,7 @@ python -m pytest tests/e2e tests/pentest -v
 |---|---|---|
 | `PICOPAAS_URL` | https://platform.picopaas.xyz | API base |
 | `APP_DOMAIN` | picopaas.xyz | domain for `<hostname>.<APP_DOMAIN>` app URLs |
+| `E2E_APP_SCHEME` | https | `http` for a local installation, with `APP_DOMAIN=localhost:<port>` |
 | `E2E_USER_TOKEN` | required | `pp_sk_` key of a test customer (approved, non-admin) |
 | `E2E_ADMIN_TOKEN` | required | `pp_sk_` key of the platform_admin |
 | `E2E_SECOND_TOKEN` | unset | `pp_sk_` key of a second approved, non-admin user with an app limit of 4 or more. Without it, every test that needs an attacker is skipped, which is most of `tests/pentest` |

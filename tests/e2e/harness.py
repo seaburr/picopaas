@@ -15,6 +15,7 @@ import pytest
 
 PICOPAAS_URL = os.environ.get("PICOPAAS_URL", "https://platform.picopaas.xyz").rstrip("/")
 APP_DOMAIN = os.environ.get("APP_DOMAIN", "picopaas.xyz")
+APP_SCHEME = os.environ.get("E2E_APP_SCHEME", "https")  # "http" and APP_DOMAIN=localhost:18080 for a local installation
 USER_TOKEN = os.environ.get("E2E_USER_TOKEN", "")
 ADMIN_TOKEN = os.environ.get("E2E_ADMIN_TOKEN", "")
 SECOND_TOKEN = os.environ.get("E2E_SECOND_TOKEN", "")
@@ -133,7 +134,7 @@ def app_url(app: dict, path: str = "/") -> str:
     """The API returns hostname with the platform suffix baked in; honour APP_DOMAIN if it differs."""
     host = app["hostname"]
     sub = host.split(".", 1)[0]
-    return f"https://{sub}.{APP_DOMAIN}{path}"
+    return f"{APP_SCHEME}://{sub}.{APP_DOMAIN}{path}"
 
 
 def http_get(url: str, headers: Optional[dict] = None, timeout: int = 20, **kw) -> Optional[httpx.Response]:
