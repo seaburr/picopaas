@@ -380,15 +380,20 @@ func Delete(ctx context.Context, tx *store.Tx, build, app int64, now store.Time)
 		return err
 	}
 	for _, q := range each(store.SQL("UPDATE kaisen_runs SET messages = '[]', pending = NULL WHERE build_id = ?"),
-		"DELETE FROM kaisen_files WHERE build_id = ?", "DELETE FROM kaisen_assets WHERE build_id = ?",
+		"DELETE FROM kaisen_files WHERE build_id = ?",
 		"DELETE FROM kaisen_inbox WHERE build_id = ?", "DELETE FROM kaisen_secrets WHERE build_id = ?", "DELETE FROM kaisen_snapshots WHERE build_id = ?") {
 		if _, err := tx.ExecContext(ctx, q, build); err != nil {
 			return err
 		}
 	}
-	if app != 0 {
-		return nil
+	if app != 0 { // the uploads in the bundle stay listed, so that an administrator can still take one down
+		_, err := tx.ExecContext(ctx, "DELETE FROM kaisen_assets WHERE build_id = ? AND kind != 'asset'", build)
+		return err
 	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM kaisen_bundles WHERE build_id = ?", build)
-	return err
+	for _, q := range each(store.SQL("DELETE FROM kaisen_assets WHERE build_id = ?"), "DELETE FROM kaisen_bundles WHERE build_id = ?") {
+		if _, err := tx.ExecContext(ctx, q, build); err != nil {
+			return err
+		}
+	}
+	return nil
 }

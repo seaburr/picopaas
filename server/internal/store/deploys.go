@@ -255,8 +255,12 @@ func Gone(ctx context.Context, q Q, appID int64) error {
 	if err != nil {
 		return err
 	}
-	// the code of a Kaisen build that was deleted before its app
-	_, err = q.ExecContext(ctx, "DELETE FROM kaisen_bundles WHERE build_id IN (SELECT id FROM kaisen_builds WHERE app_id = ? AND deleted_at IS NOT NULL)", appID)
+	// the code and the uploads of a Kaisen build that was deleted before its app
+	const left = " WHERE build_id IN (SELECT id FROM kaisen_builds WHERE app_id = ? AND deleted_at IS NOT NULL)"
+	if _, err := q.ExecContext(ctx, "DELETE FROM kaisen_bundles"+left, appID); err != nil {
+		return err
+	}
+	_, err = q.ExecContext(ctx, "DELETE FROM kaisen_assets"+left, appID)
 	return err
 }
 

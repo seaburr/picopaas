@@ -88,6 +88,26 @@ func TestDeletedBuildLeavesTheCode(t *testing.T) {
 	}
 }
 
+// What such an app serves can still be taken down, and the app stopped with it.
+func TestTakedownAfterTheBuild(t *testing.T) {
+	for _, moved := range []bool{false, true} {
+		c, admin, two := writers(t, nil)
+		c.deployed()
+		c.building()
+		if moved {
+			c.want(200, c.do("POST", "/kaisen/builds/1/move-out", "", "Cookie", two))
+		}
+		c.want(204, c.do("DELETE", "/kaisen/builds/1", "", "Cookie", two))
+		if got := c.text("SELECT GROUP_CONCAT(kind) FROM kaisen_assets"); got != "asset" {
+			t.Error(moved, "only what the bundle holds stays:", got)
+		}
+		c.want(200, c.do("DELETE", "/admin/kaisen/builds/1/uploads/1?reason=x&suspend_app=1", "", "Cookie", admin))
+		if c.count("SELECT COUNT(*) FROM kaisen_bundles") != 0 || c.count("SELECT COUNT(*) FROM kaisen_assets") != 0 || c.count("SELECT COUNT(*) FROM kaisen_upload_blocklist") == 0 || c.text("SELECT status FROM apps WHERE id = 50") != "suspended" {
+			t.Error(moved, "not taken down")
+		}
+	}
+}
+
 func TestLooks(t *testing.T) {
 	var l looks
 	now := time.Now()

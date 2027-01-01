@@ -444,12 +444,10 @@ func (s *Server) takeDownUpload(r *request) (*response, error) {
 		return nil, err
 	}
 	var app *store.App
-	if b != nil {
-		apps, err := s.buildApps(ctx, s.db, b)
-		if err != nil {
+	if b != nil { // the app may have left Kaisen, or outlived its build
+		if app, err = b.LeftBehind(ctx, s.db); err != nil {
 			return nil, err
 		}
-		app = apps[id]
 	}
 	var a *kaisen.Asset
 	stopped := suspend && app != nil && app.Status != "suspended"

@@ -399,6 +399,7 @@ func TestDelete(t *testing.T) {
 	for id, deleted := range []string{1: "'2026-01-01 00:00:00'", 2: "NULL"} { // Kaisen builds: only what nobody else needs goes
 		if deleted != "" {
 			p.exec(fmt.Sprintf("INSERT INTO kaisen_builds (id, project_id, created_by, name, slug, brief, status, created_at, app_id, deleted_at) VALUES (%[1]d, 1, 1, 'b', 'b%[1]d', 'b', 'done', '2026-01-01 00:00:00', 1, %[2]s)", id, deleted))
+			p.exec(fmt.Sprintf("INSERT INTO kaisen_assets (build_id, kind, path, name_orig, mime, ext, size, sha256, orig_sha256, description, version, data, created_at, updated_at) VALUES (%[1]d, 'asset', 'a', 'a', 'm', 'png', 1, 's', 's', '', 1, 'x', '2026-01-01 00:00:00', '2026-01-01 00:00:00')", id))
 			p.exec(fmt.Sprintf("INSERT INTO kaisen_bundles (build_id, token_hash, sha256, data, created_at) VALUES (%[1]d, 't%[1]d', 's', 'x', '2026-01-01 00:00:00')", id))
 		}
 	}
@@ -427,6 +428,7 @@ func TestDelete(t *testing.T) {
 	p.called("delete bucket")
 	p.status("deleted")
 	p.is("SELECT MAX(build_id) + COUNT(*) FROM kaisen_bundles", "3")
+	p.is("SELECT MAX(build_id) + COUNT(*) FROM kaisen_assets", "3")
 	p.is("SELECT custom_domain FROM apps", "")
 	p.pass()
 	p.called()
