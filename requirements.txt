@@ -1,4 +1,4 @@
-fastapi==0.169.0
+fastapi==0.170.2
 starlette>=1.11.2  # floor: "BadHost" fix (pentest 2026-12-03); fastapi pins the exact version
 uvicorn[standard]==0.58.0
 SQLAlchemy==2.1.10
@@ -19,7 +19,7 @@ PyYAML==6.0.5
 brotli==1.2.1  # Google's reference codec; Accept-Encoding: br in app/static_cache.py (cp315 wheels exist)
 kubernetes==37.0.3
 APScheduler==3.11.4
-boto3==1.45.8
+boto3==1.45.9
 prometheus-client==0.27.0
 anthropic==2.25.0
 Pillow==13.0.0
