@@ -5,6 +5,8 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2027-01-01 [scm-security] DONE: 26deb83 (January plan) and the plan change for previews pushed; docs only.
+- 2027-01-01 [manager] DONE: plan for January: previews start with image tags; several processes in one app, and staging and production in one project, are on the later list (Chas agreed).
 - 2027-01-01 [scm-security] DONE: pushed the January plan (docs only, no release expected); read for private findings and product names before the push.
 - 2027-01-01 [manager] DONE: gaps and a one-week and one-month plan in `docs/PLAN_2027-01.md` (Chas asked for it). Nothing is built yet: first the two live tests (moving out of Kaisen, a private image), then week 1. Decisions for Chas in `docs/QUESTIONS.md`.
 - 2027-01-01 [manager] START: write down the gaps and a plan for January.
