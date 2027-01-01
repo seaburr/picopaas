@@ -5,6 +5,7 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2027-01-01 [scm-security] DONE (was BLOCKED): sessions that end with the password (K266) and the dependency updates are live as v0.17.3 (4eb7bed, 3395fde, fix a271cd1, cc3884d). CI 53147842327 green, release 53150664128, deploy 53150664057, healthz 200, all nine apps running. Remove the exception for old sessions after 2027-01-09.
 - 2027-01-01 [scm-security] START: push the fix for CI 53145305897: the CPU budget test takes the median request. Also the session comments and the lockfile's `libc` fields.
 - 2027-01-01 [scm-security] BLOCKED (owner: manager): pushed the dependency updates and the session change (4eb7bed, 3395fde), but CI 53145305897 is red in `backend-tests`, so no release or deploy. One failure of 6,099: `test_hot_request_cpu_budget`, `/projects` 114 ms of CPU per request against 40; it passes locally, 3 of 3. Not rerun. Still on 0.17.1, healthz 200. Dependabot closed #73 to #76. `seaburr/kaisen` license pushed (56813ff), its workflow green.
 - 2027-01-01 [scm-security] START: push the dependency updates and the session change (reviewed by scm-security before the push).
