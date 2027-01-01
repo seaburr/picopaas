@@ -263,7 +263,7 @@ def _snow_tag() -> str:
 
 
 def _page(name: str, canonical_path: Optional[str] = None):
-    """A static public page. {{ABUSE_LINK}} and {{ABUSE_FOOTER}} in it are filled from the abuse contact setting;
+    """A static public page. {{ABUSE_LINK}} in it is filled from the abuse contact setting;
     {{ROBOTS_META}} is noindex unless canonical_path is given (an indexable apex page: index + canonical link);
     {{SITE_URL}}, {{LOGO_URL}} (and the *_JSON forms for the JSON-LD script) come from the apex host in config."""
     f = _STATIC_DIR / name
@@ -274,10 +274,9 @@ def _page(name: str, canonical_path: Optional[str] = None):
         return FileResponse(f)
     email = html_escape(_abuse_email(), quote=True)
     link = f'<a href="mailto:{email}">{email}</a>' if email else "the platform operator"
-    footer = f' &middot; Report abuse: {link}' if email else ""
     site, logo = seo.apex_url("/"), seo.apex_url("/static/icon-512.png")
     for key, val in (
-        ("{{ABUSE_LINK}}", link), ("{{ABUSE_FOOTER}}", footer), ("{{ROBOTS_META}}", seo.robots_meta(canonical_path)),
+        ("{{ABUSE_LINK}}", link), ("{{ROBOTS_META}}", seo.robots_meta(canonical_path)),
         ("{{SITE_URL}}", html_escape(site, quote=True)), ("{{LOGO_URL}}", html_escape(logo, quote=True)),
         ("{{SITE_URL_JSON}}", seo.json_in_script(site)), ("{{LOGO_URL_JSON}}", seo.json_in_script(logo)),
     ):

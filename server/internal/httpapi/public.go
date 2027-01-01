@@ -161,10 +161,9 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, name string, open 
 	if !strings.Contains(html, "{{") {
 		return s.file(w, r, name, 200, "")
 	}
-	ctx, link, footer := r.Context(), "the platform operator", ""
+	ctx, link := r.Context(), "the platform operator"
 	if to := htmlText(s.set.Str(ctx, "abuse_contact_email")); to != "" {
 		link = `<a href="mailto:` + to + `">` + to + "</a>"
-		footer = " &middot; Report abuse: " + link
 	}
 	meta := `<meta name="robots" content="noindex, nofollow">`
 	if open {
@@ -176,7 +175,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, name string, open 
 		snow = `<script src="/static/snow.js" data-autostart defer></script>`
 	}
 	site, logo := s.apex("/"), s.apex("/static/icon-512.png")
-	html = strings.NewReplacer("{{ABUSE_LINK}}", link, "{{ABUSE_FOOTER}}", footer, "{{ROBOTS_META}}", meta, "{{SITE_URL}}", htmlText(site), "{{LOGO_URL}}", htmlText(logo),
+	html = strings.NewReplacer("{{ABUSE_LINK}}", link, "{{ROBOTS_META}}", meta, "{{SITE_URL}}", htmlText(site), "{{LOGO_URL}}", htmlText(logo),
 		"{{SITE_URL_JSON}}", inScript(site), "{{LOGO_URL_JSON}}", inScript(logo), "{{SNOW}}", snow).Replace(html)
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Length", strconv.Itoa(len(html)))
