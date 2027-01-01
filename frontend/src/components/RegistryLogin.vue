@@ -5,6 +5,7 @@ import { listRegistryLogins, removeRegistryLogin } from '../api/apps'
 import type { RegistryLoginInput, SavedRegistryLogin } from '../types'
 import { humanDate } from '../utils/format'
 import { registryHost } from '../utils/registry'
+import PreviewBadge from './PreviewBadge.vue'
 import PasswordField from './PasswordField.vue'
 
 // The login for an image that isn't public. The token goes one way: the API never returns it. The parent sends what is in the
@@ -62,7 +63,7 @@ async function remove(l: SavedRegistryLogin) {
     </p>
     <label v-else-if="!current" class="flex items-start gap-2 text-zinc-200">
       <input v-model="on" type="checkbox" class="check mt-0.5" :disabled="disabled" />
-      <span>This image is private</span>
+      <span>This image is private <PreviewBadge /></span>
     </label>
 
     <div v-if="on" class="mt-2 max-w-md space-y-3 border-l border-pico-border pl-4">

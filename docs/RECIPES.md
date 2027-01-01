@@ -1526,11 +1526,11 @@ EXPOSE 8080
 
 ## Static site (nginx)
 
-A starter: `nginxinc/nginx-unprivileged:alpine` serving a default page. Swap in your own image once it works.
+A starter: `nginx/nginx-unprivileged:alpine` serving a default page. Swap in your own image once it works.
 
 | | |
 |---|---|
-| Image | `nginxinc/nginx-unprivileged:alpine` (runs as UID 101) |
+| Image | `nginx/nginx-unprivileged:alpine` (runs as UID 101) |
 | Port | 8080 |
 | Database | none |
 | Bucket | none |
@@ -1544,7 +1544,7 @@ A starter: `nginxinc/nginx-unprivileged:alpine` serving a default page. Swap in 
 ```yaml
 apiVersion: picopaas/v1
 name: static-site
-image: nginxinc/nginx-unprivileged:alpine
+image: nginx/nginx-unprivileged:alpine
 port: 8080
 resources:               # lowered sliders, as the template preselects
   cpuM: 100

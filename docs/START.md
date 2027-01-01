@@ -23,7 +23,7 @@ PicoPaaS runs your app, or one you build here, on its own HTTPS address, with no
 ### Your own image
 
 1. Open your project > **Apps** and click **New app**.
-2. Enter a **Name**, an **Image** (such as `nginxinc/nginx-unprivileged:alpine`) and the **Container port**.
+2. Enter a **Name**, an **Image** (such as `nginx/nginx-unprivileged:alpine`) and the **Container port**.
 3. Tick **Add-ons** if you want a database or bucket, then click **Create app**.
 
 ### With Kaisen

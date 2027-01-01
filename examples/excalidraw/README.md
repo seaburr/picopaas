@@ -5,7 +5,7 @@ A static site: no database, no volume, no bucket, no env. About 20 MiB RAM idle.
 ## The image: a wrapper
 
 The upstream image (`excalidraw/excalidraw`) is nginx **as root on port 80** (no `USER`, `EXPOSE 80`), which PicoPaaS rejects.
-`Dockerfile` here copies its built `/usr/share/nginx/html` into `nginxinc/nginx-unprivileged:stable-alpine`
+`Dockerfile` here copies its built `/usr/share/nginx/html` into `nginx/nginx-unprivileged:stable-alpine`
 (port 8080) with a one-rule `default.conf` (SPA fallback to `index.html`). It starts fine as UID 10001.
 `examples.yml` builds it and publishes `ghcr.io/seaburr/picopaas-example-excalidraw`, which `excalidraw.yaml` points at (available after the workflow runs on the pushed commit).
 

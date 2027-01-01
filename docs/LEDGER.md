@@ -5,6 +5,8 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2027-01-01 [scm-security] START: push the fixes for CI 53161767735 and K269, private images marked Preview, and the nginx image rename; expect 0.19.0.
+- 2027-01-01 [scm-security] BLOCKED (owner: manager): pushed K267's fix and private images (293217f, 00476a9, 78ea555), but CI 53161767735 is red in `go-server (PostgreSQL and MySQL)`: `TestTakedownAfterTheBuild` uses `GROUP_CONCAT`, which PostgreSQL has not (`moving_test.go:101`). No release or deploy; still on 0.18.0. The Preview and nginx follow-up is not committed. Pushed without independent security review; K268, K269 logged.
 - 2027-01-01 [scm-security] START: review and push the upload takedown fix (K267), private images and their docs; first migration of the Go server (`00002_registry_logins`).
 - 2027-01-01 [scm-security] START: push the dependency updates (#77, #78) and moving out of Kaisen; expect 0.18.0.
 - 2027-01-01 [manager] DONE: K267 fixed in Go. Live try of moving out of Kaisen: BLOCKED, the Anthropic key of the test project ("Kaisen eval") was revoked and the test account has no finished build; waiting for a key from Chas.

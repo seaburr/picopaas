@@ -26,7 +26,7 @@ Per-app limits (memory 384 MB, CPU 200m by default, 512 MB images, 8 KiB per env
 ### Deploy a Docker image
 
 1. In the tree, open your project > **Apps** and choose **New app**.
-2. Enter a **Name** (display only), an **Image** such as `nginxinc/nginx-unprivileged:alpine`, and the **Container port**, here `8080`.
+2. Enter a **Name** (display only), an **Image** such as `nginx/nginx-unprivileged:alpine`, and the **Container port**, here `8080`.
 3. Optionally tick **Add-ons** (database, bucket), add **Environment variables**, then click **Create app**.
 
 ### Build with Kaisen (Preview)
@@ -201,7 +201,9 @@ Check progress: picopaas status my-app
 On update, a secret without `--secret` keeps its stored value. To free an over-cap bucket, run
 `picopaas storage-delete my-app --all` (see section 10).
 
-### 3e. Private images
+### 3e. Private images (Preview)
+
+This feature is new. Try it with an app that you can do without first.
 
 An app can run an image that only you can pull. You give PicoPaaS a user name and an access token for the image's registry once,
 and from then on deploys, automatic updates, rollbacks, jobs and the deploy hook use it.

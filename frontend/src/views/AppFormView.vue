@@ -591,7 +591,7 @@ async function onSubmit() {
               @blur="fieldErrors = { ...fieldErrors, port: portError() }"
             />
             <p v-if="fieldErrors.port" class="field-error" role="alert">{{ fieldErrors.port }}</p>
-            <p id="f-port-help" class="help">The port your app listens on inside the container, 1024-65535 (8080 is common). Running nginx? Use <code class="mono">nginxinc/nginx-unprivileged</code>, which listens on 8080.</p>
+            <p id="f-port-help" class="help">The port your app listens on inside the container, 1024-65535 (8080 is common). Running nginx? Use <code class="mono">nginx/nginx-unprivileged</code>, which listens on 8080.</p>
           </div>
 
           <fieldset>
