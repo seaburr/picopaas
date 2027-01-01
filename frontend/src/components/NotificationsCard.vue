@@ -203,7 +203,7 @@ const eventsText = (c: NotificationChannel) => (c.events.length === eventKeys.va
           </tr>
         </tbody>
       </table>
-      <ul class="mt-2 divide-y divide-pico-border border-y border-pico-border min-[760px]:hidden">
+      <ul class="mt-2 divide-y divide-pico-border border-t border-pico-border min-[760px]:hidden">
         <li v-for="c in channels" :key="c.id" class="py-2">
           <div class="flex items-baseline justify-between gap-2">
             <span class="min-w-0 truncate font-medium text-white">{{ c.name }}</span>

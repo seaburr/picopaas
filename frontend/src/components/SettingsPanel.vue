@@ -146,7 +146,7 @@ const canSave = computed(() => (g: SettingsGroup) => busy.value === null && dirt
     </p>
 
     <section v-for="g in groups" :key="g.name" class="sec" :aria-labelledby="`${uid}-${g.name}`">
-      <div class="border-b border-pico-border px-3 py-2">
+      <div class="px-3 py-2">
         <h2 :id="`${uid}-${g.name}`" class="section-title">{{ g.name }}</h2>
       </div>
       <div class="hidden gap-4 border-b border-pico-border px-3 py-1.5 sm:grid sm:grid-cols-[minmax(0,1fr)_14rem_14rem]">

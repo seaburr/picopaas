@@ -65,7 +65,7 @@ async function remove(n: string) {
 
     <p v-if="secrets.length === 0" class="meta">No secrets yet.</p>
     <ul v-else class="border-t border-pico-border">
-      <li v-for="s in secrets" :key="s.name" class="flex items-center justify-between gap-2 border-b border-pico-border py-1">
+      <li v-for="s in secrets" :key="s.name" class="flex items-center justify-between gap-2 border-b border-pico-border last:border-b-0 py-1">
         <span class="mono break-all text-sm text-zinc-200">{{ s.name }}</span>
         <span class="row-acts shrink-0 gap-x-2.5">
           <span class="mono meta">{{ s.value }}</span>

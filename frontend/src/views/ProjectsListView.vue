@@ -79,7 +79,7 @@ function open(p: Project, to: 'apps' | 'kaisen') {
       </table>
 
       <!-- below 760px: divider-separated rows -->
-      <ul class="divide-y divide-pico-border border-y border-pico-border min-[760px]:hidden">
+      <ul class="divide-y divide-pico-border border-t border-pico-border min-[760px]:hidden">
         <li v-for="p in projects.projects" :key="p.id" class="py-2">
           <div class="flex items-start justify-between gap-2">
             <RouterLink :to="`/projects/${p.id}`" class="flex min-h-[36px] min-w-0 items-center break-all font-medium text-white hover:underline">{{ name(p) }}</RouterLink>

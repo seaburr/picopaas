@@ -308,7 +308,7 @@ async function confirmDelete() {
                 </tbody>
               </table>
 
-              <ul class="mt-1 divide-y divide-pico-border border-y border-pico-border min-[760px]:hidden">
+              <ul class="mt-1 divide-y divide-pico-border border-t border-pico-border min-[760px]:hidden">
                 <li v-for="m in members" :key="m.user_id" class="py-2">
                   <div class="break-all text-sm text-white">{{ m.email }}<span v-if="isMe(m)" class="meta ml-1">(you)</span></div>
                   <div class="meta" :title="fullDate(m.added_at)">Joined {{ humanDate(m.added_at) }}</div>
@@ -382,7 +382,7 @@ async function confirmDelete() {
                   </tr>
                 </tbody>
               </table>
-              <ul class="mt-1 divide-y divide-pico-border border-y border-pico-border min-[760px]:hidden">
+              <ul class="mt-1 divide-y divide-pico-border border-t border-pico-border min-[760px]:hidden">
                 <li v-for="i in invites" :key="i.id" class="flex items-center justify-between gap-2 py-1">
                   <div class="min-w-0 text-sm">
                     <div class="break-all text-white">{{ i.email ?? 'Anyone with the link' }}</div>

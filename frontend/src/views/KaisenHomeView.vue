@@ -136,7 +136,7 @@ function askDelete(b: KaisenBuild) {
       </div>
 
       <ul v-if="loading" class="border-t border-pico-border" aria-busy="true" aria-label="Loading builds">
-        <li v-for="n in 3" :key="n" class="border-b border-pico-border py-3">
+        <li v-for="n in 3" :key="n" class="border-b border-pico-border last:border-b-0 py-3">
           <div class="h-4 w-40 animate-pulse rounded-sm bg-pico-muted" />
           <div class="mt-2 h-3 w-64 max-w-full animate-pulse rounded-sm bg-pico-muted" />
         </li>
@@ -175,7 +175,7 @@ function askDelete(b: KaisenBuild) {
       </div>
 
       <ul v-else-if="store.builds.length" class="border-t border-pico-border lg:hidden" aria-label="Builds">
-        <li v-for="b in store.builds" :key="b.id" class="border-b border-pico-border py-2">
+        <li v-for="b in store.builds" :key="b.id" class="border-b border-pico-border last:border-b-0 py-2">
           <div class="flex items-center justify-between gap-3">
             <RouterLink :to="`/kaisen/${b.id}`" class="min-w-0 truncate font-medium text-white hover:underline" :title="b.name">{{ b.name }}</RouterLink>
             <StatusBadge kind="build" :status="b.status" />

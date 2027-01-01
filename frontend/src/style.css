@@ -48,15 +48,15 @@
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Type scale (desktop): body/text-sm 14px, labels/meta/text-xs 13px, text-base 15px. Below 760px every step is +1px
+  /* Type scale (desktop): body/text-sm 14.5px, labels/meta/text-xs 13.5px, text-base 15.5px. Below 760px every step is +1px
      (see the :root override after this block). */
-  --text-xs: 0.8125rem;
+  --text-xs: 0.84375rem;
   --text-xs--line-height: 1.45;
-  --text-sm: 0.875rem;
+  --text-sm: 0.90625rem;
   --text-sm--line-height: 1.5;
-  --text-base: 0.9375rem;
+  --text-base: 0.96875rem;
   --text-base--line-height: 1.5;
-  --text-lg: 1.1875rem;
+  --text-lg: 1.21875rem;
   --text-lg--line-height: 1.35;
 
   /* Radii 4 to 6px, flat surfaces. (rounded-full stays a circle; only dots and bars use it.) */
@@ -129,10 +129,10 @@
 
 @media (max-width: 759px) {
   :root {
-    --text-xs: 0.875rem;
-    --text-sm: 0.9375rem;
-    --text-base: 1rem;
-    --text-lg: 1.25rem;
+    --text-xs: 0.90625rem;
+    --text-sm: 0.96875rem;
+    --text-base: 1.03125rem;
+    --text-lg: 1.28125rem;
   }
 }
 
@@ -432,7 +432,8 @@ select.input {
     &, & tbody, & tr, & td { display: block; width: 100%; }
     & colgroup, & thead { display: none; }
     & tr { border-bottom: 1px solid var(--line); padding: 0.625rem 0; }
-    & td { border: 0; padding: 0.125rem 0.625rem; }
+    & tbody:last-child tr:last-child { border-bottom: 0; }
+    & tbody td { border: 0; padding: 0.125rem 0.625rem; } /* "tbody td" outweighs .tbl's "td", whichever comes first */
     & .row-acts { justify-content: flex-start; }
     /* Optional per-cell label (data-label="Capacity"): label left, value right of it. */
     & td[data-label] { display: flex; align-items: center; gap: 0.5rem; min-height: 1.75rem; }
@@ -449,7 +450,7 @@ select.input {
     &.tbl-stack td { width: auto; min-width: 0; border: 0; padding-block: 0.0625rem; }
     &.tbl-stack td:nth-child(1) { grid-column: 1; grid-row: 1; }
     &.tbl-stack td:nth-child(5) { grid-column: 2; grid-row: 1; }
-    &.tbl-stack td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; font-size: 0.8125rem; color: var(--mut); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+    &.tbl-stack td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; font-size: 0.84375rem; color: var(--mut); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
     &.tbl-stack td:nth-child(2):has([data-testid='pg-off']) { -webkit-line-clamp: 3; }
     &.tbl-stack td:nth-child(3), &.tbl-stack td:nth-child(4) { display: none; }
   }
@@ -526,7 +527,7 @@ select.input {
     height: 100vh;
     overflow-y: auto;
     border-right: 1px solid var(--line);
-    font-size: 14px;
+    font-size: 14.5px;
   }
   .side-top, .side-head { display: none }
   .side-brand { display: flex; align-items: center; gap: 8px; padding: 2px 6px 10px; font-size: 16px; font-weight: 600 }
@@ -559,15 +560,15 @@ select.input {
   }
   .tree summary:focus-visible { outline: 2px solid var(--fg); outline-offset: -1px }
   .tree.adm { margin-top: 16px }
-  .tree .lbl { padding: 3px 6px 3px 4px; color: var(--mut); font-size: 13px }
+  .tree .lbl { padding: 3px 6px 3px 4px; color: var(--mut); font-size: 13.5px }
   .tree .tag { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 12px; color: var(--mut); font-weight: 400 }
   .tree .ktag { flex: none }
-  .tree .sub-note { margin: 0 0 0 11px; padding: 3px 6px 3px 4px; color: var(--mut); font-size: 13px }
+  .tree .sub-note { margin: 0 0 0 11px; padding: 3px 6px 3px 4px; color: var(--mut); font-size: 13.5px }
   .tree .sub-note button { text-decoration: underline; color: inherit; cursor: pointer }
   .side-foot { margin-top: auto; padding: 16px 6px 2px; color: var(--mut); display: flex; flex-direction: column; gap: 2px }
   .side-foot .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .side-foot .links { display: flex; flex-wrap: wrap; gap: 2px 10px }
-  .side-foot .links.fine { font-size: 12px; margin-top: 8px; color: color-mix(in oklab, var(--mut) 80%, var(--bg)) }
+  .side-foot .links.fine { font-size: 12.5px; margin-top: 8px; color: color-mix(in oklab, var(--mut) 80%, var(--bg)) }
   .side-foot a, .side-foot button { color: inherit; text-decoration: none; cursor: pointer }
   .side-foot a.cur { color: var(--fg); font-weight: 600 }
   .side-foot a:hover, .side-foot button:hover { color: var(--fg); text-decoration: underline }
@@ -595,7 +596,7 @@ select.input {
       padding: 0;
       border-right: 0;
       background: var(--bg);
-      font-size: 15px;
+      font-size: 15.5px;
     }
     .side[data-open='true'] { display: flex }
     .tree { padding: 4px 8px 0 }
@@ -607,12 +608,12 @@ select.input {
     .tree ul summary::before { left: 8px }
     .tree li > a { margin-left: 32px }
     .tree ul li > a { margin-left: 0 }
-    .tree .lbl { padding: 0 8px; font-size: 14px }
+    .tree .lbl { padding: 0 8px; font-size: 14.5px }
     .tree.adm { margin-top: 0 }
-    .side-foot { margin-top: auto; border-top: 1px solid var(--line); padding: 0 16px; min-height: 48px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 14px; font-size: 14px }
+    .side-foot { margin-top: auto; border-top: 1px solid var(--line); padding: 0 16px; min-height: 48px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 14px; font-size: 14.5px }
     .side-foot .who { flex: 1 1 100%; padding-top: 8px }
     .side-foot .links a, .side-foot .links button { display: inline-flex; align-items: center; min-height: 44px }
-    .side-foot .links.fine { margin-top: 0; flex: 1 1 100%; font-size: 13px }
+    .side-foot .links.fine { margin-top: 0; flex: 1 1 100%; font-size: 13.5px }
   }
 }
 

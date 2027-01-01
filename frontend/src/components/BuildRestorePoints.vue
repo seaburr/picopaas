@@ -81,7 +81,7 @@ async function doRestore() {
       <p v-else-if="items === null" class="text-sm text-zinc-300 motion-safe:animate-pulse" aria-busy="true">Loading…</p>
       <p v-else-if="items.length === 0" class="text-sm text-zinc-300">Restore points are taken when a run starts.</p>
       <ul v-else class="border-t border-pico-border">
-        <li v-for="s in items" :key="s.id" class="border-b border-pico-border py-1.5">
+        <li v-for="s in items" :key="s.id" class="border-b border-pico-border last:border-b-0 py-1.5">
           <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <div class="min-w-0 text-sm">
               <span class="font-medium text-zinc-100">{{ label(s) }}</span>

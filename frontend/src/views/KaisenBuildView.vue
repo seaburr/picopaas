@@ -524,7 +524,7 @@ async function doDelete() {
           <!-- On a phone the rail is one disclosure above the chat; from 1024px it is a column beside it, always open. -->
           <details class="disc max-lg:order-first max-lg:border-t max-lg:border-pico-border lg:h-[var(--chat-h)] lg:overflow-y-auto" :open="desktop || railOpen" aria-label="Build details" @toggle="onRailToggle">
             <summary class="text-sm font-semibold max-lg:min-h-[44px] lg:hidden">Build details</summary>
-            <div class="lg:border-t lg:border-pico-border lg:pt-0">
+            <div>
               <details class="disc sec py-1.5" open aria-labelledby="h-live">
                 <summary><h2 id="h-live" class="section-title">Live app and preview</h2></summary>
                 <div class="pb-2 pt-1">

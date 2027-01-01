@@ -192,7 +192,7 @@ function onClick(e: MouseEvent) {
 </template>
 
 <style>
-.doc { font-size: 15px; line-height: 1.65; color: var(--doc-text); overflow-wrap: anywhere; }
+.doc { font-size: 15.5px; line-height: 1.65; color: var(--doc-text); overflow-wrap: anywhere; }
 .doc h1 { font-size: 1.75rem; margin: 0 0 1rem; color: var(--color-white); font-weight: 700; }
 .doc h2 { font-size: 1.35rem; margin: 2.25rem 0 .75rem; padding-bottom: .3rem; border-bottom: 1px solid var(--color-pico-border); color: var(--color-white); font-weight: 600; }
 .doc h3 { font-size: 1.1rem; margin: 1.5rem 0 .5rem; color: var(--color-white); font-weight: 600; }
@@ -207,11 +207,11 @@ function onClick(e: MouseEvent) {
 .doc code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875em; background: var(--color-pico-card); border-radius: 4px; padding: .1em .35em; overflow-wrap: anywhere; }
 .doc .code { position: relative; margin: .8rem 0; }
 .doc .code pre { overflow-x: auto; background: var(--color-pico-panel); border: 1px solid var(--color-pico-border); border-radius: 4px; padding: .8rem 1rem; }
-.doc .code pre code { background: none; padding: 0; white-space: pre; overflow-wrap: normal; font-size: 13px; }
+.doc .code pre code { background: none; padding: 0; white-space: pre; overflow-wrap: normal; font-size: 13.5px; }
 .doc .copy-btn { position: absolute; top: 6px; right: 6px; font-size: 11px; color: var(--doc-subtle); background: var(--color-pico-card); border: 1px solid var(--color-pico-border); border-radius: 4px; padding: 1px 8px; }
 .doc .copy-btn:hover { color: var(--color-white); }
 .doc .tbl-wrap { overflow-x: auto; margin: .8rem 0; }
-.doc table { border-collapse: collapse; font-size: 14px; width: 100%; background: var(--color-pico-panel); border: 1px solid var(--color-pico-border); }
+.doc table { border-collapse: collapse; font-size: 14.5px; width: 100%; background: var(--color-pico-panel); border: 1px solid var(--color-pico-border); }
 .doc th, .doc td { padding: 5px 10px; border: 1px solid var(--color-pico-border); text-align: left; vertical-align: middle; overflow-wrap: normal; word-break: normal; }
 .doc th { white-space: nowrap; }
 .doc td code { overflow-wrap: normal; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -218,7 +218,7 @@ const scopeLabel = (s?: ApiKeyScope) => (s === 'read' ? 'Read-only' : 'Full')
             </tr>
           </tbody>
         </table>
-        <ul class="mt-1 divide-y divide-pico-border border-y border-pico-border min-[760px]:hidden">
+        <ul class="mt-1 divide-y divide-pico-border border-t border-pico-border min-[760px]:hidden">
           <li v-for="key in active" :key="key.id" class="py-2">
             <div class="flex items-baseline justify-between gap-2">
               <span class="min-w-0 truncate font-medium text-white"><span v-if="key.name">{{ key.name }}</span><span v-else class="font-normal text-zinc-400">(unnamed)</span></span>
@@ -233,7 +233,7 @@ const scopeLabel = (s?: ApiKeyScope) => (s === 'read' ? 'Read-only' : 'Full')
 
       <template v-if="disabled.length">
         <h3 class="label mt-4">Disabled by a platform admin <span class="meta font-normal">({{ disabled.length }})</span></h3>
-        <ul class="mt-1 divide-y divide-pico-border border-y border-pico-border">
+        <ul class="mt-1 divide-y divide-pico-border border-t border-pico-border">
           <li v-for="key in disabled" :key="key.id" class="py-2">
             <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <span class="min-w-0 font-medium text-white wrap-break-word"><span v-if="key.name">{{ key.name }}</span><span v-else class="font-normal text-zinc-400">(unnamed)</span> <code class="mono font-normal text-zinc-300">{{ key.prefix }}…</code></span>
@@ -271,7 +271,7 @@ const scopeLabel = (s?: ApiKeyScope) => (s === 'read' ? 'Read-only' : 'Full')
               </tr>
             </tbody>
           </table>
-          <ul class="mt-1 divide-y divide-pico-border border-y border-pico-border min-[760px]:hidden">
+          <ul class="mt-1 divide-y divide-pico-border border-t border-pico-border min-[760px]:hidden">
             <li v-for="key in revoked" :key="key.id" class="py-2 text-sm">
               <div class="flex items-baseline justify-between gap-2">
                 <span class="min-w-0 truncate">{{ key.name || '(unnamed)' }}</span>

@@ -6,21 +6,21 @@ import { useBannerStore } from '../stores/banner'
 import { useToastStore } from '../stores/toast'
 import PlatformBanner from './PlatformBanner.vue'
 
-const TITLE_MAX = 80
-const TEXT_MAX = 255
+const TEXT_MAX = 500
 const uid = useId()
 const toast = useToastStore()
 const bannerStore = useBannerStore()
-const form = ref<Banner>({ enabled: false, level: 'info', title: '', text: '' })
+const form = ref<Banner>({ enabled: false, level: 'info', text: '' })
 const saved = ref('')
 const loaded = ref(false)
 const loadError = ref('')
 const saveError = ref('')
 const saving = ref(false)
 
-const snap = (b: Banner) => JSON.stringify([b.enabled, b.level, b.title, b.text])
+const snap = (b: Banner) => JSON.stringify([b.enabled, b.level, b.text])
 const dirty = computed(() => snap(form.value) !== saved.value)
-const valid = computed(() => form.value.title.length <= TITLE_MAX && form.value.text.length <= TEXT_MAX)
+const length = computed(() => [...form.value.text].length) // as the server counts: an emoji is one
+const valid = computed(() => length.value <= TEXT_MAX)
 
 onMounted(async () => {
   try {
@@ -52,15 +52,15 @@ async function save() {
 </script>
 
 <template>
-  <section class="sec" :aria-labelledby="`${uid}-h`" data-testid="admin-banner">
-    <div class="border-b border-pico-border px-3 py-2">
+  <section :aria-labelledby="`${uid}-h`" data-testid="admin-banner">
+    <div class="px-3 pt-2">
       <h2 :id="`${uid}-h`" class="section-title">Announcement Banner</h2>
     </div>
     <div class="space-y-(--field-gap) px-3 py-3">
       <div v-if="loadError" role="alert" class="alert-error">{{ loadError }}</div>
       <p v-else-if="!loaded" class="text-sm text-zinc-400" role="status" aria-busy="true">Loading banner…</p>
       <form v-else class="space-y-(--field-gap)" novalidate @submit.prevent="save">
-        <p class="help">A one-line notice shown above every page, including the sign-in page, to everyone. Plain text.</p>
+        <p class="help">Shown above every page, including the sign-in page, to everyone.</p>
         <label class="flex items-center gap-2 text-sm text-zinc-200">
           <input v-model="form.enabled" type="checkbox" class="h-4 w-4 accent-current" />
           <span>Show the banner</span>
@@ -75,20 +75,16 @@ async function save() {
           </div>
         </fieldset>
         <div>
-          <label :for="`${uid}-title`" class="label">Title</label>
-          <input :id="`${uid}-title`" v-model="form.title" type="text" class="input" :aria-invalid="form.title.length > TITLE_MAX || undefined" :aria-describedby="`${uid}-title-n`" />
-          <p :id="`${uid}-title-n`" class="meta mt-0.5" :class="form.title.length > TITLE_MAX ? 'text-status-error' : ''"><span class="mono">{{ form.title.length }} / {{ TITLE_MAX }}</span></p>
-        </div>
-        <div>
           <label :for="`${uid}-text`" class="label">Text</label>
-          <textarea :id="`${uid}-text`" v-model="form.text" rows="3" class="input" :aria-invalid="form.text.length > TEXT_MAX || undefined" :aria-describedby="`${uid}-text-n`" />
-          <p :id="`${uid}-text-n`" class="meta mt-0.5" :class="form.text.length > TEXT_MAX ? 'text-status-error' : ''"><span class="mono">{{ form.text.length }} / {{ TEXT_MAX }}</span></p>
+          <textarea :id="`${uid}-text`" v-model="form.text" rows="4" class="input" :aria-invalid="length > TEXT_MAX || undefined" :aria-describedby="`${uid}-text-h ${uid}-text-n`" />
+          <p :id="`${uid}-text-h`" class="help">Markdown: <code class="mono">**bold**</code>, <code class="mono">*italic*</code>, <code class="mono">[link](https://example.com)</code>, lists with <code class="mono">-</code>.</p>
+          <p :id="`${uid}-text-n`" class="meta mt-0.5" :class="length > TEXT_MAX ? 'text-status-error' : ''"><span class="mono">{{ length }} / {{ TEXT_MAX }}</span></p>
         </div>
         <div>
           <p class="label">Preview</p>
-          <PlatformBanner v-if="form.title || form.text" :banner="form" slim data-testid="banner-preview" />
+          <PlatformBanner v-if="form.text" :banner="form" slim data-testid="banner-preview" />
           <p v-else class="help">Nothing to show yet.</p>
-          <p v-if="!form.enabled && (form.title || form.text)" class="help">Not shown to anyone until "Show the banner" is on.</p>
+          <p v-if="!form.enabled && form.text" class="help">Not shown to anyone until "Show the banner" is on.</p>
         </div>
         <div v-if="saveError" role="alert" class="alert-error">{{ saveError }}</div>
         <div class="flex flex-wrap items-center gap-3">

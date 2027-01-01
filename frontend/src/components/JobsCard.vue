@@ -191,7 +191,7 @@ async function openHistory(j: AppJob) {
           </tr>
         </tbody>
       </table>
-      <ul class="mt-2 divide-y divide-pico-border border-y border-pico-border min-[760px]:hidden">
+      <ul class="mt-2 divide-y divide-pico-border border-t border-pico-border min-[760px]:hidden">
         <li v-for="j in jobs" :key="j.id" class="py-2">
           <div class="flex items-baseline justify-between gap-2">
             <span class="min-w-0 truncate font-medium text-white">{{ j.name }}</span>
@@ -265,7 +265,7 @@ async function openHistory(j: AppJob) {
         <p v-else-if="histError" role="alert" class="field-error">{{ histError }}</p>
         <template v-else>
           <p v-if="histRuns.length === 0" class="text-sm text-zinc-300">No runs yet.</p>
-          <ul v-else class="divide-y divide-pico-border border-y border-pico-border text-xs">
+          <ul v-else class="divide-y divide-pico-border border-t border-pico-border text-xs">
             <li v-for="r in histRuns" :key="r.name" class="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
               <span class="st" :class="`tone-${tone(r.status)}`"><span class="dot" :class="`dot-${tone(r.status)}`" aria-hidden="true" />{{ r.status }}</span>
               <span v-if="r.reason" class="min-w-0 truncate text-zinc-400" :title="r.reason">{{ r.reason }}</span>

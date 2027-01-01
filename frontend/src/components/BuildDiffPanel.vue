@@ -67,7 +67,7 @@ function read(path: string) { start.value = path; reading.value = true }
       </div>
       <div v-if="diff.changed.length" class="space-y-1">
         <p class="meta">Changed</p>
-        <ul class="divide-y divide-pico-border border-y border-pico-border">
+        <ul class="divide-y divide-pico-border border-t border-pico-border">
           <li v-for="c in diff.changed" :key="c.path" class="flex items-center gap-2 py-0.5">
             <span class="mono min-w-0 flex-1 break-all text-sm">{{ c.path }}</span>
             <span v-if="!c.diff" class="meta shrink-0">too large</span>

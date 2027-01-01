@@ -105,7 +105,7 @@ async function onSubmit() {
 
     <div class="grid gap-x-8 gap-y-3 lg:grid-cols-2 lg:items-start">
       <section class="sec pt-4" aria-label="Profile">
-        <dl class="grid grid-cols-[7rem_1fr] gap-y-2 text-sm">
+        <dl class="grid grid-cols-[7.5rem_1fr] gap-y-2 text-sm">
           <dt class="text-zinc-400">Email</dt>
           <dd class="mono truncate text-white" :title="auth.user?.email">{{ auth.user?.email }}</dd>
           <dt class="text-zinc-400">Role</dt>
@@ -200,7 +200,7 @@ async function onSubmit() {
             </tr>
           </tbody>
         </table>
-        <ul class="mt-2 divide-y divide-pico-border border-y border-pico-border min-[760px]:hidden">
+        <ul class="mt-2 divide-y divide-pico-border border-t border-pico-border min-[760px]:hidden">
           <li v-for="p in projects.projects" :key="p.id" class="flex items-center justify-between gap-2 py-1">
             <RouterLink :to="`/projects/${p.id}`" class="min-w-0 flex-1 py-1">
               <div class="truncate text-sm font-medium text-white">{{ p.is_personal ? 'Personal project' : p.name }}</div>

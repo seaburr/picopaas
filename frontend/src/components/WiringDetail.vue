@@ -162,7 +162,7 @@ const KIND = (k: string) => (k === 'db' ? 'Database' : k === 'bucket' ? 'Blob st
 </template>
 
 <style scoped>
-.dl { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.375rem 0.75rem; font-size: 0.75rem; line-height: 1.35; }
+.dl { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.375rem 0.75rem; font-size: 0.78125rem; line-height: 1.35; }
 .dl dt { color: var(--mut); }
 .chip { padding: 0 6px; font-size: 0.6875rem; line-height: 1.5; border: 1px solid currentColor; border-radius: 4px; }
 .chip-ok { color: var(--ok); }

@@ -224,7 +224,7 @@ const MARKS = [
 
       <!-- Phone: divider-separated rows. -->
       <ul class="border-t border-pico-border xl:hidden">
-        <li v-for="app in store.apps" :key="app.id" class="border-b border-pico-border py-2.5">
+        <li v-for="app in store.apps" :key="app.id" class="border-b border-pico-border last:border-b-0 py-2.5">
           <div class="flex items-baseline justify-between gap-2">
             <span class="mono min-w-0 truncate text-sm font-medium text-white" :title="app.name">{{ app.name }}</span>
             <StatusBadge :status="appStatus(app)" class="shrink-0" />

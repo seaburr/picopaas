@@ -406,7 +406,7 @@ const marker = (e: WiringEdge) => (lit(e) ? 'lit' : e.kind === 'uses' || e.kind 
             </span>
           </button>
           <ul class="border-t border-pico-border">
-            <li v-for="n in stackNodes" :key="n.id" class="border-b border-pico-border">
+            <li v-for="n in stackNodes" :key="n.id" class="border-b border-pico-border last:border-b-0">
               <button type="button" class="wrow" :aria-label="ariaFor(n)" :aria-pressed="selId === n.id" data-testid="wiring-node" :data-node-id="n.id" @click="activate(n.id, n, $event)">
                 <span class="flex items-baseline justify-between gap-2">
                   <span class="flex min-w-0 items-center gap-1.5"><span class="dot shrink-0" :class="`dot-${toneOf(n.status)}`" aria-hidden="true" /><b class="truncate" :class="n.kind === 'domain' || n.kind === 'app' ? 'mono' : ''" :title="n.label">{{ heading(n) }}</b></span>
@@ -445,7 +445,7 @@ const marker = (e: WiringEdge) => (lit(e) ? 'lit' : e.kind === 'uses' || e.kind 
   overflow: hidden;
   padding: 10px 12px;
   text-align: left;
-  font-size: 0.8125rem;
+  font-size: 0.84375rem;
   line-height: 1.3;
   color: var(--fg);
   background: var(--bg);
@@ -459,14 +459,14 @@ const marker = (e: WiringEdge) => (lit(e) ? 'lit' : e.kind === 'uses' || e.kind 
 .pod-up { border-color: var(--ok); background: color-mix(in oklab, var(--ok) 35%, transparent); }
 .pod-down { border-style: dashed; border-color: var(--warn); }
 .wnode-row { position: static; width: 100%; height: auto; }
-.sub { margin-top: 2px; font-size: 0.75rem; line-height: 1.35; color: var(--mut); }
+.sub { margin-top: 2px; font-size: 0.78125rem; line-height: 1.35; color: var(--mut); }
 .wnode:hover, .wnode:focus-visible { border-color: var(--fg); }
 .wnode:focus-visible, .wrow:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .wnode.tone-err { border-color: var(--err); }
 .wnode.tone-warn { border-color: var(--warn); }
 .wnode-app { border-color: color-mix(in oklab, var(--fg) 55%, var(--bg)); box-shadow: 0 0 0 3px color-mix(in oklab, var(--fg) 10%, transparent); }
 .wnode-app.tone-err { border-color: var(--err); }
-.wrow { display: block; width: 100%; padding: 10px 2px; text-align: left; font-size: 0.8125rem; }
+.wrow { display: block; width: 100%; padding: 10px 2px; text-align: left; font-size: 0.84375rem; }
 .wire-label { font-size: 11px; fill: var(--mut); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; font-family: var(--font-mono); }
 @media (prefers-reduced-motion: no-preference) {
   .wire-flow { animation: wire-march 1.6s linear infinite; }

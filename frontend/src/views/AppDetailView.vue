@@ -510,7 +510,7 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
                 :pct="m.pct"
               />
               <UsageGauge v-for="q in quotaRows" :key="q.label" v-bind="q" />
-              <li v-if="app.volume && !app.quota?.volume" class="border-b border-pico-border py-2.5 text-sm">
+              <li v-if="app.volume && !app.quota?.volume" class="border-b border-pico-border last:border-b-0 py-2.5 text-sm">
                 <span class="text-zinc-200">Volume</span> <span class="mono ml-3 text-zinc-400">Measuring…</span>
               </li>
             </ul>
@@ -535,7 +535,7 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
             </summary>
             <table class="kv mt-2 w-full table-fixed text-sm">
               <colgroup><col class="w-[38%]"><col></colgroup>
-              <tbody class="[&_td]:border-b [&_td]:border-pico-border [&_td]:py-(--row-py) [&_th]:border-b [&_th]:border-pico-border [&_th]:py-(--row-py) [&_th]:pr-3 [&_th]:text-left [&_th]:text-xs [&_th]:font-normal [&_th]:text-zinc-400 [&_td]:wrap-break-word [&_th]:align-top [&_td]:align-top">
+              <tbody class="[&_tr:last-child>*]:border-b-0! [&_td]:border-b [&_td]:border-pico-border [&_td]:py-(--row-py) [&_th]:border-b [&_th]:border-pico-border [&_th]:py-(--row-py) [&_th]:pr-3 [&_th]:text-left [&_th]:text-xs [&_th]:font-normal [&_th]:text-zinc-400 [&_td]:wrap-break-word [&_th]:align-top [&_td]:align-top">
                 <tr>
                   <th scope="row">Image</th>
                   <td>

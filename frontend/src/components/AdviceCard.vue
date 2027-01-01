@@ -81,7 +81,7 @@ async function confirm() {
         <tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Evidence</th><th scope="col"><span class="sr-only">Action</span></th></tr>
       </thead>
       <tbody>
-        <tr v-for="f in findings" :key="f.rule" :title="f.rule" class="align-top max-lg:border-b max-lg:border-pico-border max-lg:py-2">
+        <tr v-for="f in findings" :key="f.rule" :title="f.rule" class="align-top max-lg:border-b max-lg:border-pico-border max-lg:last:border-b-0 max-lg:py-2">
           <td><span :class="['st', `tone-${SEVERITY[f.severity].tone}`]"><span :class="['dot', `dot-${SEVERITY[f.severity].tone}`]" aria-hidden="true" />{{ SEVERITY[f.severity].word }}</span></td>
           <td class="wrap-break-word font-medium text-zinc-100">{{ f.title }}</td>
           <td class="wrap-break-word text-zinc-300">{{ f.evidence }}</td>

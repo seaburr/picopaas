@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
     <div v-if="error" class="alert-error" role="alert">{{ error }} <button type="button" class="link" @click="loadList">Retry</button></div>
     <TableSkeleton v-else-if="loading" label="Loading recent runs" :rows="2" :cols="3" />
     <p v-else-if="runs.length === 0" class="text-sm text-zinc-300">No runs yet.</p>
-    <ul v-else class="divide-y divide-pico-border border-y border-pico-border text-xs" data-testid="run-list">
+    <ul v-else class="divide-y divide-pico-border border-t border-pico-border text-xs" data-testid="run-list">
       <li v-for="r in runs" :key="r.id" class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5">
         <span class="st w-24 shrink-0" :class="`tone-${tone(r.status)}`"><span class="dot" :class="`dot-${tone(r.status)}`" aria-hidden="true" />{{ r.status }}</span>
         <span class="mono min-w-0 flex-1 basis-48 truncate text-zinc-300" :title="shellJoin(r.command)">{{ shellJoin(r.command) }}</span>

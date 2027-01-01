@@ -252,7 +252,7 @@ function jump(id: string) {
               </tr>
             </thead>
             <tbody class="text-zinc-300">
-              <template v-for="n in data.nodes" :key="n.name"><tr>
+              <template v-for="n in data.nodes" :key="n.name"><tr class="[&>td]:border-b-0!">
                 <td class="mono truncate" :title="n.name">{{ n.name }}</td>
                 <td><span class="st" :class="n.ready ? 'tone-ok' : 'tone-err'"><span class="dot" :class="n.ready ? 'dot-ok' : 'dot-err'" aria-hidden="true" />{{ n.ready ? 'Ready' : 'Not ready' }}</span></td>
                 <td class="mono whitespace-nowrap text-right" :class="hot(pct(n.cpu_used_m, n.cpu_allocatable_m)) ? 'text-amber-400' : ''" :aria-label="`CPU: used ${num(n.cpu_used_m, 'm')}, requested ${n.cpu_requested_m}m, allocatable ${n.cpu_allocatable_m}m`">{{ n.cpu_used_m === null ? 'n/a' : n.cpu_used_m + 'm' }} / {{ n.cpu_requested_m }}m / {{ n.cpu_allocatable_m }}m</td>
