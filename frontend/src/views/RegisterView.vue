@@ -5,11 +5,9 @@ import { ApiError } from '../api/client'
 import BrandMark from '../components/BrandMark.vue'
 import PasswordField from '../components/PasswordField.vue'
 import { useAuthStore } from '../stores/auth'
-import { useBannerStore } from '../stores/banner'
 
 const router = useRouter()
 const auth = useAuthStore()
-const banner = useBannerStore()
 const emailId = useId()
 const acceptId = useId()
 
@@ -80,7 +78,7 @@ async function onSubmit() {
           Have an account? <RouterLink to="/login" class="link">Log in</RouterLink>
         </p>
         <p class="mt-3 text-xs text-zinc-400">
-          <RouterLink to="/guide" class="link">Docs</RouterLink> · <a href="/privacy" class="link">Privacy</a> · <a href="/privacy#terms" class="link">Terms</a><template v-if="banner.abuseContact"> · <a :href="`mailto:${banner.abuseContact}`" class="link">Report abuse</a></template>
+          <RouterLink to="/guide" class="link">Docs</RouterLink> · <a href="/privacy" class="link" title="Privacy, terms of use and how to report abuse">Legal</a>
         </p>
       </div>
     </div></main>

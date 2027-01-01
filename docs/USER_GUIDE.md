@@ -844,7 +844,7 @@ When the **App health** page has something to say, an **Advice** card appears ab
 
 ### Reporting abuse
 
-To report phishing, malware, spam, an open proxy, scanning or brute forcing from an app, mining, or a takedown request, email your platform's abuse address with the app URL and what you saw. It's shown as "Report abuse" in the page footers and the left tree, on the public privacy and terms page, and in `/.well-known/security.txt`. If the operator hasn't set one, none of those show it. The prohibited uses are listed under Acceptable use at `/privacy#acceptable-use`.
+To report phishing, malware, spam, an open proxy, scanning or brute forcing from an app, mining, or a takedown request, email your platform's abuse address with the app URL and what you saw. Find it under "Report abuse" on the **Legal** page (linked in the left tree and on the login page), or in `/.well-known/security.txt`. If the operator hasn't set one, neither shows it. The prohibited uses are listed under Acceptable use at `/privacy#acceptable-use`.
 
 ## 14. Templates
 
