@@ -56,7 +56,7 @@ func passwordMark(secret, passwordHash string) string {
 }
 
 // Current is false once the account has another password than the one the session was made with. Sessions from before
-// 0.17.2 carry no mark; they run out within 7 days.
+// 2027-01-02 carry no mark; they run out within 7 days.
 func (s Session) Current(secret, passwordHash string) bool {
 	return s.mark == "" || hmac.Equal([]byte(s.mark), []byte(passwordMark(secret, passwordHash)))
 }

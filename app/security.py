@@ -49,7 +49,7 @@ def read_access_token(token: str) -> Optional[tuple[int, Optional[str]]]:
 
 
 def session_is_current(mark: Optional[str], password_hash: str) -> bool:
-    """False once the password has changed. Sessions from before 0.17.2 carry no mark; they run out within 7 days."""
+    """False once the password has changed. Sessions from before 2027-01-02 carry no mark; they run out within 7 days."""
     return mark is None or hmac.compare_digest(mark.encode(), _password_mark(password_hash).encode())
 
 
