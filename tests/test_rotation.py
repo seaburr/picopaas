@@ -156,3 +156,21 @@ def test_storage_rotation_revoke_failure_still_succeeds_with_working_stored_key(
     store.fail.clear()  # a later revoke (next rotation / quota poll) cleans the leftover
     store.revoke_other_keys(app_id, stored)
     assert store.valid_keys[app_id] == {stored}
+
+
+def test_storage_rotation_loses_against_a_quota_check_at_the_same_time(make_client, db_session):
+    """Else the app would get back the rights that the check just took away."""
+    from sqlalchemy import text
+
+    class Store(FakeObjectStore):
+        def rotate_key(self, app_id, current=""):
+            creds = super().rotate_key(app_id, current)
+            db_session.execute(text("UPDATE app_storage SET access_key = 'read-only'"))
+            db_session.commit()
+            return creds
+
+    store = Store()
+    c, app_id = _setup(make_client, db_session, FakeMySQLAdmin(), store)
+    assert c.post(f"/apps/{app_id}/rotate-credentials", json={"target": "storage"}).status_code == 502
+    db_session.expire_all()
+    assert _stored_key(db_session, app_id) == "read-only" and store.valid_keys[app_id] == {"oldkey"}

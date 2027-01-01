@@ -279,7 +279,7 @@ class GarageStore(ObjectStore):
             raise ObjectStoreError(str(exc)) from exc
         return {"url": url, "headers": headers}
 
-    def rotate_key(self, app_id: int) -> dict[str, Any]:
+    def rotate_key(self, app_id: int, current: str = "") -> dict[str, Any]:  # every key has the same rights here
         keys = self._find_keys(app_id)
         info = self._find_bucket_info(app_id)
         if not keys or info is None:
@@ -310,7 +310,8 @@ class GarageStore(ObjectStore):
             self._grant(info["id"], k["id"], read=True, write=not read_only)
         return None
 
-    def revoke_other_keys(self, app_id: int, keep_access_key: str) -> None:
+    def revoke_other_keys(self, app_id: int, keep_access_key: str, wait_seconds: int = 0) -> None:
+        """`wait_seconds` doesn't matter here: a limit changes the rights of the key that the pods already have."""
         for key in self._find_keys(app_id):
             if key["id"] != keep_access_key:
                 self._api("POST", "DeleteKey", params={"id": key["id"]})

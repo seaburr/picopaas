@@ -542,12 +542,11 @@ def rotate_credentials(
         # Create new key -> commit -> only then revoke the old key (issue #2). If the commit
         # fails, discard the NEW key (best effort); the old key is still stored and working.
         try:
-            creds = object_store.rotate_key(app.id)
+            creds = object_store.rotate_key(app.id, was := row.access_key)
         except ObjectStoreError:
             raise HTTPException(status_code=502, detail=_ROTATE_FAILED)
-        row.access_key = creds["access_key"]
-        row.secret_key_encrypted = crypto.encrypt(creds["secret_key"])
         try:
+            quota.store_key(db, row, creds, was)
             db.commit()
         except Exception:
             db.rollback()

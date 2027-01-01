@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import boto3
 import httpx
@@ -115,6 +116,30 @@ def test_rotate_key_keeps_grant_and_does_not_delete_old():
     assert set(do.keys) == {"AKx", creds["access_key"]}
     assert do.keys[creds["access_key"]]["grants"][0]["permission"] == "read"
     assert not any(m == "DELETE" for m, _ in do.calls)
+
+
+def test_rotate_key_takes_the_rights_of_the_current_key():
+    """While the old key waits to be revoked, an app over its limit must not get a writable key from a rotation."""
+    def rotated(current, *perms):
+        do = DO([dict(_old(p), access_key=f"{p}-{i}") for i, p in enumerate(perms)])
+        return do.keys[_store(do, _s3()).rotate_key(1, current)["access_key"]]["grants"][0]["permission"]
+
+    assert rotated("read-1", "readwrite", "read") == "read"
+    assert rotated("readwrite-1", "read", "readwrite") == "readwrite"
+    assert rotated("gone", "readwrite", "read") == "read"  # unknown: only if every key may write
+    assert rotated("gone", "readwrite", "readwrite") == "readwrite"
+
+
+def test_revoke_other_keys_waits_while_the_new_key_is_young():
+    def left(made, wait):
+        do = DO([_old(), dict(_old("read"), access_key="AKn", **({"created_at": made} if made else {}))])
+        _store(do, _s3()).revoke_other_keys(1, "AKn", wait)
+        return set(do.keys)
+
+    at = lambda seconds: (datetime.now(timezone.utc) - timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    assert left(at(100), 330) == {"AKx", "AKn"}
+    for made, wait in ((at(400), 330), (at(100), 0), (None, 330), ("soon", 330)):  # never waits for a time it can't read
+        assert left(made, wait) == {"AKn"}, (made, wait)
 
 
 def test_leftover_keys_trigger_swap_and_delete_removes_all():

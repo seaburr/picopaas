@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -42,9 +43,11 @@ type Store interface {
 	Presign(ctx context.Context, app int64, method, key string, size int64, expires time.Duration) (string, error)
 	// SetReadOnly stops or allows writes. Where that takes a new key, it returns it: store it, then call RevokeOthers.
 	SetReadOnly(ctx context.Context, app int64, on bool) (*Creds, error)
-	// Rotate makes a new key with the same rights. The old one works until RevokeOthers.
-	Rotate(ctx context.Context, app int64) (*Creds, error)
-	RevokeOthers(ctx context.Context, app int64, keep string) error
+	// Rotate makes a new key with the rights of current, the stored one: an app can have an older one with other rights for a
+	// while. The old one works until RevokeOthers.
+	Rotate(ctx context.Context, app int64, current string) (*Creds, error)
+	// RevokeOthers deletes all keys but keep. It does nothing while that one is younger than wait: pods may be starting with it.
+	RevokeOthers(ctx context.Context, app int64, keep string, wait time.Duration) error
 	DeleteKey(ctx context.Context, id string) error
 }
 
@@ -268,7 +271,19 @@ type spacesKey struct {
 	ID     string  `json:"access_key,omitempty"`
 	Secret string  `json:"secret_key,omitempty"`
 	Grants []grant `json:"grants"`
+	Made   string  `json:"created_at,omitempty"`
 }
+
+// age is endless if DigitalOcean doesn't say when the key was made, so that nothing waits for it.
+func (k *spacesKey) age() time.Duration {
+	made, err := time.Parse(time.RFC3339, k.Made)
+	if err != nil {
+		return math.MaxInt64
+	}
+	return time.Since(made)
+}
+
+func (k *spacesKey) writes() bool { return len(k.Grants) > 0 && k.Grants[0].Permission == "readwrite" }
 
 // keys are all of an app's. There is more than one when the old one wasn't revoked yet.
 func (s *Spaces) keys(ctx context.Context, app int64) (out []spacesKey, err error) {
@@ -313,7 +328,7 @@ func (s *Spaces) Create(ctx context.Context, app int64) (*Creds, error) {
 }
 
 func (s *Spaces) Delete(ctx context.Context, app int64) error {
-	if err := s.RevokeOthers(ctx, app, ""); err != nil {
+	if err := s.RevokeOthers(ctx, app, "", 0); err != nil {
 		return err
 	}
 	bucket, err := s.find(ctx, app)
@@ -340,7 +355,7 @@ func (s *Spaces) Size(ctx context.Context, app int64) (n int64, err error) {
 	return n, err
 }
 
-func (s *Spaces) swap(ctx context.Context, app int64, permission func(old grant, keys int) string) (*Creds, error) {
+func (s *Spaces) swap(ctx context.Context, app int64, permission func(keys []spacesKey) string) (*Creds, error) {
 	keys, err := s.keys(ctx, app)
 	if err != nil {
 		return nil, err
@@ -348,12 +363,11 @@ func (s *Spaces) swap(ctx context.Context, app int64, permission func(old grant,
 	if len(keys) == 0 || len(keys[0].Grants) == 0 {
 		return nil, errNoKey
 	}
-	old := keys[0].Grants[0]
-	p := permission(old, len(keys))
+	p := permission(keys)
 	if p == "" {
 		return nil, nil
 	}
-	return s.newKey(ctx, suffixed(app), old.Bucket, p)
+	return s.newKey(ctx, suffixed(app), keys[0].Grants[0].Bucket, p)
 }
 
 func (s *Spaces) SetReadOnly(ctx context.Context, app int64, on bool) (*Creds, error) {
@@ -361,20 +375,36 @@ func (s *Spaces) SetReadOnly(ctx context.Context, app int64, on bool) (*Creds, e
 	if on {
 		want = "read"
 	}
-	return s.swap(ctx, app, func(old grant, keys int) string {
-		if keys == 1 && old.Permission == want {
+	return s.swap(ctx, app, func(keys []spacesKey) string {
+		if len(keys) == 1 && keys[0].Grants[0].Permission == want {
 			return ""
 		}
 		return want // with several keys, revoking the others cleans up
 	})
 }
 
-func (s *Spaces) Rotate(ctx context.Context, app int64) (*Creds, error) {
-	return s.swap(ctx, app, func(old grant, _ int) string { return cmp.Or(old.Permission, "readwrite") })
+func (s *Spaces) Rotate(ctx context.Context, app int64, current string) (*Creds, error) {
+	return s.swap(ctx, app, func(keys []spacesKey) string {
+		write := true // if the current key is gone, the new one may write only if every key can
+		for _, k := range keys {
+			if k.ID == current {
+				write = k.writes()
+				break
+			}
+			write = write && k.writes()
+		}
+		if write {
+			return "readwrite"
+		}
+		return "read"
+	})
 }
 
-func (s *Spaces) RevokeOthers(ctx context.Context, app int64, keep string) error {
+func (s *Spaces) RevokeOthers(ctx context.Context, app int64, keep string, wait time.Duration) error {
 	keys, err := s.keys(ctx, app)
+	if i := slices.IndexFunc(keys, func(k spacesKey) bool { return k.ID == keep }); wait > 0 && i >= 0 && keys[i].age() < wait {
+		return err
+	}
 	for _, k := range keys {
 		if err == nil && k.ID != keep {
 			err = s.DeleteKey(ctx, k.ID)
@@ -492,7 +522,7 @@ func (g *Garage) Create(ctx context.Context, app int64) (*Creds, error) {
 }
 
 func (g *Garage) Delete(ctx context.Context, app int64) error {
-	if err := g.RevokeOthers(ctx, app, ""); err != nil {
+	if err := g.RevokeOthers(ctx, app, "", 0); err != nil {
 		return err
 	}
 	id, name, err := g.find(ctx, app)
@@ -538,7 +568,7 @@ func (g *Garage) SetReadOnly(ctx context.Context, app int64, on bool) (*Creds, e
 }
 
 // Rotate gives the new key the right to write only if every old one has it (K65).
-func (g *Garage) Rotate(ctx context.Context, app int64) (*Creds, error) {
+func (g *Garage) Rotate(ctx context.Context, app int64, _ string) (*Creds, error) {
 	id, name, keys, err := g.both(ctx, app)
 	if err != nil {
 		return nil, err
@@ -563,7 +593,8 @@ func (g *Garage) Rotate(ctx context.Context, app int64) (*Creds, error) {
 	return g.newKey(ctx, suffixed(app), id, name, write)
 }
 
-func (g *Garage) RevokeOthers(ctx context.Context, app int64, keep string) error {
+// RevokeOthers doesn't wait: a limit changes the rights of the key that the pods already have.
+func (g *Garage) RevokeOthers(ctx context.Context, app int64, keep string, _ time.Duration) error {
 	keys, err := g.keys(ctx, app)
 	for _, k := range keys {
 		if err == nil && k != keep {

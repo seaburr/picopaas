@@ -141,11 +141,11 @@ func (b buckets) SetReadOnly(_ context.Context, app int64, on bool) (*objectstor
 	}
 	return b.creds(app), nil
 }
-func (b buckets) Rotate(_ context.Context, app int64) (*objectstore.Creds, error) {
-	return b.creds(app), b.s.ask("rotate", app)
+func (b buckets) Rotate(_ context.Context, app int64, current string) (*objectstore.Creds, error) {
+	return b.creds(app), b.s.ask("rotate", app, current)
 }
-func (b buckets) RevokeOthers(_ context.Context, app int64, keep string) error {
-	return b.s.ask("revoke", app, keep)
+func (b buckets) RevokeOthers(_ context.Context, app int64, keep string, wait time.Duration) error {
+	return b.s.ask("revoke", app, keep, int64(wait.Seconds()))
 }
 func (b buckets) DeleteKey(_ context.Context, id string) error { return b.s.ask("delete key", 0, id) }
 

@@ -366,7 +366,7 @@ func (db *DB) BucketMeasured(ctx context.Context, b *Bucket, size int64, over bo
 		if key == nil {
 			return nil
 		}
-		if err := setKey(ctx, tx, key); err != nil {
+		if err := setKey(ctx, tx, key, b.KeyID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "UPDATE apps SET status = 'pending' WHERE id = ? AND status NOT IN ('suspended', 'error')", b.AppID)
@@ -374,15 +374,22 @@ func (db *DB) BucketMeasured(ctx context.Context, b *Bucket, size int64, over bo
 	})
 }
 
-func setKey(ctx context.Context, tx *Tx, b *Bucket) error {
-	_, err := tx.ExecContext(ctx, "UPDATE app_storage SET access_key = ?, secret_key_encrypted = ? WHERE app_id = ?", b.KeyID, b.Token, b.AppID)
+var errKeyChanged = errors.New("the bucket's key was changed at the same time")
+
+// setKey stores another key if the stored one is still was. Else the last one to write would bring back the rights of a key
+// that was just replaced.
+func setKey(ctx context.Context, tx *Tx, b *Bucket, was string) error {
+	ok, err := one(tx.ExecContext(ctx, "UPDATE app_storage SET access_key = ?, secret_key_encrypted = ? WHERE app_id = ? AND access_key = ?", b.KeyID, b.Token, b.AppID, was))
+	if err == nil && !ok {
+		err = errKeyChanged
+	}
 	return err
 }
 
-// NewKey stores another key of an app's bucket and has the app deployed with it.
-func (db *DB) NewKey(ctx context.Context, b *Bucket) error {
+// NewKey stores another key of an app's bucket in place of was, and has the app deployed with it.
+func (db *DB) NewKey(ctx context.Context, b *Bucket, was string) error {
 	return db.Tx(ctx, func(tx *Tx) error {
-		if err := setKey(ctx, tx, b); err != nil {
+		if err := setKey(ctx, tx, b, was); err != nil {
 			return err
 		}
 		return RequeueApp(ctx, tx, b.AppID)

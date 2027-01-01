@@ -24,6 +24,7 @@ from __future__ import annotations
 import os
 import secrets
 import string
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 import boto3
@@ -36,6 +37,15 @@ from app.providers.base import ObjectStore, ObjectStoreError
 
 DO_API = "https://api.digitalocean.com"
 _SUFFIX_ALPHABET = string.ascii_lowercase + string.digits
+
+
+def _age(key: dict[str, Any]) -> float:
+    """Seconds since a key was made; endless if DigitalOcean doesn't say, so that nothing waits for it."""
+    try:
+        made = datetime.fromisoformat(str(key.get("created_at")))
+    except ValueError:
+        return float("inf")
+    return (datetime.now(timezone.utc) - (made if made.tzinfo else made.replace(tzinfo=timezone.utc))).total_seconds()
 
 
 def _key_name(app_id: int) -> str:
@@ -305,12 +315,15 @@ class SpacesStore(ObjectStore):
         new = self._create_key(f"{_key_name(app_id)}-{suffix}", bucket, permission)
         return self._creds(bucket, new)
 
-    def rotate_key(self, app_id: int) -> dict[str, Any]:
+    def rotate_key(self, app_id: int, current: str = "") -> dict[str, Any]:
         keys = self._find_keys(app_id)
         if not keys:
             raise ObjectStoreError(f"no key for app {app_id}")
-        permission = (keys[0].get("grants") or [{}])[0].get("permission", "readwrite")
-        return self._swap_key(app_id, keys[0], permission)
+        # An older key may still be there with other rights, so the current one decides. If it's gone, the new key
+        # may write only if every key can.
+        keys = [k for k in keys if k.get("access_key") == current] or keys
+        can_write = all((k.get("grants") or [{}])[0].get("permission") == "readwrite" for k in keys)
+        return self._swap_key(app_id, keys[0], "readwrite" if can_write else "read")
 
     def set_read_only(self, app_id: int, read_only: bool) -> Optional[dict[str, Any]]:
         keys = self._find_keys(app_id)
@@ -322,8 +335,11 @@ class SpacesStore(ObjectStore):
             return None
         return self._swap_key(app_id, keys[0], want)
 
-    def revoke_other_keys(self, app_id: int, keep_access_key: str) -> None:
-        for key in self._find_keys(app_id):
+    def revoke_other_keys(self, app_id: int, keep_access_key: str, wait_seconds: int = 0) -> None:
+        keys = self._find_keys(app_id)
+        if wait_seconds and any(k["access_key"] == keep_access_key and _age(k) < wait_seconds for k in keys):
+            return
+        for key in keys:
             if key["access_key"] != keep_access_key:
                 self._api("DELETE", f"/v2/spaces/keys/{key['access_key']}")
 

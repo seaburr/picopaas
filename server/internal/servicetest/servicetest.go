@@ -320,10 +320,10 @@ func (b buckets) SetReadOnly(ctx context.Context, app int64, on bool) (*objectst
 	if err != nil || same {
 		return nil, err
 	}
-	return b.Rotate(ctx, app)
+	return b.Rotate(ctx, app, "")
 }
 
-func (b buckets) Rotate(_ context.Context, app int64) (*objectstore.Creds, error) {
+func (b buckets) Rotate(_ context.Context, app int64, _ string) (*objectstore.Creds, error) {
 	b.s.mu.Lock()
 	defer b.s.mu.Unlock()
 	b.s.keys++
@@ -331,7 +331,7 @@ func (b buckets) Rotate(_ context.Context, app int64) (*objectstore.Creds, error
 		KeyID: fmt.Sprintf("key-%d", b.s.keys), Secret: "not-the-password"}, b.s.change("rotate_key", app)
 }
 
-func (b buckets) RevokeOthers(_ context.Context, app int64, keep string) error {
+func (b buckets) RevokeOthers(_ context.Context, app int64, keep string, _ time.Duration) error {
 	b.s.mu.Lock()
 	defer b.s.mu.Unlock()
 	return b.s.change("revoke_other_keys", app, keep)

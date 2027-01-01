@@ -309,7 +309,7 @@ func (s *Server) rotate(r *request) (*response, error) {
 		if len(b) == 0 {
 			return nil, fail(409, "Your storage bucket is still being created. Try again in a minute.")
 		}
-		if err := s.work.RotateBucket(ctx, id); err != nil {
+		if err := s.work.RotateBucket(ctx, b[0]); err != nil {
 			slog.Error("rotating a bucket's key failed", "app", id, "err", err)
 			return nil, fail(502, notRotated)
 		}

@@ -300,14 +300,15 @@ def test_revoke_stale_keys_rules(db_session, monkeypatch):
     _, (app,) = _setup(db_session)
     store = FakeObjectStore()
     calls = []
-    monkeypatch.setattr(store, "revoke_other_keys", lambda aid, keep: calls.append(keep))
-    app.status = "pending"
-    quota.revoke_stale_keys(app.storage, store)
-    assert calls == []  # waits for the rollout
-    app.status = "running"
-    quota.revoke_stale_keys(app.storage, store)
-    assert calls == ["old"]
-    monkeypatch.setattr(store, "revoke_other_keys", lambda aid, keep: (_ for _ in ()).throw(RuntimeError("x")))
+    monkeypatch.setattr(store, "revoke_other_keys", lambda aid, keep, wait: calls.append((keep, wait)))
+    for app.status in ("pending", "deploying", "error"):  # the old pod may still be the one that serves
+        quota.revoke_stale_keys(app.storage, store)
+    assert calls == [("old", quota.KEY_WAIT_SECONDS)] * 3
+    calls.clear()
+    for app.status in ("running", "suspended", "sleeping"):
+        quota.revoke_stale_keys(app.storage, store)
+    assert calls == [("old", 0)] * 3
+    monkeypatch.setattr(store, "revoke_other_keys", lambda *a: (_ for _ in ()).throw(RuntimeError("x")))
     quota.revoke_stale_keys(app.storage, store)  # logged, not raised
 
 

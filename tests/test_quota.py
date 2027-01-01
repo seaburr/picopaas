@@ -4,8 +4,9 @@ from __future__ import annotations
 import logging
 
 import pymysql
+from sqlalchemy import text
 
-from app import crypto, models
+from app import config, crypto, models
 from app.providers.fake import FakeMySQLAdmin, FakeObjectStore
 from app.quota import DB_QUOTA_BYTES, STORAGE_QUOTA_BYTES, capacity_summary, poll_quotas
 
@@ -265,3 +266,42 @@ def test_app_user_connect_refused_falls_back_to_admin(monkeypatch):
     res = c.set_read_only(5, True, "not-the-password")
     assert res["path"] == "admin" and res["killed"] == 2
     assert _client(_Cur()).set_read_only(5, True, None)["path"] == "admin"
+
+
+def test_old_key_waits_for_the_new_pod_but_not_longer_than_a_deploy(db_session):
+    """K259: an app whose new pod can't start keeps its files, for one deploy timeout at most."""
+    _, (app,) = _setup(db_session)
+    store = FakeObjectStore()
+    old = app.storage.access_key
+    store.create_bucket_and_key(app.id)
+    store.valid_keys[app.id] = {old}
+    store.sizes[app.id] = STORAGE_QUOTA_BYTES + 1
+    poll = lambda: poll_quotas(db_session, mysql_admin_factory=lambda s: FakeMySQLAdmin(), object_store=store, databases=False)  # noqa: E731
+    poll()
+    new = app.storage.access_key
+    assert new != old and store.valid_keys[app.id] == {old, new}
+    app.status = "deploying"
+    store.key_age = config.STORAGE_QUOTA_POLL_SECONDS + 5  # the next poll
+    poll()
+    assert store.valid_keys[app.id] == {old, new}
+    store.key_age = 2 * config.STORAGE_QUOTA_POLL_SECONDS  # the one after it: ten minutes
+    assert store.key_age <= config.DEPLOY_TIMEOUT_MINUTES * 60
+    poll()
+    assert store.valid_keys[app.id] == {new}
+
+
+def test_a_poll_does_not_overwrite_a_key_that_was_rotated_meanwhile(db_session):
+    _, (app,) = _setup(db_session)
+    aid = app.id
+
+    class Store(FakeObjectStore):
+        def set_read_only(self, app_id, read_only):
+            creds = super().set_read_only(app_id, read_only)
+            db_session.execute(text("UPDATE app_storage SET access_key = 'rotated'"))
+            return creds
+
+    store = Store()
+    store.sizes[aid] = STORAGE_QUOTA_BYTES + 1
+    poll_quotas(db_session, mysql_admin_factory=lambda s: FakeMySQLAdmin(), object_store=store, databases=False)
+    db_session.expire_all()
+    assert not app.storage.over_quota and store.creds[aid]["access_key"] not in store.valid_keys[aid]  # the new key is gone; the next poll retries

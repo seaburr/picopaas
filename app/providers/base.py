@@ -419,14 +419,16 @@ class ObjectStore(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def rotate_key(self, app_id: int) -> dict[str, Any]:
-        """Create a new key with the same grant and return its creds. The OLD key is NOT
-        deleted: persist the new creds, then call `revoke_other_keys` (issue #2)."""
+    def rotate_key(self, app_id: int, current: str = "") -> dict[str, Any]:
+        """Create a new key with the same grant as `current`, the stored key (an app can have an older one with
+        other rights for a while), and return its creds. The OLD key is NOT deleted: persist the new creds, then
+        call `revoke_other_keys` (issue #2)."""
         raise NotImplementedError
 
     @abstractmethod
-    def revoke_other_keys(self, app_id: int, keep_access_key: str) -> None:
-        """Delete every key of the app except `keep_access_key` (idempotent)."""
+    def revoke_other_keys(self, app_id: int, keep_access_key: str, wait_seconds: int = 0) -> None:
+        """Delete every key of the app except `keep_access_key` (idempotent). Does nothing while that key is
+        younger than `wait_seconds`: pods may still be starting with it."""
         raise NotImplementedError
 
     @abstractmethod

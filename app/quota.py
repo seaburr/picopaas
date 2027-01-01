@@ -13,12 +13,17 @@ from typing import Any, Callable, Optional
 from sqlalchemy.orm import Session
 
 from app import crypto, models, notifications, resources
-from app.config import DB_QUOTA_BYTES, PG_HARD_CAP_RATIO, STORAGE_QUOTA_BYTES  # noqa: F401
+from app.config import (  # noqa: F401
+    DB_QUOTA_BYTES, DEPLOY_TIMEOUT_MINUTES, PG_HARD_CAP_RATIO, STORAGE_QUOTA_BYTES, STORAGE_QUOTA_POLL_SECONDS,
+)
 from app.providers.base import MySQLAdmin, ObjectStore
 
 log = logging.getLogger(__name__)
 
 CAPACITY_WARN_PCT = 80
+# How old an app's new bucket key has to be before the old one is revoked although the app's new pod isn't running. The
+# next poll would be too late for the deploy timeout, so this is one poll less, and a little more for polls that vary.
+KEY_WAIT_SECONDS = max(0, DEPLOY_TIMEOUT_MINUTES * 60 - STORAGE_QUOTA_POLL_SECONDS + 30)
 
 
 def _summary(exc: Exception) -> str:
@@ -101,7 +106,7 @@ def apply_storage_state(session: Session, row: models.AppStorage, store: ObjectS
     Returns True if over. Does NOT revoke old keys (see `revoke_stale_keys`)."""
     limit = resources.storage_quota_bytes(row.app)
     over = size > limit
-    new_creds = None
+    was, new_creds = row.access_key, None
     if over != row.over_quota:
         log.warning(
             "quota: app %s storage write access %s (%s, limit %d MB)",
@@ -111,17 +116,16 @@ def apply_storage_state(session: Session, row: models.AppStorage, store: ObjectS
         row.over_quota = over
         if over:
             notifications.notify(session, row.app_id, "quota_exceeded", "The storage bucket reached its size limit and is read-only.")
+    try:
         if new_creds:
             # Spaces grants are immutable, so the key was replaced: persist it and
             # have the reconciler re-render the Secret and roll the pod.
-            row.access_key = new_creds["access_key"]
-            row.secret_key_encrypted = crypto.encrypt(new_creds["secret_key"])
+            store_key(session, row, new_creds, was)
             # Never flip a suspended app to pending (that would un-suspend it); unsuspend requeues and the
             # reconciler then renders the new stored key.
             if row.app is not None and row.app.status not in ("error", "suspended"):
                 row.app.status = "pending"
-    row.size_bytes = size
-    try:
+        row.size_bytes = size
         session.commit()
     except Exception:
         session.rollback()
@@ -134,20 +138,26 @@ def apply_storage_state(session: Session, row: models.AppStorage, store: ObjectS
     return over
 
 
-def revoke_stale_keys(row: models.AppStorage, store: ObjectStore) -> None:
-    """Delete every key but the stored one, once the app is no longer rolling out.
+def store_key(session: Session, row: models.AppStorage, creds: dict[str, Any], was: str) -> None:
+    """Store an app's new bucket key in place of `was`, unless a rotation or a quota check stored another one meanwhile: the last one to
+    write would bring back the rights of a key that was just replaced. Caller commits."""
+    changed = session.query(models.AppStorage).filter_by(id=row.id, access_key=was).update(
+        {"access_key": creds["access_key"], "secret_key_encrypted": crypto.encrypt(creds["secret_key"])})
+    if not changed:
+        raise RuntimeError("the bucket's key was changed at the same time")
 
-    Ordering choice: a swapped key is NOT revoked in the same poll. The running pod still holds the old key
-    until the reconciler has rolled it to the new one; deleting it immediately made reads AND writes fail with
-    InvalidAccessKeyId for the whole rollout (seen live). Instead we wait until the app is out of "pending".
-    Cost: when a bucket goes over cap, the old read-write key (and so writes) survives until the rollout
-    finishes plus at most one storage poll (<= STORAGE_QUOTA_POLL_SECONDS); the overshoot is bounded and
-    storage is cheap to overshoot, whereas breaking reads for a running app is a visible outage. Also runs
-    on every poll, so a revoke that failed earlier is retried."""
-    if row.app is not None and row.app.status == "pending":
-        return
+
+def revoke_stale_keys(row: models.AppStorage, store: ObjectStore) -> None:
+    """Delete every key but the stored one, once the app's pods have that one.
+
+    The running pod holds the old key until the reconciler has replaced it. Revoking it earlier makes reads AND writes
+    fail with InvalidAccessKeyId, for good if the new pod can't start (K259). So an app that isn't running its latest
+    version keeps the old key, and with it the right to write over the cap, but never longer than a deploy may take
+    (KEY_WAIT_SECONDS). The age of the new key counts, which another deploy can't reset. Also runs on every poll, so a
+    revoke that failed earlier is retried."""
+    rolling = row.app is not None and row.app.status in ("pending", "deploying", "error")
     try:
-        store.revoke_other_keys(row.app_id, row.access_key)
+        store.revoke_other_keys(row.app_id, row.access_key, KEY_WAIT_SECONDS if rolling else 0)
     except Exception:
         log.warning("could not revoke old storage key for app %s", row.app_id)
 

@@ -135,7 +135,7 @@ func contract(t *testing.T, s Store) {
 		c, err := s.SetReadOnly(ctx, id, on)
 		must(t, err)
 		if c != nil {
-			must(t, s.RevokeOthers(ctx, id, c.KeyID))
+			must(t, s.RevokeOthers(ctx, id, c.KeyID, 0))
 			a = app{c}
 		}
 	}
@@ -148,7 +148,7 @@ func contract(t *testing.T, s Store) {
 	if _, err := a.do("GET", "root.txt", ""); err != nil {
 		t.Errorf("a read-only app can't read: %v", err)
 	}
-	c, err := s.Rotate(ctx, id)
+	c, err := s.Rotate(ctx, id, a.KeyID)
 	must(t, err)
 	if (app{c}).put("no", "x") == nil {
 		t.Error("rotating the key let a read-only app write")
@@ -158,10 +158,10 @@ func contract(t *testing.T, s Store) {
 	must(t, a.put("yes", "x"))
 
 	old := a
-	c, err = s.Rotate(ctx, id)
+	c, err = s.Rotate(ctx, id, a.KeyID)
 	must(t, err)
 	must(t, old.put("yes", "y")) // until the app has the new one
-	must(t, s.RevokeOthers(ctx, id, c.KeyID))
+	must(t, s.RevokeOthers(ctx, id, c.KeyID, 0))
 	if old.put("yes", "z") == nil {
 		t.Error("a revoked key still works")
 	}
@@ -192,7 +192,7 @@ func contract(t *testing.T, s Store) {
 	}
 	_, err = s.Presign(ctx, id, "GET", "x", 0, time.Minute)
 	_, err2 = s.SetReadOnly(ctx, id, true)
-	_, err3 = s.Rotate(ctx, id)
+	_, err3 = s.Rotate(ctx, id, "")
 	if err == nil || err2 == nil || err3 == nil {
 		t.Errorf("without a bucket: %v, %v, %v", err, err2, err3)
 	}
@@ -457,8 +457,8 @@ func TestFailures(t *testing.T) {
 			"size": func(s Store) error { _, err := s.Size(ctx, 7); return err }, "usage": func(s Store) error { _, err := s.Usage(ctx, 7); return err },
 			"delete objects": func(s Store) error { _, _, err := s.DeleteObjects(ctx, 7, "", 9); return err },
 			"presign":        func(s Store) error { _, err := s.Presign(ctx, 7, "GET", "x", 0, time.Minute); return err },
-			"read-only":      func(s Store) error { _, err := s.SetReadOnly(ctx, 7, true); return err }, "rotate": func(s Store) error { _, err := s.Rotate(ctx, 7); return err },
-			"revoke": func(s Store) error { return s.RevokeOthers(ctx, 7, "") },
+			"read-only":      func(s Store) error { _, err := s.SetReadOnly(ctx, 7, true); return err }, "rotate": func(s Store) error { _, err := s.Rotate(ctx, 7, ""); return err },
+			"revoke": func(s Store) error { return s.RevokeOthers(ctx, 7, "", 0) },
 		} {
 			for step := 1; ; step++ { // fail the first request, then the second, and so on
 				f := newFake(t)
@@ -538,5 +538,44 @@ func TestUsageScansSoMuch(t *testing.T) {
 	f.buckets["pp-1-abcdef"] = b
 	if u, err := f.store().Usage(ctx, 1); err != nil || u.Objects != scanMax || len(u.Top) != topMax {
 		t.Errorf("usage %+v, %v", u, err)
+	}
+}
+
+// While an older key waits to be revoked, the current one decides what a new one may do: an app over its limit must not get the
+// right to write from a rotation.
+func TestRotateWithTwoKeys(t *testing.T) {
+	for _, x := range []struct {
+		current string
+		rights  []string
+		want    string
+	}{
+		{"k1", []string{"readwrite", "read"}, "read"}, {"k1", []string{"read", "readwrite"}, "readwrite"}, {"k0", []string{"readwrite", "read"}, "readwrite"},
+		{"gone", []string{"readwrite", "read"}, "read"}, {"gone", []string{"readwrite", "readwrite"}, "readwrite"}, {"gone", []string{""}, "read"},
+	} {
+		f := newFake(t)
+		for i, r := range x.rights {
+			f.keys = append(f.keys, spacesKey{Name: "pp-7", ID: fmt.Sprint("k", i), Grants: []grant{{"b", r}}})
+		}
+		_, err := f.store().Rotate(ctx, 7, x.current)
+		must(t, err)
+		if got := f.keys[len(f.keys)-1].Grants[0]; got != (grant{"b", x.want}) {
+			t.Errorf("%+v: got %v", x, got)
+		}
+	}
+}
+
+func TestRevokeWaits(t *testing.T) {
+	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
+	for _, x := range []struct {
+		made string
+		wait time.Duration
+		left int
+	}{{ago(time.Minute), 5 * time.Minute, 2}, {ago(6 * time.Minute), 5 * time.Minute, 1}, {ago(time.Minute), 0, 1}, {"", 5 * time.Minute, 1}, {"soon", 5 * time.Minute, 1}} {
+		f := newFake(t)
+		f.keys = []spacesKey{{Name: "pp-7", ID: "old", Grants: []grant{{"b", "readwrite"}}}, {Name: "pp-7-x", ID: "new", Grants: []grant{{"b", "read"}}, Made: x.made}}
+		must(t, f.store().RevokeOthers(ctx, 7, "new", x.wait))
+		if len(f.keys) != x.left || f.keys[len(f.keys)-1].ID != "new" {
+			t.Errorf("%+v: left %v", x, f.keys)
+		}
 	}
 }

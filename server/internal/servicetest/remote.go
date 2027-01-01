@@ -291,13 +291,13 @@ func (o remoteStore) SetReadOnly(ctx context.Context, app int64, on bool) (out *
 	return out, o.r.ask(ctx, "store", "set_read_only", &out, app, on)
 }
 
-func (o remoteStore) Rotate(ctx context.Context, app int64) (*objectstore.Creds, error) {
+func (o remoteStore) Rotate(ctx context.Context, app int64, current string) (*objectstore.Creds, error) {
 	out := &objectstore.Creds{}
-	return out, o.r.ask(ctx, "store", "rotate_key", out, app)
+	return out, o.r.ask(ctx, "store", "rotate_key", out, app, current)
 }
 
-func (o remoteStore) RevokeOthers(ctx context.Context, app int64, keep string) error {
-	return o.r.ask(ctx, "store", "revoke_other_keys", nil, app, keep)
+func (o remoteStore) RevokeOthers(ctx context.Context, app int64, keep string, wait time.Duration) error {
+	return o.r.ask(ctx, "store", "revoke_other_keys", nil, app, keep, int64(wait.Seconds()))
 }
 
 func (o remoteStore) DeleteKey(ctx context.Context, id string) error {

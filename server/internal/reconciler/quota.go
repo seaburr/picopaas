@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/seaburr/picopaas/server/internal/dbadmin"
 	"github.com/seaburr/picopaas/server/internal/objectstore"
@@ -143,12 +144,24 @@ func (r *Reconciler) BucketIs(ctx context.Context, a *store.App, b *store.Bucket
 	}
 	ctx = context.WithoutCancel(ctx)
 	if c == nil {
-		if err := r.db.BucketMeasured(ctx, b, size, over, nil); err != nil || a.Status == "pending" {
-			return err // pods that wait to be replaced still use the old key
+		if err := r.db.BucketMeasured(ctx, b, size, over, nil); err != nil {
+			return err
 		}
-		return r.Objects.RevokeOthers(ctx, a.ID, b.KeyID)
+		return r.Objects.RevokeOthers(ctx, a.ID, b.KeyID, r.keyWait(a.Status))
 	}
 	return r.keep(ctx, a.ID, c, func(key *store.Bucket) error { return r.db.BucketMeasured(ctx, b, size, over, key) })
+}
+
+// keyWait is how old an app's new key has to be before the others are revoked. Without the old one, pods that wait to be
+// replaced lose their files, for good if the new ones can't start (K259), and with it they can go on writing over the limit.
+// So they keep it, but never longer than a deploy may take. The age of the new key counts, which another deploy can't reset.
+// The check after this one would be too late, so it's one interval less, and a little more for checks that vary.
+func (r *Reconciler) keyWait(status string) time.Duration {
+	switch status {
+	case "pending", "deploying", "error":
+		return max(0, deployTimeout-r.cfg.Work.StorageQuotaEvery+30*time.Second)
+	}
+	return 0
 }
 
 // keep stores a new key with save. If that fails the app goes on with the old one, and the new one is deleted.
@@ -192,20 +205,20 @@ func (r *Reconciler) RotateDatabase(ctx context.Context, d *store.Database) erro
 }
 
 // RotateBucket gives an app's bucket another key and revokes the old one.
-func (r *Reconciler) RotateBucket(ctx context.Context, app int64) error {
+func (r *Reconciler) RotateBucket(ctx context.Context, b *store.Bucket) error {
 	if r.Objects == nil {
 		return errNoStore
 	}
 	ctx = context.WithoutCancel(ctx)
-	c, err := r.Objects.Rotate(ctx, app)
+	c, err := r.Objects.Rotate(ctx, b.AppID, b.KeyID)
 	if err != nil {
 		return err
 	}
-	if err := r.keep(ctx, app, c, func(key *store.Bucket) error { return r.db.NewKey(ctx, key) }); err != nil {
+	if err := r.keep(ctx, b.AppID, c, func(key *store.Bucket) error { return r.db.NewKey(ctx, key, b.KeyID) }); err != nil {
 		return err
 	}
-	if err := r.Objects.RevokeOthers(ctx, app, c.KeyID); err != nil {
-		slog.Warn("the old key could not be revoked; the next check tries again", "app", app, "err", err)
+	if err := r.Objects.RevokeOthers(ctx, b.AppID, c.KeyID, 0); err != nil {
+		slog.Warn("the old key could not be revoked; the next check tries again", "app", b.AppID, "err", err)
 	}
 	return nil
 }

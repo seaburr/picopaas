@@ -392,6 +392,7 @@ class FakeObjectStore(ObjectStore):
         self.objects: dict[int, dict[str, int]] = {}  # key -> size, via put_object
         self.valid_keys: dict[int, set[str]] = {}  # access keys currently accepted by "Spaces"
         self.fail: set[str] = set()  # inject failures: "create", "revoke", "delete_key", "presign"
+        self.key_age = 0  # seconds since the newest key was made
         self.presigned: list[dict[str, Any]] = []
 
     def create_bucket_and_key(self, app_id: int) -> dict[str, Any]:
@@ -464,7 +465,7 @@ class FakeObjectStore(ObjectStore):
         self.read_only[app_id] = read_only
         return self.rotate_key(app_id)
 
-    def rotate_key(self, app_id: int) -> dict[str, Any]:
+    def rotate_key(self, app_id: int, current: str = "") -> dict[str, Any]:
         """Creates the new key; the old one stays valid until `revoke_other_keys`."""
         if "create" in self.fail:
             raise ObjectStoreError("injected create failure")
@@ -476,9 +477,11 @@ class FakeObjectStore(ObjectStore):
         self.creds[app_id] = creds
         return creds
 
-    def revoke_other_keys(self, app_id: int, keep_access_key: str) -> None:
+    def revoke_other_keys(self, app_id: int, keep_access_key: str, wait_seconds: int = 0) -> None:
         if "revoke" in self.fail:
             raise ObjectStoreError("injected revoke failure")
+        if self.key_age < wait_seconds:
+            return
         self.valid_keys[app_id] = {keep_access_key} & self.valid_keys.get(app_id, set())
 
     def delete_key(self, app_id: int, access_key: str) -> None:

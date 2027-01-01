@@ -259,9 +259,10 @@ def test_revoke_stale_keys_waits_for_rollout_and_swallows_errors(db_session):
     calls = []
 
     class Store(FakeObjectStore):
-        def revoke_other_keys(self, app_id, keep):
-            calls.append(keep)
-            raise RuntimeError("spaces down")
+        def revoke_other_keys(self, app_id, keep, wait_seconds=0):
+            if self.key_age >= wait_seconds:
+                calls.append(keep)
+                raise RuntimeError("spaces down")
     app.status = "pending"
     quota.revoke_stale_keys(app.storage, Store())
     assert calls == []  # the old key still serves the running pod

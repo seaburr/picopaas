@@ -510,16 +510,63 @@ func TestBucketLimit(t *testing.T) {
 	check("bucket size", "read-only")
 	p.status("pending")
 	p.is("SELECT access_key FROM app_storage", "key1-01")
-	check("bucket size") // the pods still have the old key
-	p.exec("UPDATE apps SET status = 'suspended'")
-	check("bucket size", "revoke")
+	// The pods may still have the old key. It lives until the check that comes ten minutes after the new one was made.
+	for _, x := range []struct {
+		status string
+		wait   int64
+	}{{"pending", 330}, {"deploying", 330}, {"error", 330}, {"running", 0}, {"sleeping", 0}, {"suspended", 0}} {
+		p.exec("UPDATE apps SET status = '" + x.status + "'")
+		p.calls = nil
+		if err := p.CheckBuckets(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprint(p.calls[len(p.calls)-1]); got != fmt.Sprintf("[revoke 1 key1-01 %d]", x.wait) {
+			t.Errorf("%s: %s", x.status, got)
+		}
+	}
+	p.calls = nil
 	p.Sizes["1"] = 5
 	check("bucket size", "read-only")
 	p.status("suspended") // a new key doesn't wake it
 	p.Reconciler.Objects = nil
 	check()
-	if err := p.RotateBucket(t.Context(), 1); !errors.Is(err, errNoStore) {
+	if err := p.RotateBucket(t.Context(), &store.Bucket{AppID: 1, KeyID: p.key()}); !errors.Is(err, errNoStore) {
 		t.Error(err)
+	}
+}
+
+// key is the stored key of the only bucket.
+func (p *platform) key() (k string) {
+	_ = p.plain.QueryRow("SELECT access_key FROM app_storage").Scan(&k)
+	return k
+}
+
+// A check and a rotation at the same time: the later one gives up and deletes its key. Else an app over its limit could get
+// back the right to write, or keep a key that is revoked.
+func TestKeyChangedMeanwhile(t *testing.T) {
+	t.Parallel()
+	for _, call := range []string{"rotate", "read-only"} {
+		p := setup(t)
+		p.app(1, "running", nil)
+		p.bucket(1, "FALSE")
+		p.Sizes["1"], p.NewKeys = 1<<40, true
+		p.hook = func(c string, _ int64) {
+			if c == call {
+				p.exec("UPDATE app_storage SET access_key = 'other'")
+			}
+		}
+		if call == "rotate" {
+			if err := p.RotateBucket(t.Context(), &store.Bucket{AppID: 1, KeyID: "old"}); err == nil {
+				t.Error("the rotation didn't notice")
+			}
+		} else if err := p.CheckBuckets(t.Context()); err != nil { // it logs what goes wrong with one app
+			t.Fatal(err)
+		}
+		if got := p.key(); got != "other" || p.calls[len(p.calls)-1][0] != "delete key" {
+			t.Errorf("%s: key %s, calls %v", call, got, p.calls)
+		}
+		p.is("SELECT COUNT(*) FROM app_storage WHERE over_quota = FALSE", "1")
+		p.status("running")
 	}
 }
 
@@ -550,7 +597,7 @@ func TestRotate(t *testing.T) {
 	}
 
 	p.Broken = [][2]any{{"password", 1}, {"rotate", 1}}
-	if rotate() == nil || p.RotateBucket(t.Context(), 1) == nil {
+	if rotate() == nil || p.RotateBucket(t.Context(), &store.Bucket{AppID: 1, KeyID: p.key()}) == nil {
 		t.Error("a refused change went unnoticed")
 	}
 	if password, key := stored(); password != "not-the-password" || key != "old" {
@@ -569,7 +616,7 @@ func TestRotate(t *testing.T) {
 	p.exec("UPDATE apps SET status = 'running'")
 
 	p.calls, p.Broken = nil, [][2]any{{"revoke", 1}} // the next check revokes it
-	if err := p.RotateBucket(t.Context(), 1); err != nil {
+	if err := p.RotateBucket(t.Context(), &store.Bucket{AppID: 1, KeyID: p.key()}); err != nil {
 		t.Fatal(err)
 	}
 	p.called("rotate", "revoke")
@@ -581,7 +628,7 @@ func TestRotate(t *testing.T) {
 		}
 	}
 	p.Broken = [][2]any{{"delete key", 0}}
-	if p.RotateBucket(t.Context(), 1) == nil {
+	if p.RotateBucket(t.Context(), &store.Bucket{AppID: 1, KeyID: p.key()}) == nil {
 		t.Error("a key that couldn't be stored went unnoticed")
 	}
 	p.called("rotate", "delete key") // and never the one that the app uses
@@ -1016,7 +1063,7 @@ func TestDatabaseTroubles(t *testing.T) {
 				p.exec("ALTER TABLE " + table + " RENAME TO gone")
 				failed := 0
 				for _, f := range []func(context.Context) error{p.Pass, p.CheckDatabases, p.CheckBuckets, p.WatchImages, func(ctx context.Context) error { return p.CheckApp(ctx, 1) },
-					func(ctx context.Context) error { return p.RotateBucket(ctx, 1) }, func(ctx context.Context) error { return p.Prepare(ctx, func(string) string { return "" }) }} {
+					func(ctx context.Context) error { return p.RotateBucket(ctx, &store.Bucket{AppID: 1, KeyID: p.key()}) }, func(ctx context.Context) error { return p.Prepare(ctx, func(string) string { return "" }) }} {
 					if f(t.Context()) != nil {
 						failed++
 					}

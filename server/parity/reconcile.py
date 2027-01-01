@@ -161,7 +161,7 @@ class Others:
             return self.step["sizes"].get(str(app), 0)
 
         return SimpleNamespace(create_bucket_and_key=make, set_read_only=read_only, bucket_size_bytes=size, delete=lambda app: call("delete bucket", app),
-                               revoke_other_keys=lambda app, keep: call("revoke", app, keep), delete_key=lambda app, key: call("delete key", 0, key))
+                               revoke_other_keys=lambda app, keep, wait=0: call("revoke", app, keep, wait), delete_key=lambda app, key: call("delete key", 0, key))
 
     def registry(self):
         def look(what, ref):
