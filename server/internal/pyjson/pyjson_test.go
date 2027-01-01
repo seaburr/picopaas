@@ -87,23 +87,29 @@ func TestLimits(t *testing.T) {
 	}
 }
 
-// The last of a repeated name counts, and a long object full of them takes no longer than another one.
+// The last of a repeated name counts, and an object full of them takes about as long as one without.
 func TestRepeatedNames(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("{")
-	for i := range 150_000 {
-		fmt.Fprintf(&b, `"k%d":1,`, i)
+	const n = 150_000
+	var start, other strings.Builder
+	for i := range n {
+		fmt.Fprintf(&start, `"k%d":1,`, i)
+		fmt.Fprintf(&other, `"z%d":1,`, i)
 	}
-	b.WriteString(strings.Repeat(`"z":1,`, 150_000) + `"z":2}`)
-	began := time.Now()
-	v, err := Unmarshal([]byte(b.String()))
-	if err != nil {
-		t.Fatal(err)
+	read := func(rest string) (Obj, time.Duration) {
+		doc := []byte("{" + start.String() + rest + `"z":2}`)
+		began := time.Now()
+		v, err := Unmarshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.(Obj), time.Since(began)
 	}
-	if o := v.(Obj); len(o) != 150_001 || o[150_000] != (KV{"z", int64(2)}) {
+	_, usual := read(other.String())
+	o, took := read(strings.Repeat(`"z":1,`, n))
+	if len(o) != n+1 || o[n] != (KV{"z", int64(2)}) {
 		t.Errorf("%d names, the last is %v", len(o), o[len(o)-1])
 	}
-	if took := time.Since(began); took > 3*time.Second {
-		t.Errorf("took %v", took)
+	if took > 5*usual+time.Second {
+		t.Errorf("took %v, without repeated names %v", took, usual)
 	}
 }
