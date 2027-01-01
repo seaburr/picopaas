@@ -145,13 +145,19 @@ const actions = `- name: Deploy
 
       <div v-if="hook?.enabled" class="mt-3 space-y-3 border-t border-pico-border pt-3">
         <div>
-          <div class="flex items-center justify-between gap-2"><span class="label">Trigger with curl</span><button type="button" class="row-act" @click="copy(curl)">Copy</button></div>
-          <pre class="mono mt-1 overflow-x-auto whitespace-pre rounded-sm bg-pico-card p-2 text-xs text-zinc-200" data-testid="hook-curl">{{ curl }}</pre>
+          <span class="label">Trigger with curl</span>
+          <div class="flex items-start gap-2">
+            <pre class="mono min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-sm bg-pico-card px-3 py-1.5 text-xs text-zinc-200" data-testid="hook-curl">{{ curl }}</pre>
+            <IconButton text="Copy" label="Copy curl command" class="shrink-0" @click="copy(curl)" />
+          </div>
           <p class="help">Add <code class="mono">-d '{"tag":"v1.2.3"}'</code> or <code class="mono">{"digest":"sha256:…"}</code> to pick a version.</p>
         </div>
         <div>
-          <div class="flex items-center justify-between gap-2"><span class="label">GitHub Actions step</span><button type="button" class="row-act" @click="copy(actions)">Copy</button></div>
-          <pre class="mono mt-1 overflow-x-auto whitespace-pre rounded-sm bg-pico-card p-2 text-xs text-zinc-200">{{ actions }}</pre>
+          <span class="label">GitHub Actions step</span>
+          <div class="flex items-start gap-2">
+            <pre class="mono min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-sm bg-pico-card px-3 py-1.5 text-xs text-zinc-200">{{ actions }}</pre>
+            <IconButton text="Copy" label="Copy GitHub Actions step" class="shrink-0" @click="copy(actions)" />
+          </div>
           <p class="help">Store the token as the repository secret <code class="mono">PICOPAAS_DEPLOY_TOKEN</code>.</p>
         </div>
       </div>

@@ -5,6 +5,9 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2027-01-01 [scm-security] START: push the two fixes Chas asked for: the abuse contact only on the privacy and terms page, and the copy buttons of API keys and deploy hooks lined up (`ApiKeysCard.vue`, `DeployHookCard.vue`, `copy-buttons.spec.ts`). Expect 0.16.2.
+- 2027-01-01 [manager] HANDOFF scm-security: the public page no longer shows the abuse contact (footer, FAQ, structured data), as Chas asked. It stays on `/privacy` (Report abuse, with the terms) and in `/.well-known/security.txt`.
+- 2027-01-01 [manager] DONE: license and new public page live as 0.16.0 (ba62096, 7787e78, 1b53971; CI 53078695638, deploy 53081359354). Live page checked at 1280 and 390 px, every link answers, all nine apps running.
 - 2026-12-31 [scm-security] DONE: security fixes (K259-K265) live as v0.15.2 (through 10eaca9, plus test fix 7b79fc0). CI 53073852379 failed on one test's time limit; CI 53075910425 green, release 53078005764, deploy 53078005777. The manager confirmed healthz ok, all nine apps running, and K261's limits in production (20 errors in an answer, 413 for a long body under /auth).
 - 2026-12-31 [scm-security] START: push the license and the new public page; expect 0.16.0.
 - 2026-12-31 [manager] DONE: license. Chas chose the Business Source License 1.1 and confirmed the terms: anyone may run PicoPaaS for themselves or in their organization, for profit or not; nobody may offer it as a service; Apache 2.0 after four years; licensor Chas Berndt. `LICENSE` has the official text with only the parameters filled in. MIT for `examples/` and the app foundation (Kaisen copies it into users' apps, with its license from now on). The new public page is published with it.

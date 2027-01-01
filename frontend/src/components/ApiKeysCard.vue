@@ -167,9 +167,9 @@ const scopeLabel = (s?: ApiKeyScope) => (s === 'read' ? 'Read-only' : 'Full')
           @click="tab = t.id"
         >{{ t.label }}</button>
       </div>
-      <div class="relative" role="tabpanel">
-        <pre class="mono whitespace-pre-wrap break-all rounded-b bg-pico-card px-3 py-2 pr-16 text-zinc-200"><code>{{ snippets }}</code></pre>
-        <IconButton text="Copy" label="Copy snippet" class="absolute right-2 top-2" @click="copy(snippets)" />
+      <div class="flex items-start gap-2" role="tabpanel">
+        <pre class="mono min-w-0 flex-1 whitespace-pre-wrap break-all rounded-b bg-pico-card px-3 py-2 text-zinc-200"><code>{{ snippets }}</code></pre>
+        <IconButton text="Copy" label="Copy snippet" class="mt-2 shrink-0" @click="copy(snippets)" />
       </div>
       <button type="button" class="link mt-3 text-xs max-md:min-h-[36px]" @click="dismissCreated">I've saved it, dismiss</button>
     </section>
