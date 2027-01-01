@@ -11,6 +11,7 @@ import FreeStorageDialog from '../components/FreeStorageDialog.vue'
 import UsageGauge from '../components/UsageGauge.vue'
 import HostLink from '../components/HostLink.vue'
 import IconButton from '../components/IconButton.vue'
+import MovedBanner from '../components/MovedBanner.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { appStatus } from '../composables/statusTone'
 import { dismissAlert, deleteStorageObjects, getAppEvents, downloadPodEvents, getAppLogs, getImageHistory, getMetricsHistory, sleepApp, wakeApp, type AppLogs } from '../api/apps'
@@ -463,6 +464,8 @@ const secretCount = computed(() => (app.value?.env ?? []).filter((e) => e.is_sec
           <IconButton label="Settings" text="Settings" :to="`/apps/${app.id}/edit`" />
         </div>
       </header>
+
+      <MovedBanner :app="app" :disabled="suspended" />
 
       <section class="sec sec-pad" aria-labelledby="h-status">
         <h2 id="h-status" class="section-title mb-2 pt-2">Status</h2>

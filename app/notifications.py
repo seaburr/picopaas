@@ -41,6 +41,7 @@ EVENT_TITLES = {
     "backup_failed": "Backup failed",
     "app_suspended": "App suspended",
     "quota_exceeded": "Storage or database quota reached",
+    "moved_out": "App moved out of Kaisen",
 }
 EVENTS = tuple(EVENT_TITLES)
 # AppEvent.kind -> notification event

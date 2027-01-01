@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import audit, config, log_fetch, resources, image_check, image_history, k8s_manifests, models, projects, reconciler, schemas
 from app.db import get_db
 from app.dependencies import get_active_user, get_kube, get_registry
+from app.kaisen import moving
 from app.providers.base import KubeProvider, Registry
 from app.routers.apps import _app_out
 
@@ -317,6 +318,15 @@ def check_image(
         raise HTTPException(status_code=502, detail="Couldn't reach the registry to check the image. Try again in a moment.")
     db.refresh(app)
     return _app_out(app)
+
+
+@router.get("/{app_id}/moved")
+def moved_from_kaisen(app_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
+    """An app that has moved out of Kaisen: why, and what its owner needs to build an image of their own. 404 for other apps."""
+    out = moving.app_view(db, _get_app_or_404(db, app_id, user))
+    if out is None:
+        raise HTTPException(status_code=404, detail="This app hasn't moved out of Kaisen.")
+    return out
 
 
 @router.get("/{app_id}/image-history", response_model=List[schemas.ImageVersionOut])

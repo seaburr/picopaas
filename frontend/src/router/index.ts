@@ -38,6 +38,7 @@ const router = createRouter({
       props: true,
     },
     { path: '/apps/:id(\\d+)/settings', redirect: (to) => `/apps/${to.params.id}/edit` },
+    { path: '/apps/:id(\\d+)/own-image', component: () => import('../views/AppOwnImageView.vue'), meta: { requiresAuth: true, title: 'Your own image' }, props: true },
     { path: '/projects/:pid(\\d+)/kaisen', component: () => import('../views/KaisenHomeView.vue'), meta: { requiresAuth: true, title: 'Kaisen' }, props: true },
     { path: '/projects/:pid(\\d+)/kaisen/new', component: () => import('../views/KaisenNewView.vue'), meta: { requiresAuth: true, title: 'New build' }, props: true },
     { path: '/projects/:pid(\\d+)/kaisen/settings', component: () => import('../views/KaisenSettingsView.vue'), meta: { requiresAuth: true, title: 'Kaisen settings' }, props: true },

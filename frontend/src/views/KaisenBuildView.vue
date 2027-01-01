@@ -18,10 +18,11 @@ import ForkBuildDialog from '../components/ForkBuildDialog.vue'
 import DeleteAppDialog from '../components/DeleteAppDialog.vue'
 import HostLink from '../components/HostLink.vue'
 import IconButton from '../components/IconButton.vue'
+import ReturnDialog from '../components/ReturnDialog.vue'
 import PreviewBadge from '../components/PreviewBadge.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { ApiError, downloadFile } from '../api/client'
-import { getKaisenSettings, answerInbox, deployBuild, dismissInbox, forkBuild, getBuild, getPushJob, listSnapshots, interruptRun, stopWaitingRun, pushBuild, runBuild, saveBuildOutput, sendFeedback, testBuildOutput } from '../api/kaisen'
+import { getKaisenSettings, answerInbox, deployBuild, dismissInbox, forkBuild, getBuild, getPushJob, listSnapshots, interruptRun, stopWaitingRun, pushBuild, checkBuild, moveOut, returnBuild, runBuild, saveBuildOutput, sendFeedback, testBuildOutput } from '../api/kaisen'
 import { deleteApp, getApp } from '../api/apps'
 import { relTime, useNow } from '../composables/appUi'
 import { stampTitle } from '../utils/format'
@@ -29,7 +30,7 @@ import { blankOutputForm, costHint, fmtUsd, isActive, outputFieldErrors, RESUME_
 import { statusLook } from '../composables/statusTone'
 import { useAuthStore } from '../stores/auth'
 import { useKaisenStore } from '../stores/kaisen'
-import { projectKaisen, projectLabel } from '../utils/paths'
+import { projectKaisen, projectLabel, projectNewApp } from '../utils/paths'
 import { useToastStore } from '../stores/toast'
 import type { App, KaisenBuildDetail, KaisenPushJob, KaisenRunMode, KaisenSettings } from '../types'
 import SuspendedBanner from '../components/SuspendedBanner.vue'
@@ -135,7 +136,7 @@ watch(forkedFrom, async (f) => {
     forkSnapAt.value = null // the notice still reads fine without the time
   }
 }, { immediate: true })
-const forkWhy = computed(() => (projSuspended.value ? SUSPENDED_TITLE : !canRun.value ? 'You can not fork this build.' : ''))
+const forkWhy = computed(() => (projSuspended.value ? SUSPENDED_TITLE : !mayRun.value ? 'You can not fork this build.' : ''))
 const confirmDelete = ref(false)
 const alsoApp = ref(false)
 const deleting = ref(false)
@@ -143,13 +144,17 @@ const deleting = ref(false)
 const buildId = computed(() => Number(props.id))
 const active = computed(() => !!build.value && isActive(build.value.status))
 const { project: buildProject, suspended: projSuspended } = useProjectSuspension(() => build.value?.project_id)
-const canRun = computed(() => !!build.value?.can_run && auth.user?.features?.kaisen !== false && !projSuspended.value)
+// A build that has moved out of Kaisen is read-only, but it can be forked, returned and deleted.
+const moved = computed(() => build.value?.moved ?? null)
+const mayRun = computed(() => !!build.value?.can_run && auth.user?.features?.kaisen !== false && !projSuspended.value)
+const canRun = computed(() => mayRun.value && !moved.value)
 const you = computed(() => build.value?.created_by.id === auth.user?.id)
 const inbox = computed(() => build.value?.inbox ?? [])
 const hasQuestion = computed(() => inbox.value.some((i) => i.kind === 'question' && i.status === 'open'))
 // Why the composer is off. An open question does not lock it: the composer answers the question instead.
 const composerLocked = computed(() => {
   if (projSuspended.value) return SUSPENDED_TITLE
+  if (moved.value) return 'This build has moved out of Kaisen.'
   if (!canRun.value) return hasQuestion.value ? 'You can not answer for this build.' : 'You can not send changes to this build.'
   if (active.value) return 'Kaisen is working. You can send more once this run finishes.'
   return ''
@@ -157,6 +162,7 @@ const composerLocked = computed(() => {
 // What to say when someone tries to attach while the composer is locked.
 const attachLocked = computed(() => {
   if (projSuspended.value) return SUSPENDED_TITLE
+  if (moved.value) return 'This build has moved out of Kaisen.'
   if (!canRun.value) return 'You can not attach files to this build.'
   if (active.value) return 'You can\'t attach files while Kaisen is working. Attach them once this run finishes.'
   return ''
@@ -237,6 +243,7 @@ onMounted(async () => {
   await load()
   if (build.value) loadSettings(build.value.project_id)
   syncPolling()
+  look()
 })
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
@@ -246,8 +253,29 @@ onBeforeUnmount(() => {
 watch(buildId, () => {
   build.value = null
   app.value = null
-  load()
+  load().then(look)
 })
+
+// Somebody may have changed the code on GitHub since Kaisen's last push. Better to hear it now than after writing a request.
+async function look() {
+  if (!canRun.value || active.value || !githubReady.value) return
+  const id = buildId.value
+  try {
+    if ((await checkBuild(id)).moved && id === buildId.value) await load(false)
+  } catch {
+    // the next run or push looks again
+  }
+}
+const confirmMove = ref(false)
+const confirmReturn = ref(false)
+async function doMove() {
+  await act('move', () => moveOut(buildId.value), 'Moved out of Kaisen.')
+  confirmMove.value = false
+}
+async function doReturn() {
+  await act('return', () => returnBuild(buildId.value), 'Back in Kaisen.')
+  confirmReturn.value = false
+}
 
 async function act(kind: string, fn: () => Promise<KaisenBuildDetail>, ok?: string) {
   actionError.value = ''
@@ -261,6 +289,7 @@ async function act(kind: string, fn: () => Promise<KaisenBuildDetail>, ok?: stri
     return b
   } catch (e) {
     actionError.value = e instanceof ApiError ? e.message : 'Something went wrong. Try again.'
+    if (e instanceof ApiError && e.status === 409) load(false) // the build isn't as this page shows it
   } finally {
     busy.value = ''
   }
@@ -507,6 +536,20 @@ async function doDelete() {
           </p>
 
           <p v-if="auth.user?.features?.kaisen === false" class="alert-warn mb-3">Kaisen is turned off on this instance.</p>
+          <section v-if="moved" class="alert-info mb-3" aria-labelledby="h-moved" data-testid="moved">
+            <h2 id="h-moved" class="font-medium">This build has moved out of Kaisen</h2>
+            <p class="mt-1">
+              <template v-if="moved.reason === 'edited'">Its code was changed on GitHub<template v-if="moved.url"> (<a :href="moved.url" target="_blank" rel="noopener noreferrer" class="link">view the change<span class="sr-only">, opens in new tab</span></a>)</template>, and Kaisen's next push would have undone that. </template>
+              <template v-if="moved.app_id"><RouterLink :to="`/apps/${moved.app_id}`" class="link">{{ moved.app_name }}</RouterLink> is an ordinary app now, with the same database and storage.</template>
+              <template v-else>It has no app. <RouterLink :to="projectNewApp(build.project_id) + '?from=image'" class="link">Create one from your own image</RouterLink>.</template>
+              The conversation, restore points and download stay here.
+            </p>
+            <p v-if="moved.stuck" class="mt-1">It can't return to Kaisen: {{ moved.stuck }}</p>
+            <div v-if="mayRun" class="mt-2 flex flex-wrap items-center gap-2">
+              <RouterLink v-if="moved.app_id" :to="`/apps/${moved.app_id}/own-image`" class="btn-secondary btn-sm">Switch to your own image</RouterLink>
+              <button v-if="!moved.stuck" type="button" class="btn-secondary btn-sm" :disabled="busy === 'return'" @click="confirmReturn = true">Return to Kaisen</button>
+            </div>
+          </section>
           <p v-if="actionError" role="alert" class="alert-error mb-3 whitespace-pre-wrap">{{ actionError }}</p>
         </div>
 
@@ -525,7 +568,7 @@ async function doDelete() {
           <details class="disc max-lg:order-first max-lg:border-t max-lg:border-pico-border lg:h-[var(--chat-h)] lg:overflow-y-auto" :open="desktop || railOpen" aria-label="Build details" @toggle="onRailToggle">
             <summary class="text-sm font-semibold max-lg:min-h-[44px] lg:hidden">Build details</summary>
             <div>
-              <details class="disc sec py-1.5" open aria-labelledby="h-live">
+              <details v-if="!moved" class="disc sec py-1.5" open aria-labelledby="h-live">
                 <summary><h2 id="h-live" class="section-title">Live app and preview</h2></summary>
                 <div class="pb-2 pt-1">
                   <template v-if="build.app_id && build.app_hostname">
@@ -584,7 +627,7 @@ async function doDelete() {
                     <div class="flex flex-wrap gap-2">
                       <button type="submit" class="btn-primary" :disabled="!canRun || !outDirty || busy === 'output'">{{ busy === 'output' ? 'Saving…' : 'Save output settings' }}</button>
                       <button v-if="outForm.output_mode === 'github'" type="button" class="btn-secondary" :disabled="!canRun || outDirty || busy === 'test' || !githubReady" @click="testOutput">{{ busy === 'test' ? 'Testing…' : 'Test' }}</button>
-                      <button v-if="githubReady" type="button" class="btn-secondary" :disabled="outDirty || pushRunning || !out?.can_push" @click="push">{{ pushRunning ? 'Pushing…' : 'Push now' }}</button>
+                      <button v-if="githubReady" type="button" class="btn-secondary" :disabled="outDirty || pushRunning || !out?.can_push || !!moved" @click="push">{{ pushRunning ? 'Pushing…' : 'Push now' }}</button>
                       <button type="button" class="btn-secondary" :disabled="busy === 'download'" @click="download">{{ busy === 'download' ? 'Preparing…' : 'Download code (.tar.gz)' }}</button>
                     </div>
                     <div v-if="pushRunning" class="alert-info" role="status">
@@ -601,12 +644,13 @@ async function doDelete() {
                         <span v-if="pushJob.finished_at" class="meta" :title="stampTitle(pushJob.finished_at)">{{ relTime(pushJob.finished_at, now) }}</span>
                       </p>
                     </div>
+                    <p v-else-if="moved?.reason === 'edited'" class="help">Not pushed: the code was changed outside Kaisen.</p>
                     <div v-else-if="pushJob?.status === 'error'" class="alert-error" role="alert">
                       <p class="whitespace-pre-wrap">Push failed: {{ pushJob.message }}</p>
                       <p v-if="pushJob.error_code && NOTHING_CHANGED.includes(pushJob.error_code)" class="mt-1">Nothing changed in your repo.</p>
                       <p v-if="pushJob.error_code" class="meta mt-1">Reason: <span class="mono">{{ pushJob.error_code }}</span></p>
                       <p class="mt-2 flex flex-wrap gap-2">
-                        <button v-if="githubReady" type="button" class="btn-secondary btn-sm" :disabled="outDirty || !out?.can_push" @click="push">Try again</button>
+                        <button v-if="githubReady" type="button" class="btn-secondary btn-sm" :disabled="outDirty || !out?.can_push || !!moved" @click="push">Try again</button>
                         <button v-if="githubReady" type="button" class="btn-secondary btn-sm" :disabled="!canRun || outDirty || busy === 'test'" @click="testOutput">Test connection</button>
                       </p>
                     </div>
@@ -648,6 +692,12 @@ async function doDelete() {
 
               <BuildFiles :build-id="build.id" :files="build.files" />
 
+              <section v-if="!moved" class="sec py-3" aria-labelledby="h-move">
+                <h2 id="h-move" class="section-title">Move out of Kaisen</h2>
+                <p class="mt-2 text-sm text-zinc-300">Go on with the code yourself. The app keeps its address, database and storage, and Kaisen stops changing it.</p>
+                <button type="button" class="btn-secondary btn-sm mt-2" :disabled="!canRun || active" @click="confirmMove = true">Move out of Kaisen</button>
+              </section>
+
               <section class="sec-danger" aria-labelledby="h-del">
                 <h2 id="h-del" class="section-title">Danger zone</h2>
                 <div class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -673,12 +723,23 @@ async function doDelete() {
       @confirm="stopRun"
       @cancel="confirmStop = false"
     />
+    <ConfirmDialog
+      :open="confirmMove"
+      title="Move out of Kaisen?"
+      :message="build?.app_id ? 'The app stays as it is: same address, database, storage and secrets. Kaisen stops changing it, and this build becomes read-only. You can return it until you switch the app to your own image.' : 'This build becomes read-only. You can return it to Kaisen later.'"
+      confirm-label="Move out"
+      :busy="busy === 'move'"
+      busy-label="Moving…"
+      @confirm="doMove"
+      @cancel="confirmMove = false"
+    />
+    <ReturnDialog :open="confirmReturn" :busy="busy === 'return'" @confirm="doReturn" @cancel="confirmReturn = false" />
     <ForkBuildDialog v-if="build" :open="forkOpen" :build-id="build.id" :build-name="build.name" :active="active" :now="now" :preselect="forkSnap" :busy="forking" :error="forkError" @confirm="doFork" @cancel="forkOpen = false" />
     <DeleteAppDialog v-if="confirmOffline" :app="app" :busy="goingOffline" @confirm="takeOffline" @cancel="confirmOffline = false" />
     <ConfirmDialog
       :open="confirmDelete"
       title="Delete build?"
-      message="This removes the build, its files and run history. Spend totals stay in your usage."
+      :message="`This removes the build, its files and run history. Spend totals stay in your usage.${moved?.app_id ? ' The app stays and keeps running.' : ''}`"
       danger
       confirm-label="Delete build"
       :require-text="build?.name"
@@ -687,7 +748,7 @@ async function doDelete() {
       @confirm="doDelete"
       @cancel="confirmDelete = false"
     >
-      <label v-if="build?.app_id" class="mt-3 flex items-center gap-2 text-sm text-zinc-200">
+      <label v-if="build?.app_id && !moved" class="mt-3 flex items-center gap-2 text-sm text-zinc-200">
         <input v-model="alsoApp" type="checkbox" class="check" /> Also delete the app ({{ build.name }})
       </label>
     </ConfirmDialog>

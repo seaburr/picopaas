@@ -71,7 +71,7 @@ def _push_routes(existing_branch=False, pr=None, empty=False):
         ("GET", "/repos/o/r/git/ref/heads/kaisen/s"): ref,
         ("GET", "/repos/o/r/git/ref/heads/feat"): ref,
         ("PUT", "/repos/o/r/contents/README.md"): _j({}),
-        ("GET", f"/repos/o/r/git/commits/{'b' * 40}"): _j({"tree": {"sha": "t0"}}),
+        ("GET", f"/repos/o/r/git/commits/{'b' * 40}"): _j({"message": "Kaisen: s", "tree": {"sha": "t0"}}),
         ("POST", "/repos/o/r/git/blobs"): _j({"sha": "blob1"}),
         ("POST", "/repos/o/r/git/trees"): _j({"sha": "t1"}),
         ("POST", "/repos/o/r/git/commits"): _j({"sha": "c" * 40}),

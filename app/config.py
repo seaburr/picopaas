@@ -654,6 +654,7 @@ KAISEN_DISCUSS_MAX_TURNS = 6  # model calls in a discuss run (a build step gets 
 KAISEN_ANSWER_MAX = 4000
 KAISEN_MAX_BUILDS_PER_PROJECT = int(os.environ.get("KAISEN_MAX_BUILDS_PER_PROJECT", "20"))
 # Restore points (H5): a snapshot of the build's files at each run start, plus one before every restore.
+KAISEN_OUTSIDE_CHECK_SECONDS = 600  # how often an open build page asks GitHub whether the code was changed outside Kaisen
 KAISEN_SNAPSHOTS_KEPT = 5  # per build, oldest pruned
 KAISEN_SNAPSHOT_MAX_BYTES = 6 * 1024 * 1024  # compressed; the build cap (KAISEN_MAX_BUILD_BYTES) always fits, else skipped
 KAISEN_DIFF_FILE_MAX_BYTES = 20 * 1024  # one file's unified diff, then "... diff truncated"

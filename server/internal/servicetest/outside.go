@@ -21,10 +21,15 @@ type Outside struct {
 	asked []map[string]any
 	refs  map[string]string // the newest commit, by repository and branch
 	turns map[string]int    // how often a repository, or a brief, was asked for
+	made  map[string]commit // by repository and hash
 }
 
+type commit struct{ message, tree, parent string }
+
 // NewOutside has no commits yet.
-func NewOutside() *Outside { return &Outside{refs: map[string]string{}, turns: map[string]int{}} }
+func NewOutside() *Outside {
+	return &Outside{refs: map[string]string{}, turns: map[string]int{}, made: map[string]commit{}}
+}
 
 // Asked returns the requests since the last call.
 func (o *Outside) Asked() []map[string]any {
@@ -123,6 +128,10 @@ func (o *Outside) github(w http.ResponseWriter, method, path string, body map[st
 	case "hangup":
 		panic(http.ErrAbortHandler)
 	}
+	change := func(branch, message string) { // by somebody else
+		o.made[repo+" theirs-"+branch] = commit{message, "tree-theirs", o.refs[repo+" "+branch]}
+		o.refs[repo+" "+branch] = "theirs-" + branch
+	}
 	branch, isRef := strings.CutPrefix(rest, "git/ref/heads/")
 	moved, isMove := strings.CutPrefix(rest, "git/refs/heads/")
 	switch {
@@ -142,25 +151,63 @@ func (o *Outside) github(w http.ResponseWriter, method, path string, body map[st
 		}
 		answer(w, 201, map[string]any{})
 	case strings.HasPrefix(rest, "git/commits/"):
-		answer(w, 200, map[string]any{"tree": map[string]any{"sha": "tree-0"}})
+		c := o.made[repo+" "+strings.TrimPrefix(rest, "git/commits/")]
+		if c.tree == "" {
+			c = commit{"Initial commit", "tree-0", ""}
+		}
+		answer(w, 200, map[string]any{"message": c.message, "tree": map[string]any{"sha": c.tree}})
+	case rest == "commits":
+		list := []any{}
+		for at := o.refs[repo+" main"]; at != "" && name != "forgets"; at = o.made[repo+" "+at].parent {
+			list = append(list, map[string]any{"sha": at, "commit": map[string]any{"message": o.made[repo+" "+at].message}})
+		}
+		answer(w, 200, list)
 	case rest == "git/blobs" && name == "large":
 		no(422, "Sorry, your input was too large to process.")
 	case rest == "git/blobs" && name == "refused":
 		no(403, "Resource not accessible by personal access token")
 	case rest == "git/blobs": // named by its content, as in git, so the order of the files doesn't matter
 		answer(w, 201, map[string]any{"sha": fmt.Sprintf("blob-%.12x", sha256.Sum256([]byte(fmt.Sprint(body["content"]))))})
-	case rest == "git/trees", rest == "git/commits":
-		answer(w, 201, map[string]any{"sha": sha(strings.TrimPrefix(rest, "git/"))})
+	case rest == "git/trees":
+		answer(w, 201, map[string]any{"sha": sha("trees")})
+	case rest == "git/commits":
+		at, parent := sha("commits"), ""
+		if all, _ := body["parents"].([]any); len(all) > 0 {
+			parent = fmt.Sprint(all[0])
+		}
+		o.made[repo+" "+at] = commit{fmt.Sprint(body["message"]), fmt.Sprint(body["tree"]), parent}
+		answer(w, 201, map[string]any{"sha": at})
 	case rest == "git/refs" && name == "protected":
 		no(422, "Cannot create ref due to branch protected rules")
 	case isMove && name == "diverged":
 		no(422, "Update is not a fast forward")
 	case rest == "git/refs":
-		o.refs[repo+" "+strings.TrimPrefix(fmt.Sprint(body["ref"]), "refs/heads/")] = fmt.Sprint(body["sha"])
+		at, on := strings.TrimPrefix(fmt.Sprint(body["ref"]), "refs/heads/"), fmt.Sprint(body["sha"])
+		o.refs[repo+" "+at] = on
 		answer(w, 201, map[string]any{})
+		// what people do once the first branch is there
+		first := o.turns[repo+" branches"] == 0
+		o.turns[repo+" branches"]++
+		switch {
+		case !first:
+		case name == "edited":
+			change(at, "Fix a typo")
+		case name == "merged", name == "merged-edited": // squashed, and the branch is gone
+			c := o.made[repo+" "+on]
+			o.made[repo+" squashed"] = commit{"Kaisen (#1)\n\n* " + c.message, c.tree, "commit-0"}
+			o.refs[repo+" main"] = "squashed"
+			delete(o.refs, repo+" "+at)
+			if name == "merged-edited" {
+				change("main", "Fix a typo")
+			}
+		}
 	case isMove:
 		o.refs[repo+" "+moved] = fmt.Sprint(body["sha"])
 		answer(w, 200, map[string]any{})
+		if key := repo + " moves of main"; name == "edited" && moved == "main" && o.turns[key] == 0 {
+			o.turns[key]++
+			change(moved, "Merge a typo")
+		}
 	case rest == "pulls":
 		key := repo + " pull " + fmt.Sprint(body["head"])
 		if o.refs[key] != "" {

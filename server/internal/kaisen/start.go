@@ -366,8 +366,9 @@ func Restore(ctx context.Context, db *store.DB, tx *store.Tx, build int64, files
 
 func each[T any](all ...T) []T { return all }
 
-// Delete takes everything out of a build that belongs to people. What it cost stays, for the bill.
-func Delete(ctx context.Context, tx *store.Tx, build int64, now store.Time) error {
+// Delete takes everything out of a build that belongs to people. What it cost stays, for the bill. So does the bundle while an app
+// needs it: it downloads its code each time it starts. app is that app, or 0, and the bundle goes when the app does.
+func Delete(ctx context.Context, tx *store.Tx, build, app int64, now store.Time) error {
 	const active = "build_id = ? AND status IN ('queued', 'running', 'waiting')"
 	if _, err := tx.ExecContext(ctx, "UPDATE kaisen_builds SET status = 'stopped' WHERE id = ? AND EXISTS (SELECT 1 FROM kaisen_runs WHERE "+active+")", build, build); err != nil {
 		return err
@@ -375,15 +376,19 @@ func Delete(ctx context.Context, tx *store.Tx, build int64, now store.Time) erro
 	if _, err := tx.ExecContext(ctx, "UPDATE kaisen_runs SET status = 'stopped', finished_at = ? WHERE "+active, now, build); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE kaisen_builds SET app_id = NULL, deleted_at = ? WHERE id = ?", now, build); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE kaisen_builds SET app_id = ?, deleted_at = ? WHERE id = ?", sql.NullInt64{Int64: app, Valid: app != 0}, now, build); err != nil {
 		return err
 	}
 	for _, q := range each(store.SQL("UPDATE kaisen_runs SET messages = '[]', pending = NULL WHERE build_id = ?"),
-		"DELETE FROM kaisen_files WHERE build_id = ?", "DELETE FROM kaisen_assets WHERE build_id = ?", "DELETE FROM kaisen_bundles WHERE build_id = ?", // these hold the uploads too
+		"DELETE FROM kaisen_files WHERE build_id = ?", "DELETE FROM kaisen_assets WHERE build_id = ?",
 		"DELETE FROM kaisen_inbox WHERE build_id = ?", "DELETE FROM kaisen_secrets WHERE build_id = ?", "DELETE FROM kaisen_snapshots WHERE build_id = ?") {
 		if _, err := tx.ExecContext(ctx, q, build); err != nil {
 			return err
 		}
 	}
-	return nil
+	if app != 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM kaisen_bundles WHERE build_id = ?", build)
+	return err
 }

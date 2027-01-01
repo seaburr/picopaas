@@ -252,6 +252,11 @@ func (db *DB) RollBack(ctx context.Context, d *Deploy, was string) (ok bool, err
 func Gone(ctx context.Context, q Q, appID int64) error {
 	_, err := q.ExecContext(ctx, "UPDATE apps SET status = 'deleted', status_detail = NULL, platform_subdomain = NULL, custom_domain = NULL, custom_domain_token = NULL, "+
 		"custom_domain_status = NULL, custom_domain_error = NULL, custom_domain_verified_at = NULL WHERE id = ? AND deleted_at IS NOT NULL", appID)
+	if err != nil {
+		return err
+	}
+	// the code of a Kaisen build that was deleted before its app
+	_, err = q.ExecContext(ctx, "DELETE FROM kaisen_bundles WHERE build_id IN (SELECT id FROM kaisen_builds WHERE app_id = ? AND deleted_at IS NOT NULL)", appID)
 	return err
 }
 

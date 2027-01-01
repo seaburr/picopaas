@@ -27,6 +27,7 @@ const BUILD: Record<string, { tone: Tone; label: string }> = {
   done: { tone: 'ok', label: 'Ready' },
   error: { tone: 'err', label: 'Failed' },
   stopped: { tone: 'off', label: 'Stopped' },
+  moved: { tone: 'off', label: 'Moved out' },
 }
 
 export function statusLook(status: string, kind: 'app' | 'build' = 'app'): { tone: Tone; label: string } {

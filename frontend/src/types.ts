@@ -859,6 +859,7 @@ export interface KaisenBuildDetail extends KaisenBuild {
   tests?: KaisenTests | null
   uploads?: KaisenUploadsSummary
   push?: KaisenPushJob | null // newest push job
+  moved?: KaisenMoved | null // set once the build has moved out of Kaisen: it's read-only then
   forked_from?: KaisenForkedFrom | null
   browser_errors?: KaisenBrowserErrors
   foundation?: KaisenFoundation | null // null/absent when the build doesn't use the app foundation
@@ -1004,6 +1005,30 @@ export interface KaisenMembers {
   project_id: number
   can_edit: boolean
   members: KaisenMember[]
+}
+
+export interface KaisenMoved {
+  reason: 'edited' | 'by_hand'
+  message: string | null
+  url: string | null // the change on GitHub
+  app_id: number | null
+  app_name: string | null
+  stuck: string | null // why it can't return
+}
+
+// GET /apps/{id}/moved: an app that Kaisen made and doesn't update any more. build_id is null when the build was deleted or belongs to another project.
+export interface KaisenMovedApp {
+  build_id: number | null
+  build_name: string | null
+  on_runtime: boolean
+  reason: 'edited' | 'by_hand' | null
+  message: string | null
+  url: string | null
+  stuck: string | null
+  repo: string | null
+  branch: string | null
+  health_path: string | null
+  dockerfile: boolean | null
 }
 
 export interface KaisenOutput {

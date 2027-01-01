@@ -3,6 +3,7 @@
 Everything 404s when Kaisen is off (KAISEN_ENABLED and the admin setting kaisen_enabled). Deploys go through the
 platform's own spec path as the build's creator (app/kaisen/deploy.py): no PicoPaaS API key is involved."""
 import hmac
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 from app import audit, config, image_history, models, platform_settings, projects, ratelimit
 from app.db import get_db
 from app.dependencies import get_active_user, get_registry
-from app.kaisen import appfoundation, browsererrors, builder, buildsecrets, secretscan, uploads as kuploads, deploy as deploy_mod, members as kmembers, spendview, export, pushing, packages, reviewing, settings as ksettings, snapshots, testresults, watchdog
+from app.kaisen import appfoundation, browsererrors, builder, buildsecrets, secretscan, uploads as kuploads, deploy as deploy_mod, members as kmembers, moving, spendview, export, pushing, packages, reviewing, settings as ksettings, snapshots, testresults, watchdog
 from app.kaisen.github import GitHubError, RealGitHub
 from app.kaisen.llm import AnthropicClient, ModelError, ModelTimeout
 from app.kaisen.models import (KaisenBuild, KaisenBundle, KaisenEvent, KaisenFile, KaisenInbox, KaisenPush, KaisenRun, KaisenSecret, KaisenSettings, KaisenSnapshot)
@@ -285,14 +286,17 @@ def _attach_improve_events(db: Session, b: KaisenBuild, user: models.User, ids: 
 
 
 def get_build(db: Session, build_id: int, user: models.User, *, include_deleted: bool = False,
-              allow_suspended: bool = False) -> KaisenBuild:
+              allow_suspended: bool = False, allow_moved: bool = False) -> KaisenBuild:
     """The build if the caller is a member of its project; otherwise 404 (no existence leak). Writes to a suspended
-    project are refused (403) unless `allow_suspended` (members may always remove their own uploads)."""
+    project are refused (403) unless `allow_suspended` (members may always remove their own uploads), and to a build that has
+    moved out of Kaisen (409) unless `allow_moved`."""
     b = db.get(KaisenBuild, build_id)
     if b is None or (b.deleted_at is not None and not include_deleted) or projects.get_membership(db, b.project_id, user.id) is None:
         raise HTTPException(status_code=404, detail="We can't find that build.")
     if not allow_suspended:
         projects.forbid_if_suspended(db, db.get(models.Project, b.project_id))  # writes only; reads stay open
+    if b.status == moving.MOVED and not allow_moved and db.info.get("http_method") not in projects.SAFE_METHODS:
+        raise HTTPException(status_code=409, detail=moving.READ_ONLY)
     return b
 
 
@@ -428,6 +432,7 @@ def _detail(db: Session, b: KaisenBuild, request: Request) -> dict:
                   "month_usd": round(builder.spend_month(db, b.project_id), 6),
                   "last30_usd": round(builder.spend_last30(db, b.project_id), 6)},
         "output": ksettings.describe_output(b, rs),
+        "moved": moving.view(db, b),
         "push": pushing.view(pushing.latest(db, b.id)),  # newest GitHub push job (null if none): status running|done|error
         "tests": _tests_view(b, sec),
         "secrets": buildsecrets.describe(db, b.id),
@@ -563,7 +568,7 @@ def read_build(build_id: int, request: Request, db: Session = Depends(get_db),
 @router.delete("/kaisen/builds/{build_id}", status_code=204)
 def delete_build(build_id: int, delete_app: bool = False, db: Session = Depends(get_db),
                  user: models.User = Depends(get_active_user)):
-    b = get_build(db, build_id, user)
+    b = get_build(db, build_id, user, allow_moved=True)
     app = deploy_mod.live_app(db, b)
     if app is not None and delete_app and app.status == "suspended":
         raise HTTPException(status_code=403, detail="This app is suspended by an administrator, so it can't be deleted here. "
@@ -574,7 +579,8 @@ def delete_build(build_id: int, delete_app: bool = False, db: Session = Depends(
             builder.set_status(db, r, "stopped")
         r.messages, r.pending = [], None
     db.query(KaisenFile).filter(KaisenFile.build_id == b.id).delete()
-    kuploads.purge_build(db, b.id)  # uploaded bytes and every bundle that holds them
+    kept = moving.app_of(db, b) if app is None or not delete_app else None
+    kuploads.purge_build(db, b.id, bundles=kept is None)  # an app that stays downloads its bundle each time it starts
     db.query(KaisenInbox).filter(KaisenInbox.build_id == b.id).delete()
     db.query(KaisenSecret).filter(KaisenSecret.build_id == b.id).delete()
     db.query(KaisenSnapshot).filter(KaisenSnapshot.build_id == b.id).delete()
@@ -582,7 +588,7 @@ def delete_build(build_id: int, delete_app: bool = False, db: Session = Depends(
         app.kaisen_build_id = None
         if delete_app:
             app.deleted_at = datetime.now(timezone.utc)
-    b.app_id, b.deleted_at = None, now
+    b.app_id, b.deleted_at = (kept.id if kept is not None else None), now  # the bundle goes when that app does
     db.commit()
     audit.record(db, user, "kaisen.build_delete", "kaisen_build", build_id,
                  f"delete_app={bool(app is not None and delete_app)}")
@@ -621,10 +627,63 @@ def put_instructions(build_id: int, payload: InstructionsIn, db: Session = Depen
     return _instructions_view(db, b)
 
 
+_looked: dict[int, float] = {}  # build id -> when its branch was looked at, per process
+
+
+@router.post("/kaisen/builds/{build_id}/check")
+def check_build(build_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_active_user),
+                github_factory=Depends(get_github_factory)):
+    """An open build page asks whether the code was changed outside Kaisen, which moves the build out. GitHub is asked at most once
+    every 10 minutes per build."""
+    b = get_build(db, build_id, user, allow_moved=True)
+    now = time.monotonic()
+    if b.status not in (*builder.ACTIVE, moving.MOVED) and now - _looked.get(b.id, -config.KAISEN_OUTSIDE_CHECK_SECONDS) >= config.KAISEN_OUTSIDE_CHECK_SECONDS:
+        if len(_looked) > 10000:
+            _looked.clear()
+        _looked[b.id] = now
+        pushing.edited_outside(db, b, user.id, github_factory)
+    return {"moved": b.status == moving.MOVED}
+
+
+@router.post("/kaisen/builds/{build_id}/move-out")
+def move_out(build_id: int, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
+    """Move the build out of Kaisen: it becomes read-only, and its app an ordinary one that keeps everything it has."""
+    b = get_build(db, build_id, user)
+    try:
+        moving.move_out(db, b.id, b.project_id)
+    except moving.NotNow as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    audit.record(db, user, "kaisen.move_out", "kaisen_build", b.id, f"app={b.app_id or 0}")
+    return _detail(db, b, request)
+
+
+@router.post("/kaisen/builds/{build_id}/return")
+def return_build(build_id: int, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_active_user),
+                 github_factory=Depends(get_github_factory)):
+    """Take a build that moved out back into Kaisen, which goes on from its own copy of the code. If the branch has changes from
+    outside, the build pushes to a new one from now on. 409 once the app has had an image of its own."""
+    b = get_build(db, build_id, user, allow_moved=True)
+    try:
+        branch = pushing.branch_to_return_to(db, b, github_factory) if b.status == moving.MOVED else None
+        moving.come_back(db, b.id, b.project_id, branch)
+    except (moving.NotNow, GitHubError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    audit.record(db, user, "kaisen.return", "kaisen_build", b.id, f"branch={branch or ''}")
+    return _detail(db, b, request)
+
+
+def _refuse_edited_outside(db: Session, b: KaisenBuild, user: models.User, github_factory) -> None:
+    """409 before anything is spent, if the next push would undo changes that somebody made outside Kaisen. The build moves out."""
+    if why := pushing.edited_outside(db, b, user.id, github_factory):
+        raise HTTPException(status_code=409, detail=why)
+
+
 @router.post("/kaisen/builds/{build_id}/run")
-def run_build(build_id: int, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
+def run_build(build_id: int, request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_active_user),
+              github_factory=Depends(get_github_factory)):
     b = get_build(db, build_id, user)
     _require_key(db, b)
+    _refuse_edited_outside(db, b, user, github_factory)
     projects.lock_project(db, b.project_id)
     run, msg = builder.start_build(db, b, user.id)
     if run is None:
@@ -685,7 +744,7 @@ def fork_build(build_id: int, payload: ForkIn, request: Request, db: Session = D
     """A new idle build in the same project with the source's brief and files (its current ones, or a restore point's).
     Copies no runs, inbox, spend, app, restore points, secret values, uploads, GitHub output settings or test results.
     No model call, no spend; the fork gets its own app only when it is deployed."""
-    src = get_build(db, build_id, user)
+    src = get_build(db, build_id, user, allow_moved=True)
     _refuse_credential(db, user, "name", payload.name, src.id)
     snap_files = None
     if payload.snapshot_id is not None:
@@ -725,7 +784,7 @@ class FeedbackIn(TextIn):
 
 @router.post("/kaisen/builds/{build_id}/feedback")
 def feedback(build_id: int, payload: FeedbackIn, request: Request, db: Session = Depends(get_db),
-             user: models.User = Depends(get_active_user)):
+             user: models.User = Depends(get_active_user), github_factory=Depends(get_github_factory)):
     b = get_build(db, build_id, user)
     _refuse_credential(db, user, "feedback", payload.text, b.id)
     if len(payload.text) > config.KAISEN_FEEDBACK_MAX:
@@ -739,6 +798,7 @@ def feedback(build_id: int, payload: FeedbackIn, request: Request, db: Session =
         db.commit()
         audit.record(db, user, "kaisen.run", "kaisen_build", b.id, f"run={run.id} kind=feedback mode=discuss")
         return _detail(db, b, request)
+    _refuse_edited_outside(db, b, user, github_factory)
     if builder.latest_run(db, b.id, build_only=True) is None and not (b.forked_from_id is not None and _has_files(db, b.id)):
         raise HTTPException(status_code=409, detail="Run the build first, then ask for changes.")  # a fork with files may skip this
     projects.lock_project(db, b.project_id)
@@ -917,7 +977,8 @@ def download(build_id: int, db: Session = Depends(get_db), user: models.User = D
 def push(build_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_active_user),
          github_factory=Depends(get_github_factory), runner=Depends(get_push_runner)):
     """Start a push and return at once (202 + the push job); poll GET .../push/{push_id}. A push already running
-    for the build is returned instead of starting a second one."""
+    for the build is returned instead of starting a second one. If it would undo changes that were made outside
+    Kaisen, it ends with the error `edited_outside`, and the build moves out of Kaisen."""
     b = get_build(db, build_id, user)
     rs = ksettings.load_for_build(db, b)
     out = ksettings.output_for(b, rs)

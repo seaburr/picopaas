@@ -45,6 +45,7 @@ MASKS = [
     (re.compile(r"pp_dh_[0-9a-f]+"), "<hook prefix>"),
     (re.compile(r"whsec_[\w-]+"), "<signing secret>"),
     (re.compile(r'(KAISEN_BUNDLE_SHA256","undecryptable":false,"value":")[0-9a-f]{64}'), r"\1<hash>"),  # each compresses in its own way
+    (re.compile(r'(KAISEN_BUNDLE_SHA256","value":")[0-9a-f]{64}'), r"\1<hash>"),
     (re.compile(r"/invite/[\w-]{43}"), "/invite/<random>"),
     (re.compile(r'("slug":"[a-z0-9-]*-)[0-9a-f]{4}"'), r'\1<random>"'),
     (re.compile(r"\b[a-z]{3,}-[a-z]{3,}-[a-z0-9]{7}\b"), "<hostname>"),
@@ -244,6 +245,8 @@ def steps():
                  ("POST", "/nope"), ("PUT", "/api/keys/5"), ("GET", "/api/keys/"), ("GET", "/dashboard"), ("GET", "/"), ("GET", "/static/nope.js"),
                  ("GET", "/static/../app/config.py"), ("GET", "/static/%2e%2e/app/config.py"), ("GET", "/static/icon-32.png"), ("POST", "/static/icon-32.png")]:
         yield f"{m} {p}", m, p, None, None, None
+    for p in ("/healthz", "/auth/me", "/apps", "/projects", "/auth/login", "/nope", "/apps/nope", "/static/icon-32.png", "/static/nope.js", "/openapi.json", "/"):
+        yield f"HEAD {p}", "HEAD", p, None, None, None
     for h in [{"Accept": "text/html"}, {"Accept": "text/html", "Sec-Fetch-Mode": "cors"}, {"Accept": "*/*", "Sec-Fetch-Mode": "navigate"},
               {"Accept": "application/json, text/html", "Sec-Fetch-Mode": "navigate"}]:
         yield f"navigation {h}", "GET", "/auth/me", None, h, None
@@ -1863,6 +1866,31 @@ def kaisen_steps():
             yield f"push to {repo} again", "POST", K + "/{{b}}/push", None, B, None
         yield f"push to {repo}: id", "ID", last, None, None, "sql:push"
         yield f"push to {repo}: how it went", "GET", K + "/{{b}}/push/{{push}}", None, A, None
+    for repo, place, what in (("edited", None, "check"), ("merged", None, "run"), ("merged-edited", None, "push"), ("edited", "main", "run"), ("edited", "feature/mine", "feedback")):
+        at = f"{repo} {place}"  # others changed what Kaisen had pushed
+        rest = sql(f"{at}: no run", "UPDATE kaisen_runs SET status = 'done' WHERE build_id = {{b}} AND status = 'queued'"), sql(
+            f"{at}: nor a build", "UPDATE kaisen_builds SET status = 'done' WHERE id = {{b}} AND status = 'queued'")
+        yield from rest
+        yield f"{at}: output", "PUT", K + "/{{b}}/output", to(repo, branch=place, open_pr=True), B, None
+        yield f"{at}: push", "POST", K + "/{{b}}/push", None, B, None
+        yield f"{at}: {what}", "POST", K + "/{{b}}/" + what, {"text": "more"} if what == "feedback" else None, B, None
+        yield f"{at}: build", "GET", K + "/{{b}}", None, A, None
+        yield from rest
+        yield f"{at}: check", "POST", K + "/{{b}}/check", None, B, None
+        yield f"{at}: in the list", "GET", K + "?project_id={{kai}}", None, B, None
+        for path, body in (("run", None), ("feedback", {"text": "why?", "mode": "discuss"}), ("push", None), ("deploy", None), ("output/test", None), ("move-out", None)):
+            yield f"{at}: no {path}", "POST", K + "/{{b}}/" + path, body, B, None
+            yield from rest
+        yield f"{at}: no output", "PUT", K + "/{{b}}/output", to(repo), B, None
+        yield f"{at}: no upload goes", "DELETE", K + "/{{b}}/uploads/1", None, B, None
+        if (repo, place) == ("edited", None):
+            yield f"{at}: its app had another image", "POST", K + "/{{b}}/return", None, B, None
+            yield sql(f"{at}: it never ran", "DELETE FROM app_image_history WHERE app_id = (SELECT app_id FROM kaisen_builds WHERE id = {{b}})")
+            yield sql(f"{at}: Kaisen's image", "UPDATE apps SET image = 'reg.example.com/kaisen-runtime:0' WHERE id = (SELECT app_id FROM kaisen_builds WHERE id = {{b}})")
+        for who, h in (("nobody", None), ("somebody else", O), ("a member", A), ("again", A)):
+            yield f"{at}: {who} returns it", "POST", K + "/{{b}}/return", None, h, None
+        yield f"{at}: push there", "POST", K + "/{{b}}/push", None, B, None
+        yield f"{at}: output now", "GET", K + "/{{b}}/output", None, B, None
     for i, more in enumerate([{"open_pr": True}, {"open_pr": True}, {"branch": "main", "open_pr": True}, {"branch": "feature/tea", "open_pr": True}, {"branch": "feature/tea"}, {"auth": "project"}]):
         yield f"push with {more}: output {i}", "PUT", K + "/{{b}}/output", to("app", **more), B, None
         yield f"push with {more} {i}", "POST", K + "/{{b}}/push", None, B, None
@@ -2003,6 +2031,26 @@ def kaisen_steps():
     yield "deploy the page", "POST", K + "/{{page}}/deploy", None, B, None
     yield "the page's app id", "ID", "SELECT app_id FROM kaisen_builds WHERE id = {{page}}", None, None, "sql:pageapp"
     yield "the page's app", "GET", "/apps/{{pageapp}}", None, B, None
+    yield "not moved yet", "GET", "/apps/{{pageapp}}/moved", None, B, None
+    for who, h in (("nobody", None), ("another", {"Cookie": "{{three}}"}), ("a member", A), ("again", B)):
+        yield f"{who} moves the page out", "POST", K + "/{{page}}/move-out", None, h, None
+    yield "the page has moved", "GET", K + "/{{page}}", None, B, None
+    yield "the app has too", "GET", "/apps/{{pageapp}}", None, B, None
+    for who, h in (("nobody", None), ("another", {"Cookie": "{{three}}"}), ("a member", B)):
+        yield f"{who} asks why", "GET", "/apps/{{pageapp}}/moved", None, h, None
+    yield "it can't be deployed", "POST", K + "/{{page}}/deploy", None, B, None
+    yield "the page returns", "POST", K + "/{{page}}/return", None, B, None
+    yield "and can be deployed", "POST", K + "/{{page}}/deploy", None, B, None
+    yield "it moves again", "POST", K + "/{{page}}/move-out", None, B, None
+    yield "its own image", "PATCH", "/apps/{{pageapp}}", {"image": "nginxinc/nginx-unprivileged:1.27"}, B, None
+    yield "what its env has now", "GET", "/apps/{{pageapp}}", None, B, None
+    yield "its own image stays", "POST", K + "/{{page}}/return", None, B, None
+    yield "why it can't", "GET", "/apps/{{pageapp}}/moved", None, B, None
+    yield "a fork is fine", "POST", K + "/{{page}}/fork", {"name": "Page two"}, B, None
+    yield "the page's build goes", "DELETE", K + "/{{page}}", None, B, None
+    yield "its app stays", "GET", "/apps/{{pageapp}}", None, B, None
+    yield "and knows where it came from", "GET", "/apps/{{pageapp}}/moved", None, B, None
+    yield "its bundles", "ID", "SELECT COUNT(*) FROM kaisen_bundles WHERE build_id = {{page}}", None, None, "sql:bundles"
     yield sql("room for one more", aside + " AND id NOT IN ({{dep}}, {{page}})")
     yield "a build with a taken name", "POST", K, {"project_id": "{{kai}}", "name": "Page", "brief": "Page.", "start": False}, B, "json:clash:id"
     yield from has("index.html", "x", "{{clash}}")

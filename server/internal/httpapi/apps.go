@@ -353,8 +353,8 @@ func (s *Server) deleteApp(r *request, a *store.App) (*response, error) {
 		if _, err := tx.ExecContext(ctx, "UPDATE apps SET deleted_at = ? WHERE id = ?", store.Now(), a.ID); err != nil {
 			return err
 		}
-		// the Kaisen build it came from keeps its files
-		_, err := tx.ExecContext(ctx, "UPDATE kaisen_builds SET app_id = NULL WHERE id = ? AND app_id = ?", a.BuildID, a.ID)
+		// the Kaisen build it came from keeps its files, also when the app had moved out
+		_, err := tx.ExecContext(ctx, "UPDATE kaisen_builds SET app_id = NULL WHERE app_id = ? AND deleted_at IS NULL", a.ID)
 		return err
 	}); err != nil {
 		return nil, err

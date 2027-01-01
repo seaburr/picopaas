@@ -401,11 +401,13 @@ def test_repo_and_branch_dot_segments_are_rejected(team):
 
 
 @pytest.mark.parametrize("delete_app", [False, True])
-def test_delete_build_optionally_deletes_app(team, delete_app):
+def test_delete_build_optionally_deletes_app(team, client, delete_app):
     _, a, b, c, pid = team
     bid = _new_build(a, pid)
     app_id = _deploy(a, bid).json()["app"]["id"]
+    code = _bundle_url(a, app_id)[0]
     assert a.delete(f"/kaisen/builds/{bid}", params={"delete_app": delete_app}).status_code == 204
+    assert client.get(code).status_code == (404 if delete_app else 200)  # an app that stays downloads its code at each start
     s = db()
     s.expire_all()
     app = s.get(models.App, app_id)
@@ -413,7 +415,7 @@ def test_delete_build_optionally_deletes_app(team, delete_app):
     assert a.get(f"/kaisen/builds/{bid}").status_code == 404
     assert a.get("/kaisen/builds", params={"project_id": pid}).json() == []
     from app.kaisen.models import KaisenBundle, KaisenFile
-    assert s.query(KaisenFile).filter_by(build_id=bid).count() == 0 and s.query(KaisenBundle).filter_by(build_id=bid).count() == 0
+    assert s.query(KaisenFile).filter_by(build_id=bid).count() == 0 and s.query(KaisenBundle).filter_by(build_id=bid).count() == (0 if delete_app else 1)
     assert _audit("kaisen.build_delete")[-1].detail == f"delete_app={delete_app}"
 
 

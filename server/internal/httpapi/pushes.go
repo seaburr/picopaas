@@ -74,12 +74,12 @@ func (s *Server) pushBuild(r *request, b ownBuild) (*response, error) {
 	}
 	if isNew {
 		s.onBuildAudit(r, "kaisen.push", b, fmt.Sprintf("repo=%s push=%d", b.Output.Repo, p.ID))
-		id, own := p.ID, *b.Build
+		id, user, own := p.ID, r.user.ID, *b.Build
 		s.later(func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pushTime)
 			defer cancel()
 			went, err := kaisen.PushFiles(ctx, s.db, s.github, &own, token, hide)
-			if err := kaisen.EndPush(context.WithoutCancel(ctx), s.db, own.ID, id, went, err, hide); err != nil {
+			if err := kaisen.EndPush(context.WithoutCancel(ctx), s.db, &own, id, user, went, err, hide); err != nil {
 				slog.Error("kaisen push failed", "push", id, "err", err)
 			}
 		})

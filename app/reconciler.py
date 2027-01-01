@@ -747,6 +747,8 @@ def delete_app(
     models.release_unique_hosts(app)
     app.status = "deleted"
     app.status_detail = None
+    from app.kaisen import uploads as kaisen_uploads  # late: it imports the routers' side of the app
+    kaisen_uploads.purge_bundles_of_app(session, app.id)
     session.commit()
 
 

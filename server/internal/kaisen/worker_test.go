@@ -771,8 +771,15 @@ func TestPublicRegistries(t *testing.T) {
 }
 
 type hub struct {
-	pushed []Commit
-	err    error
+	pushed  []Commit
+	err     error
+	outside error
+}
+
+func (h *hub) CheckOutside(context.Context, string, Commit) error { return h.outside }
+
+func (h *hub) FreeBranch(_ context.Context, _ string, c Commit) (string, error) {
+	return c.target() + "-2", nil
 }
 
 func (*hub) CheckRepo(context.Context, string, string) (string, error) { return "", nil }
@@ -932,6 +939,14 @@ func TestWholeRun(t *testing.T) {
 	}
 	if s := b.told("push"); err != nil || !strings.Contains(s, "Automatic push failed: no such repository.") {
 		t.Error(err, s)
+	}
+	h.err = editedOutside("a/b", "kaisen/x", "c1")
+	if err := b.pushAfter(t.Context(), 1, o); err != nil {
+		t.Fatal(err)
+	}
+	p, err := LatestPush(t.Context(), b.DB, 1, time.Now())
+	if s := b.told("push"); err != nil || p == nil || p.Code.String != EditedOutside || p.URL.String != "https://github.com/a/b/commit/c1" || !strings.Contains(s, "Not pushed. The code on the branch kaisen/x was changed outside Kaisen, and Kaisen's next push would undo those changes. So the build has moved out of Kaisen.") {
+		t.Errorf("%v %+v %s", err, p, s)
 	}
 }
 

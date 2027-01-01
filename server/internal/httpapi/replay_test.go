@@ -43,6 +43,7 @@ var masks = []struct {
 	{regexp.MustCompile(`expires=[^;]+`), "expires=<time>"},
 	{regexp.MustCompile(`"(token|temporary_password|challenge_token)":"[\w-]{16,}"`), `"$1":"<random>"`},
 	{regexp.MustCompile(`(KAISEN_BUNDLE_SHA256","undecryptable":false,"value":")[0-9a-f]{64}`), "${1}<hash>"},
+	{regexp.MustCompile(`(KAISEN_BUNDLE_SHA256","value":")[0-9a-f]{64}`), "${1}<hash>"},
 	{regexp.MustCompile(`pp_dh_[0-9a-f]{64}`), "<hook>"},
 	{regexp.MustCompile(`pp_dh_[0-9a-f]+`), "<hook prefix>"},
 	{regexp.MustCompile(`whsec_[\w-]+`), "<signing secret>"},
@@ -143,6 +144,9 @@ func TestReplay(t *testing.T) {
 			continue
 		}
 		w := c.replay(st, fill)
+		if st.Method == "HEAD" {
+			w.Body.Reset() // net/http doesn't send it
+		}
 		if w.Code < 300 || strings.HasPrefix(st.Save, "etag:") {
 			remember(vars, st.Save, w)
 		}

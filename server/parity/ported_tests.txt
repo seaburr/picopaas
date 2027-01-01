@@ -83,6 +83,7 @@ tests/test_kaisen_improve_brief.py
 tests/test_kaisen_instructions.py
 tests/test_kaisen_jobs.py
 tests/test_kaisen_models_56.py
+tests/test_kaisen_moving_out.py
 tests/test_kaisen_packages.py
 tests/test_kaisen_packages_requested.py
 tests/test_kaisen_plan_first.py

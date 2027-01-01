@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/seaburr/picopaas/server/internal/kaisen"
@@ -77,7 +78,25 @@ func (s *Server) build(r *request, id int64) (ownBuild, error) {
 	if err != nil {
 		return b, err
 	}
-	return b, r.writable(&b.in.Project, b.in.Role == "owner")
+	if err := r.writable(&b.in.Project, b.in.Role == "owner"); err != nil {
+		return b, err
+	}
+	return b, r.inKaisen(b)
+}
+
+// inKaisen refuses a write to a build that has moved out of Kaisen, but for the routes that movedToo marks.
+func (r *request) inKaisen(b ownBuild) error {
+	if b.Status == kaisen.Moved && !r.movedToo && !safeMethod(r.Method) {
+		return fail(409, kaisen.ReadOnly)
+	}
+	return nil
+}
+
+func movedToo(fn func(*Server, *request) (*response, error)) func(*Server, *request) (*response, error) {
+	return func(s *Server, r *request) (*response, error) {
+		r.movedToo = true
+		return fn(s, r)
+	}
 }
 
 // ownBuild is the build of a request, and the caller's place in its project.
@@ -577,7 +596,15 @@ func (s *Server) deleteBuild(r *request) (*response, error) {
 				return err
 			}
 		}
-		return kaisen.Delete(ctx, tx, b.ID, now)
+		stays, err := b.LeftBehind(ctx, tx) // it may be an ordinary app by now
+		if err != nil {
+			return err
+		}
+		kept := int64(0)
+		if stays != nil {
+			kept = stays.ID
+		}
+		return kaisen.Delete(ctx, tx, b.ID, kept, now)
 	}); err != nil {
 		return nil, err
 	}
@@ -598,6 +625,100 @@ func (s *Server) needKey(ctx context.Context, b ownBuild) error {
 	return err
 }
 
+// unedited refuses a run before it costs anything, if the next push would undo changes that somebody made outside Kaisen. The
+// build then moves out.
+func (s *Server) unedited(r *request, b ownBuild) error {
+	ctx := r.Context()
+	set, err := s.kaisenSettingsOf(ctx, s.db, &b.in.Project)
+	if err != nil {
+		return err
+	}
+	why, err := kaisen.Edited(ctx, s.db, s.github, b.Build, b.Output.TokenFor(set, s.secrets), r.user.ID)
+	if err == nil && why != "" {
+		return fail(409, why)
+	}
+	return err
+}
+
+const lookEvery = 10 * time.Minute
+
+// checkBuild is for an open build page, which asks whether the code was changed outside Kaisen. That moves the build out. GitHub is
+// asked only now and then.
+func (s *Server) checkBuild(r *request, b ownBuild) (*response, error) {
+	idle := b.Status != kaisen.Moved && b.Status != "queued" && b.Status != "running" && b.Status != "waiting"
+	if idle && s.looked.due(b.ID, time.Now()) {
+		var no *Error
+		if err := s.unedited(r, b); errors.As(err, &no) && no.Status == 409 {
+			now, err := kaisen.BuildByID(r.Context(), s.db, b.ID)
+			if err != nil {
+				return nil, err
+			}
+			b.Status = now.Status
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	return &response{status: 200, value: pyjson.Obj{{K: "moved", V: b.Status == kaisen.Moved}}}, nil
+}
+
+// looks remembers when each build's branch was looked at.
+type looks struct {
+	mu sync.Mutex
+	at map[int64]time.Time
+}
+
+func (l *looks) due(build int64, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if at, ok := l.at[build]; ok && now.Sub(at) < lookEvery {
+		return false
+	}
+	if l.at == nil || len(l.at) > 10000 {
+		l.at = map[int64]time.Time{}
+	}
+	l.at[build] = now
+	return true
+}
+
+func (s *Server) moveOut(r *request, b ownBuild) (*response, error) {
+	if _, err := kaisen.MoveOut(r.Context(), s.db, b.ID, b.ProjectID, ""); err != nil {
+		return nil, refused(err, 409)
+	}
+	s.onBuildAudit(r, "kaisen.move_out", b, fmt.Sprintf("app=%d", b.AppID.Int64))
+	return s.buildNow(r, b.ID, 200)
+}
+
+// returnBuild takes a build that moved out back into Kaisen.
+func (s *Server) returnBuild(r *request, b ownBuild) (*response, error) {
+	ctx, branch := r.Context(), ""
+	if b.Status == kaisen.Moved {
+		set, err := s.kaisenSettingsOf(ctx, s.db, &b.in.Project)
+		if err == nil {
+			branch, err = kaisen.BranchToReturnTo(ctx, s.db, s.github, b.Build, b.Output.TokenFor(set, s.secrets))
+		}
+		var no *kaisen.GitHubError
+		if errors.As(err, &no) {
+			return nil, fail(409, no.Text)
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	if err := kaisen.ComeBack(ctx, s.db, s.cfg, b.ID, b.ProjectID, branch); err != nil {
+		return nil, refused(err, 409)
+	}
+	s.onBuildAudit(r, "kaisen.return", b, "branch="+branch)
+	return s.buildNow(r, b.ID, 200)
+}
+
+// movedApp tells the page of an app that has moved out of Kaisen why, and what its owner needs to build an image of their own.
+func (s *Server) movedApp(r *request, a *store.App) (*response, error) {
+	out, err := kaisen.AppExitView(r.Context(), s.db, s.cfg, a)
+	if err == nil && out == nil {
+		return nil, fail(404, "This app hasn't moved out of Kaisen.")
+	}
+	return &response{status: 200, value: out}, err
+}
+
 func (s *Server) starter(r *request, tx *store.Tx, b ownBuild) *kaisen.Starter {
 	return &kaisen.Starter{DB: s.db, Tx: tx, Build: b.Build, Project: &b.in.Project, User: r.user.ID, Now: time.Now()}
 }
@@ -605,6 +726,9 @@ func (s *Server) starter(r *request, tx *store.Tx, b ownBuild) *kaisen.Starter {
 func (s *Server) runBuild(r *request, b ownBuild) (*response, error) {
 	ctx := r.Context()
 	if err := s.needKey(ctx, b); err != nil {
+		return nil, err
+	}
+	if err := s.unedited(r, b); err != nil {
 		return nil, err
 	}
 	var run int64
@@ -780,6 +904,11 @@ func (s *Server) giveFeedback(r *request) (*response, error) {
 	ctx := r.Context()
 	if err := s.needKey(ctx, b); err != nil {
 		return nil, err
+	}
+	if mode != "discuss" {
+		if err := s.unedited(r, b); err != nil {
+			return nil, err
+		}
 	}
 	var run int64
 	if err := s.lockBuild(ctx, b, func(tx *store.Tx) error {

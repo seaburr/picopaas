@@ -153,8 +153,12 @@ def _outside(app, service, method, args):
         if method == "push":
             c = args[0]
             files = [(f["Path"], base64.b64decode(f["Data"] or "")) for f in c["Files"]]
-            r = fake.push(c["Repo"], [(p, d if p.startswith("uploads/") else d.decode()) for p, d in files], c["Slug"], c["Branch"] or None, c["Message"], c["OpenPR"])
-            return {"URL": r.url, "PR": r.pr_url or "", "Seeded": r.seeded}
+            r = fake.push(c["Repo"], [(p, d if p.startswith("uploads/") else d.decode()) for p, d in files], c["Slug"], c["Branch"] or None, c["Message"], c["OpenPR"], c["Build"], c["Known"])
+            return {"Branch": r.branch, "URL": r.url, "PR": r.pr_url or "", "Seeded": r.seeded}
+        if method == "check_outside":
+            return fake.check_outside(args[0]["Repo"], args[0]["Slug"], args[0]["Branch"] or None, args[0]["Build"]) or {}
+        if method == "free_branch":
+            return {"Said": fake.free_branch(args[0]["Repo"], args[0]["Slug"], args[0]["Branch"] or None)}
         if method == "create":
             r = fake.create(**json.loads(args[0]))
             u = r.usage
@@ -163,7 +167,7 @@ def _outside(app, service, method, args):
                 "CacheRead": u.get("cache_read_input_tokens", 0), "Searches": u.get("web_search_requests", 0)}}
         return {"Said": getattr(fake, method)(*args)}
     except GitHubError as e:
-        return {"Refused": str(e), "Code": e.code, "Status": e.status or 0}
+        return {"Refused": str(e), "Code": e.code, "Status": e.status or 0, "Link": e.url or ""}
     except ModelError as e:
         return {"Refused": str(e)}
     except ModelTimeout:

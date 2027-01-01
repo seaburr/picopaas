@@ -14,7 +14,7 @@ from sqlalchemy import delete, select, text, update
 
 from app import config, db as appdb
 from . import browsererrors, builder, deploy as deploy_mod, httptool, pkgindex, pushing, testresults, watchdog
-from .github import GitHubError, RealGitHub
+from .github import EDITED_OUTSIDE, GitHubError, RealGitHub
 from .llm import AnthropicClient, ModelError
 from .models import KaisenBuild, KaisenEvent, KaisenInbox, KaisenRun
 from .paths import ToolError
@@ -213,13 +213,15 @@ def push_on_finish(S, run_id, gh_factory) -> None:
         b = s.get(KaisenBuild, run.build_id)
         rs = load_for_build(s, b)
         out = output_for(b, rs)
-        if not (out.push_enabled and out.push_on_finish) or builder.stop_reason(s, run):
+        if not (out.push_enabled and out.push_on_finish) or b.status == "moved" or builder.stop_reason(s, run):
             return
         try:
             msg = pushing.push_build(s, b, out, gh_factory)
         except GitHubError as e:
-            msg = redact(f"Automatic push failed: {e}. Fix the build's Output settings, then press Push on the build page.",
-                         rs.secret_values())
+            msg = f"Automatic push failed: {e}. Fix the build's Output settings, then press Push on the build page."
+            if e.code == EDITED_OUTSIDE:
+                msg = f"Not pushed. {pushing.gone(s, b, run.started_by, e)}"
+            msg = redact(msg, rs.secret_values())
         s.add(KaisenInbox(build_id=b.id, run_id=run_id, kind="push", text=msg))
         s.commit()
 

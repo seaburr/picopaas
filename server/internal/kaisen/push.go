@@ -47,13 +47,28 @@ func StartPush(ctx context.Context, db *store.DB, tx *store.Tx, build, user int6
 	return p, true, err
 }
 
+// commit is what a push of the build sends, but for the files.
+func (b *Build) commit(ctx context.Context, q store.Q) (Commit, error) {
+	c := Commit{Repo: b.Output.Repo, Slug: b.Slug, Branch: b.Output.Branch, Message: "Kaisen: " + b.Name, OpenPR: b.Output.OpenPR, Build: b.ID}
+	said := "Pushed to " + branchURL(c.Repo, c.target()) // the inbox has every push, the automatic ones too
+	texts, err := store.List(ctx, q, func(s *string) []any { return []any{s} }, "SELECT text FROM kaisen_inbox WHERE build_id = ? AND kind = 'push'", b.ID)
+	c.Known = slices.ContainsFunc(texts, func(s *string) bool {
+		rest, ok := strings.CutPrefix(*s, said)
+		return ok && (rest == "" || strings.HasPrefix(rest, " (") || strings.HasPrefix(rest, ". "))
+	})
+	return c, err
+}
+
 // PushFiles sends a build's files to the repository in its output settings. Without any it returns nil.
 func PushFiles(ctx context.Context, q store.Q, hub GitHub, b *Build, token string, hide *Mask) (*Pushed, error) {
 	files, err := Files(ctx, q, b.ID)
 	if err != nil {
 		return nil, err
 	}
-	c := Commit{Repo: b.Output.Repo, Slug: b.Slug, Branch: b.Output.Branch, Message: "Kaisen: " + b.Name, OpenPR: b.Output.OpenPR}
+	c, err := b.commit(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	var skipped []string
 	for _, p := range slices.Sorted(maps.Keys(files)) {
 		if HoldsSecrets(p) {
@@ -99,8 +114,9 @@ func (p *Pushed) Say() string {
 	return s
 }
 
-// EndPush records how a push went, for the page and in the build's inbox. The error it returns is one that people can't act on.
-func EndPush(ctx context.Context, db *store.DB, build, id int64, went *Pushed, failed error, hide *Mask) error {
+// EndPush records how a push went, for the page and in the build's inbox. If the code was changed outside
+// Kaisen, the build moves out. The error it returns is one that people can't act on.
+func EndPush(ctx context.Context, db *store.DB, b *Build, id, user int64, went *Pushed, failed error, hide *Mask) error {
 	status, code, text := "done", "", went.Say()
 	var no *GitHubError
 	switch {
@@ -109,9 +125,20 @@ func EndPush(ctx context.Context, db *store.DB, build, id int64, went *Pushed, f
 	case failed != nil:
 		status, code, text = "error", "internal", "Pushing failed unexpectedly. Try again; if it keeps failing, ask a platform admin to check the logs."
 	}
+	if no != nil && no.Code == EditedOutside {
+		said, err := noticed(ctx, db, b, sql.NullInt64{Int64: user, Valid: true}, no)
+		if err != nil {
+			failed = err
+		} else {
+			text = said
+		}
+	}
 	text = hide.Hide(text)
 	if went == nil {
 		went = &Pushed{}
+	}
+	if no != nil {
+		went.URL = no.URL
 	}
 	null := func(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
 	return errors.Join(failed, db.Tx(ctx, func(tx *store.Tx) error {
@@ -119,6 +146,6 @@ func EndPush(ctx context.Context, db *store.DB, build, id int64, went *Pushed, f
 			status, text, null(code), null(went.URL), null(went.PR), store.Now(), id); err != nil {
 			return err
 		}
-		return Tell(ctx, db, tx, build, sql.NullInt64{}, "push", text, "closed")
+		return Tell(ctx, db, tx, b.ID, sql.NullInt64{}, "push", text, "closed")
 	}))
 }

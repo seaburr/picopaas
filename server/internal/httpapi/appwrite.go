@@ -14,6 +14,7 @@ import (
 
 	"github.com/seaburr/picopaas/server/internal/config"
 	"github.com/seaburr/picopaas/server/internal/domains"
+	"github.com/seaburr/picopaas/server/internal/kaisen"
 	"github.com/seaburr/picopaas/server/internal/pyjson"
 	"github.com/seaburr/picopaas/server/internal/pyval"
 	"github.com/seaburr/picopaas/server/internal/registry"
@@ -569,8 +570,10 @@ func (s *Server) updateApp(r *request) (*response, error) {
 		if err := s.checkChoices(ctx, tx, a, choices, true); err != nil {
 			return false, err
 		}
+		left := false // an app that moved out of Kaisen gets an image of its own
 		if img != nil {
 			restart = true
+			left = !a.BuildID.Valid && kaisen.OnRuntime(s.cfg, a.Image) && !kaisen.OnRuntime(s.cfg, imageRef)
 			a.Image, a.RunAs, a.Digest = imageRef, img.uid, img.digest
 			a.UpdateError, a.Rejected = sql.NullString{}, sql.NullString{} // asked for by name, so an earlier failure doesn't count
 			if img.digest.Valid {
@@ -604,6 +607,11 @@ func (s *Server) updateApp(r *request) (*response, error) {
 				return false, err
 			}
 			restart = restart || changed
+		}
+		if left {
+			if err := kaisen.LeaveRuntime(ctx, tx, id); err != nil {
+				return false, err
+			}
 		}
 		var more bool
 		more, quota, line = s.choose(ctx, a, choices)

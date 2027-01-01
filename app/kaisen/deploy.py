@@ -369,6 +369,8 @@ def deploy_build(db: Session, b: KaisenBuild, registry, *, force: bool = True) -
     if project.status == "suspended":
         raise DeployError("This project was suspended by an administrator, so nothing can be deployed.", final=True, status=403)
     projects.lock_project(db, project.id)  # serialise the name-clash check and the deploy with other creators
+    if b.status == "moved":
+        raise DeployError("This build has moved out of Kaisen, so it can't be deployed from here.", final=True, status=409)
     existing = live_app(db, b)
     b._foundation_notes = appfoundation.sync(db, b.id)  # the bundle always carries the platform's own copy of foundation/ (or none)
     name = existing.name if existing is not None else b.name

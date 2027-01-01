@@ -271,6 +271,9 @@ func (s *Server) deleteUpload(r *request) (*response, error) {
 	}
 	ctx := r.Context()
 	b, err := s.readableBuild(r, id)
+	if err == nil {
+		err = r.inKaisen(b)
+	}
 	if err != nil {
 		return nil, err
 	}

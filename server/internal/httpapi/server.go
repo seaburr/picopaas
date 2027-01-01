@@ -51,6 +51,7 @@ type Server struct {
 	later     func(job func())
 	logs      *logReader
 	links     linkLimit
+	looked    looks
 	dummyHash string // compared against when a login names no account, so timing doesn't reveal which emails exist
 
 	// Docs is the folder of the guides that the web app shows. Without it they are missing.
@@ -103,6 +104,7 @@ type request struct {
 	keyID    int64
 	scope    string // "full" or "read"
 	disabled bool   // the bearer is a key an admin disabled
+	movedToo bool   // the route also changes a build that has moved out of Kaisen
 }
 
 // response is a handler's answer: a JSON value, or no body when the status has none.
@@ -237,6 +239,7 @@ var routes = []route{
 	{"DELETE", "/apps/{app_id}/events/{event_id}/dismiss", activeUser, false, dismissEvent(false)},
 	{"POST", "/apps/{app_id}/restart", activeUser, false, onManaged((*Server).restartApp)},
 	{"POST", "/apps/{app_id}/check-image", activeUser, false, onManaged((*Server).checkForImage)},
+	{"GET", "/apps/{app_id}/moved", activeUser, false, onManaged((*Server).movedApp)},
 	{"GET", "/apps/{app_id}/image-history", activeUser, false, onManaged((*Server).imageHistory)},
 	{"POST", "/apps/{app_id}/rollback", activeUser, true, (*Server).rollback},
 	{"POST", "/apps/{app_id}/storage/presign", activeUser, true, (*Server).fileLink},
@@ -304,12 +307,15 @@ var routes = []route{
 	{"GET", "/kaisen/builds", kaisenUser, false, (*Server).listBuilds},
 	{"POST", "/kaisen/builds", kaisenUser, true, (*Server).createBuild},
 	{"GET", "/kaisen/builds/{build_id}", kaisenUser, false, onBuild((*Server).getBuild)},
-	{"DELETE", "/kaisen/builds/{build_id}", kaisenUser, false, (*Server).deleteBuild},
+	{"DELETE", "/kaisen/builds/{build_id}", kaisenUser, false, movedToo((*Server).deleteBuild)},
 	{"POST", "/kaisen/builds/{build_id}/run", kaisenUser, false, onBuild((*Server).runBuild)},
+	{"POST", "/kaisen/builds/{build_id}/check", kaisenUser, false, movedToo(onBuild((*Server).checkBuild))},
+	{"POST", "/kaisen/builds/{build_id}/move-out", kaisenUser, false, onBuild((*Server).moveOut)},
+	{"POST", "/kaisen/builds/{build_id}/return", kaisenUser, false, movedToo(onBuild((*Server).returnBuild))},
 	{"POST", "/kaisen/builds/{build_id}/runs/{run_id}/interrupt", kaisenUser, false, (*Server).interruptRun},
 	{"POST", "/kaisen/builds/{build_id}/runs/{run_id}/stop", kaisenUser, false, (*Server).stopRun},
 	{"GET", "/kaisen/builds/{build_id}/runs/{run_id}/diff", kaisenUser, false, (*Server).runDiff},
-	{"POST", "/kaisen/builds/{build_id}/fork", kaisenUser, true, (*Server).forkBuild},
+	{"POST", "/kaisen/builds/{build_id}/fork", kaisenUser, true, movedToo((*Server).forkBuild)},
 	{"POST", "/kaisen/builds/{build_id}/feedback", kaisenUser, true, (*Server).giveFeedback},
 	{"POST", "/kaisen/builds/{build_id}/inbox/{item_id}/answer", kaisenUser, true, (*Server).answerQuestion},
 	{"POST", "/kaisen/builds/{build_id}/inbox/{item_id}/dismiss", kaisenUser, false, (*Server).dismissItem},

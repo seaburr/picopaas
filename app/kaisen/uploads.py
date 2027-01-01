@@ -262,11 +262,18 @@ def availability(db: Session, project_id: int) -> dict:
             "uploads_not_enabled_label": "Not enabled for this project yet", "uploads_notice": PUBLIC_NOTICE}
 
 
-def purge_build(db: Session, build_id: int) -> int:
-    """Delete a build's uploads and every bundle that holds their bytes. No commit."""
+def purge_build(db: Session, build_id: int, *, bundles: bool = True) -> int:
+    """Delete a build's uploads and, unless an app still starts from one, every bundle that holds their bytes. No commit."""
     n = db.execute(delete(KaisenAsset).where(KaisenAsset.build_id == build_id)).rowcount
-    db.execute(delete(KaisenBundle).where(KaisenBundle.build_id == build_id))
+    if bundles:
+        db.execute(delete(KaisenBundle).where(KaisenBundle.build_id == build_id))
     return n or 0
+
+
+def purge_bundles_of_app(db: Session, app_id: int) -> None:
+    """The app is gone: so are the bundles that it alone still used, those of builds that were deleted before it. No commit."""
+    db.execute(delete(KaisenBundle).where(KaisenBundle.build_id.in_(
+        select(KaisenBuild.id).where(KaisenBuild.app_id == app_id, KaisenBuild.deleted_at.is_not(None)))))
 
 
 def sweep_orphans(db: Session) -> int:

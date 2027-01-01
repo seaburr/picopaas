@@ -43,7 +43,8 @@ const (
 // Titles are the events that a channel can subscribe to, in the order they are shown.
 var Titles = pyjson.Obj{{K: "deploy_succeeded", V: "Deploy succeeded"}, {K: "deploy_failed", V: "Deploy failed"}, {K: "rollback", V: "Automatic rollback"},
 	{K: "crash", V: "App crashed or restarted"}, {K: "oom", V: "App ran out of memory"}, {K: "backup_failed", V: "Backup failed"},
-	{K: "app_suspended", V: "App suspended"}, {K: "quota_exceeded", V: "Storage or database quota reached"}}
+	{K: "app_suspended", V: "App suspended"}, {K: "quota_exceeded", V: "Storage or database quota reached"},
+	{K: "moved_out", V: "App moved out of Kaisen"}}
 
 // Resolver looks up a name's addresses.
 type Resolver func(ctx context.Context, host string) ([]netip.Addr, error)

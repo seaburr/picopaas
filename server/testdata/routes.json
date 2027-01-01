@@ -1078,6 +1078,15 @@
  },
  {
   "method": "GET",
+  "path": "/apps/{app_id}/moved",
+  "guards": [
+   "get_active_user",
+   "get_current_user"
+  ],
+  "status": 200
+ },
+ {
+  "method": "GET",
   "path": "/apps/{app_id}/notifications",
   "guards": [
    "get_active_user",
@@ -1399,6 +1408,16 @@
  },
  {
   "method": "POST",
+  "path": "/kaisen/builds/{build_id}/check",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
   "path": "/kaisen/builds/{build_id}/deploy",
   "guards": [
    "get_active_user",
@@ -1488,6 +1507,16 @@
   "status": 200
  },
  {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/move-out",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
   "method": "GET",
   "path": "/kaisen/builds/{build_id}/output",
   "guards": [
@@ -1530,6 +1559,16 @@
  {
   "method": "GET",
   "path": "/kaisen/builds/{build_id}/push/{push_id}",
+  "guards": [
+   "get_active_user",
+   "get_current_user",
+   "require_kaisen"
+  ],
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/kaisen/builds/{build_id}/return",
   "guards": [
    "get_active_user",
    "get_current_user",

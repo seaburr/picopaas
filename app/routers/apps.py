@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from app import http_cache, quota, audit, config, crypto, custom_domains, db_placement, image_check, image_history, k8s_manifests, models, projects, reconciler, resources, schemas, volumes
 from app.config import APP_DOMAIN
 from app.db import get_db
+from app.kaisen import moving
 from app.kaisen.models import KaisenBuild
 from app.dependencies import get_active_user, get_kube, get_registry
 from app.env_refs import EnvValidationError, validate_env_value
@@ -385,6 +386,7 @@ def update_app(
     _check_owner_changes(app, owner_changes, db)  # before any other change is applied
     _check_owner_change_rate(db, app, owner_changes)
 
+    left_runtime = False  # an app that moved out of Kaisen gets an image of its own
     workload_changed = False  # anything that changes the rendered Deployment/Secret
     if payload.name is not None:
         app.name = payload.name
@@ -393,6 +395,7 @@ def update_app(
     if payload.image is not None and payload.image != app.image:
         run_as_uid, digest = _check_image_cap(registry, payload.image, app)
         workload_changed = True
+        left_runtime = moving.on_runtime(app.image) and not moving.on_runtime(payload.image) and not app.kaisen_build_id
         app.image = payload.image
         app.run_as_uid = run_as_uid
         app.image_digest = digest
@@ -448,6 +451,8 @@ def update_app(
         new_env = {v.key: (crypto.try_decrypt(v.value_encrypted), v.is_secret) for v in app.env_vars}
         if new_env != old_env:
             workload_changed = True
+    if left_runtime:
+        moving.leave_runtime(app)
 
     quota_changed = False
     owner_audit = None
@@ -484,8 +489,8 @@ def delete_app(
     app = _get_owned_app_or_404(db, app_id, current_user)
     _forbid_if_suspended(app)  # no delete+recreate to evade suspension; admin can still delete
     app.deleted_at = datetime.now(timezone.utc)
-    if app.kaisen_build_id:  # a Kaisen build keeps its files but no longer points at the deleted app
-        db.query(KaisenBuild).filter(KaisenBuild.id == app.kaisen_build_id, KaisenBuild.app_id == app.id).update({"app_id": None})
+    # a Kaisen build keeps its files but no longer points at the deleted app, also when the app had moved out
+    db.query(KaisenBuild).filter(KaisenBuild.app_id == app.id, KaisenBuild.deleted_at.is_(None)).update({"app_id": None})
     db.commit()
     audit.record(db, current_user, "app.delete", "app", app_id)
     return None

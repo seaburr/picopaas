@@ -14,14 +14,14 @@ type remoteGitHub struct{ r Remote }
 
 func (g remoteGitHub) ask(ctx context.Context, method string, into any, args ...any) error {
 	out := struct {
-		Refused, Code string
-		Status        int
+		Refused, Code, Link string
+		Status              int
 	}{}
 	if err := g.r.ask(ctx, "github", method, &both{into, &out}, args...); err != nil {
 		return err
 	}
 	if out.Refused != "" {
-		return &kaisen.GitHubError{Text: out.Refused, Code: out.Code, Status: out.Status}
+		return &kaisen.GitHubError{Text: out.Refused, Code: out.Code, Status: out.Status, URL: out.Link}
 	}
 	return nil
 }
@@ -38,6 +38,16 @@ func (g remoteGitHub) Push(ctx context.Context, token string, c kaisen.Commit) (
 		return nil, err
 	}
 	return out, nil
+}
+
+func (g remoteGitHub) CheckOutside(ctx context.Context, token string, c kaisen.Commit) error {
+	return g.ask(ctx, "check_outside", &struct{}{}, token, c)
+}
+
+func (g remoteGitHub) FreeBranch(ctx context.Context, token string, c kaisen.Commit) (string, error) {
+	var out struct{ Said string }
+	err := g.ask(ctx, "free_branch", &out, token, c)
+	return out.Said, err
 }
 
 // Model asks the test's own.

@@ -76,6 +76,9 @@ func (s *Server) tryDeploy(ctx context.Context, b *kaisen.Build, force bool) (ap
 		if now == nil || now.DeletedAt.Valid {
 			return &kaisen.DeployError{Text: "This build was deleted.", Final: true, Status: 404}
 		}
+		if now.Status == kaisen.Moved {
+			return &kaisen.DeployError{Text: "This build has moved out of Kaisen, so it can't be deployed from here.", Final: true, Status: 409}
+		}
 		*b = *now
 		project, err := store.LiveProject(ctx, tx, b.ProjectID)
 		if err != nil {

@@ -395,6 +395,12 @@ func TestDelete(t *testing.T) {
 	p.app(1, "running", map[string]string{"deleted_at": "'2026-01-02 00:00:00'", "custom_domain": "'www.example.com'"})
 	p.database(1, "FALSE")
 	p.bucket(1, "FALSE")
+	for id, deleted := range []string{1: "'2026-01-01 00:00:00'", 2: "NULL"} { // Kaisen builds: only what nobody else needs goes
+		if deleted != "" {
+			p.exec(fmt.Sprintf("INSERT INTO kaisen_builds (id, project_id, created_by, name, slug, brief, status, created_at, app_id, deleted_at) VALUES (%[1]d, 1, 1, 'b', 'b%[1]d', 'b', 'done', '2026-01-01 00:00:00', 1, %[2]s)", id, deleted))
+			p.exec(fmt.Sprintf("INSERT INTO kaisen_bundles (build_id, token_hash, sha256, data, created_at) VALUES (%[1]d, 't%[1]d', 's', 'x', '2026-01-01 00:00:00')", id))
+		}
+	}
 	p.kube.Put("/api/v1/namespaces/app-1", kubetest.Object{"metadata": map[string]any{"name": "app-1"}})
 	done, failure := false, error(nil)
 	p.LastBackup = func(context.Context, *store.Deploy) (bool, error) { return done, failure }
@@ -414,10 +420,12 @@ func TestDelete(t *testing.T) {
 	p.pass()
 	p.is("SELECT COUNT(*) FROM app_databases", "0")
 	p.status("running")
+	p.is("SELECT COUNT(*) FROM kaisen_bundles", "2")
 	p.calls, p.Broken = nil, nil
 	p.pass()
 	p.called("delete bucket")
 	p.status("deleted")
+	p.is("SELECT MAX(build_id) + COUNT(*) FROM kaisen_bundles", "3")
 	p.is("SELECT custom_domain FROM apps", "")
 	p.pass()
 	p.called()

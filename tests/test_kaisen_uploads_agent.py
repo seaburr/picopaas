@@ -213,7 +213,7 @@ def test_real_github_client_base64_encodes_bytes_blobs():
         if path.endswith("/git/commits") and req.method == "POST":
             return httpx.Response(201, json={"sha": "c" * 40})
         if "/git/commits/" in path:
-            return httpx.Response(200, json={"tree": {"sha": "t" * 40}})
+            return httpx.Response(200, json={"message": "Kaisen: slug", "tree": {"sha": "t" * 40}})
         if "/git/ref" in path:
             return httpx.Response(200, json={"object": {"sha": "p" * 40}}) if req.method == "GET" else httpx.Response(201, json={})
         return httpx.Response(200, json={"default_branch": "main"})

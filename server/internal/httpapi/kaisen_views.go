@@ -340,6 +340,7 @@ func (s *Server) buildOut(r *request, id int64) (pyjson.Obj, error) {
 		{"app", is(app)},
 		{"spend", is(spend)},
 		{"output", is(b.Output.View(set, s.secrets))},
+		{"moved", func() (any, error) { return b.ExitView(ctx, s.db, s.cfg) }},
 		{"push", func() (any, error) { return s.pushOut(ctx, id, now) }},
 		{"tests", is(tests)},
 		{"secrets", func() (any, error) { return s.buildSecretsOut(ctx, id) }},

@@ -391,7 +391,7 @@ func (w *Worker) deployAfter(ctx context.Context, run int64, b *Build) error {
 // pushAfter pushes the files if the build's output settings say so.
 func (w *Worker) pushAfter(ctx context.Context, run int64, b *Build) error {
 	b, err := BuildByID(ctx, w.DB, b.ID)
-	if err != nil || b == nil || b.DeletedAt.Valid || !w.leads(ctx) {
+	if err != nil || b == nil || b.DeletedAt.Valid || b.Status == Moved || !w.leads(ctx) {
 		return err
 	}
 	set, hide, err := w.settings(ctx, w.DB, b)
@@ -409,7 +409,14 @@ func (w *Worker) pushAfter(ctx context.Context, run int64, b *Build) error {
 	pushed, err := PushFiles(ctx, w.DB, w.GitHub, b, token, hide)
 	text := pushed.Say()
 	var no *GitHubError
-	if errors.As(err, &no) {
+	switch {
+	case errors.As(err, &no) && no.Code == EditedOutside:
+		r, e := RunByID(ctx, w.DB, run)
+		if e == nil {
+			text, e = noticed(ctx, w.DB, b, r.StartedBy, no)
+		}
+		text, err = "Not pushed. "+text, e
+	case no != nil:
 		text, err = "Automatic push failed: "+no.Text+". Fix the build's Output settings, then press Push on the build page.", nil
 	}
 	if err != nil {

@@ -6,10 +6,10 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import config
+from app import audit, config
 
-from . import appfoundation, paths, uploads
-from .github import GitHubError, PushResult
+from . import appfoundation, moving, paths, uploads
+from .github import EDITED_OUTSIDE, GitHubError, PushResult, branch_url, target_branch
 from .models import KaisenBuild, KaisenFile, KaisenInbox, KaisenPush
 from .redact import redact
 from .settings import Output, load_for_build, output_for
@@ -19,6 +19,64 @@ log = logging.getLogger("picopaas.kaisen.push")
 
 def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def pushed_before(db: Session, b: KaisenBuild, out: Output) -> bool:
+    """Whether the build has pushed to the branch in its output settings. The inbox has every push, the automatic ones too."""
+    said = f"Pushed to {branch_url(out.repo, target_branch(b.slug, out.branch))}"
+    return any(t == said or t.startswith((said + " (", said + ". ")) for t in db.scalars(
+        select(KaisenInbox.text).where(KaisenInbox.build_id == b.id, KaisenInbox.kind == "push")))
+
+
+def gone(db: Session, b: KaisenBuild, user_id: int | None, exc: GitHubError) -> str:
+    """The code was changed outside Kaisen: record it as a push that failed, for the page, and move the build out of Kaisen. Returns
+    what to tell people. Commits."""
+    cur, text, build_id, project_id = latest(db, b.id), str(exc), b.id, b.project_id
+    try:
+        if moving.move_out(db, build_id, project_id, text):
+            audit.record(db, None, "kaisen.move_out", "kaisen_build", build_id, f"changed outside: {exc.url}")
+        text += moving.SO_MOVED
+    except moving.NotNow:  # somebody pressed Push during a run: the check after it, or the next one, moves the build
+        pass
+    if cur is None or cur.status != "running":
+        db.add(KaisenPush(build_id=build_id, started_by=user_id, status="error", message=text, error_code=exc.code, url=exc.url,
+                          finished_at=_now()))
+    db.commit()
+    return text
+
+
+def edited_outside(db: Session, b: KaisenBuild, user_id: int, github_factory) -> str | None:
+    """Why no run may start: the code was changed outside Kaisen since its last push, so the build has just moved out. When GitHub
+    can't tell, the run may start: the push looks again."""
+    try:
+        _ask(db, b, github_factory)
+    except GitHubError as exc:
+        if exc.code == EDITED_OUTSIDE:
+            return gone(db, b, user_id, exc)
+    return None
+
+
+def _ask(db: Session, b: KaisenBuild, github_factory) -> None:
+    out = output_for(b, load_for_build(db, b))
+    if not out.push_enabled or not pushed_before(db, b, out):
+        return
+    try:
+        github_factory(out.token).check_outside(out.repo, b.slug, out.branch or None, b.id)
+    except GitHubError:
+        raise
+    except Exception:  # noqa: BLE001 - a surprise in GitHub's answer mustn't stop the run
+        log.exception("kaisen outside check of build %s failed", b.id)
+
+
+def branch_to_return_to(db: Session, b: KaisenBuild, github_factory) -> str | None:
+    """A new branch, if the one that the build pushed to has changes from outside. Raises github.GitHubError if there is no name."""
+    try:
+        _ask(db, b, github_factory)
+    except GitHubError as exc:
+        if exc.code == EDITED_OUTSIDE:
+            out = output_for(b, load_for_build(db, b))
+            return github_factory(out.token).free_branch(out.repo, b.slug, out.branch or None)
+    return None
 
 
 def push_files(db: Session, b: KaisenBuild, out: Output, github_factory) -> PushResult | None:
@@ -33,7 +91,7 @@ def push_files(db: Session, b: KaisenBuild, out: Output, github_factory) -> Push
         files.append((appfoundation.NOTICE_PATH, appfoundation.export_notice(b.slug)))
     files += uploads.asset_blobs(db, b.id)  # uploaded images go as they are; references never leave the platform
     res = github_factory(out.token).push(
-        out.repo, files, b.slug, out.branch or None, f"Kaisen: {b.name}", out.open_pr)
+        out.repo, files, b.slug, out.branch or None, f"Kaisen: {b.name}", out.open_pr, b.id, pushed_before(db, b, out))
     res.skipped = skipped
     return res
 
@@ -103,7 +161,11 @@ def execute(db: Session, push_id: int, github_factory) -> None:
     except GitHubError as exc:
         db.rollback()
         j = db.get(KaisenPush, push_id)
-        j.status, j.message, j.error_code = "error", redact(str(exc), secrets), exc.code
+        said = str(exc)
+        if exc.code == EDITED_OUTSIDE:
+            said = gone(db, db.get(KaisenBuild, j.build_id), j.started_by, exc)
+            j = db.get(KaisenPush, push_id)
+        j.status, j.message, j.error_code, j.url = "error", redact(said, secrets), exc.code, exc.url
     except Exception:  # noqa: BLE001 - the job row must always reach a final state
         log.exception("kaisen push %s failed unexpectedly", push_id)
         db.rollback()

@@ -31,6 +31,11 @@ export const dismissInbox = (id: number, itemId: number) =>
   post<KaisenBuildDetail>(`/kaisen/builds/${id}/inbox/${itemId}/dismiss`)
 export const deployBuild = (id: number) => post<KaisenBuildDetail>(`/kaisen/builds/${id}/deploy`)
 export const pushBuild = (id: number) => post<import('../types').KaisenPushJob>(`/kaisen/builds/${id}/push`)
+// Asks whether the code was changed outside Kaisen. If it was, the build has moved out.
+export const checkBuild = (id: number) => post<{ moved: boolean }>(`/kaisen/builds/${id}/check`)
+export const moveOut = (id: number) => post<KaisenBuildDetail>(`/kaisen/builds/${id}/move-out`)
+export const returnBuild = (id: number) => post<KaisenBuildDetail>(`/kaisen/builds/${id}/return`)
+export const getMovedApp = (appId: number) => apiFetch<import('../types').KaisenMovedApp>(`/apps/${appId}/moved`)
 export const getPushJob = (id: number, pushId: number) => apiFetch<import('../types').KaisenPushJob>(`/kaisen/builds/${id}/push/${pushId}`)
 export const getBuildFile = (id: number, path: string) =>
   apiFetch<KaisenFile>(`/kaisen/builds/${id}/files/${path.split('/').map(encodeURIComponent).join('/')}`)
