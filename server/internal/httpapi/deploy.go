@@ -64,7 +64,7 @@ func (s *Server) tryDeploy(ctx context.Context, b *kaisen.Build, force bool) (ap
 	}
 	early, _ := kaisen.Want(files, s.cfg)
 	volume := early != nil && early.Volume != ""
-	img, noImage := s.checkImage(ctx, s.cfg.KaisenRuntime, was)
+	img, noImage := s.checkImage(ctx, s.cfg.KaisenRuntime, was, nil)
 
 	created := was.ID == 0
 	var name string

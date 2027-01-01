@@ -23,7 +23,7 @@ var sideTables = []string{"auth_throttle", "audit_log", "security_alerts"}
 func snapshot(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, table := range append(slices.Clone(kaisenTables), "users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "security_alerts", "notification_outbox", "notification_channels", "app_jobs", "app_runs", "db_servers", "app_backup_config", "backup_runs", "backup_sets", "platform_backup_runs") {
+	for _, table := range append(slices.Clone(kaisenTables), "users", "projects", "project_members", "project_invites", "api_keys", "platform_settings", "platform_init", "auth_throttle", "audit_log", "apps", "app_env_vars", "app_events", "app_databases", "app_storage", "app_image_history", "app_registry_logins", "security_alerts", "notification_outbox", "notification_channels", "app_jobs", "app_runs", "db_servers", "app_backup_config", "backup_runs", "backup_sets", "platform_backup_runs") {
 		rows, err := db.Query("SELECT * FROM " + table)
 		if err != nil {
 			t.Fatal(err)
@@ -127,6 +127,9 @@ func TestDatabaseFailures(t *testing.T) {
 		{"POST", "/apps/spec", strings.Replace(bodies["POST /apps/spec"], "name: new", "name: a", 1), "two", 200},
 		{"POST", "/apps/50/move", `{"project_id":3}`, "two", 200},
 		{"DELETE", "/apps/50", "", "two", 204},
+		{"GET", "/apps/50/registry-logins", "", "two", 200},
+		{"PUT", "/apps/50/registry-login", bodies["PUT /apps/{app_id}/registry-login"], "two", 200},
+		{"DELETE", "/apps/50/registry-logins/reg.example.com", "", "two", 204},
 		{"PUT", "/apps/50/domain", `{"host":"new.example.net"}`, "two", 200},
 		{"POST", "/apps/50/domain/verify", "", "two", 200},
 		{"DELETE", "/apps/50/domain", "", "two", 200},
@@ -342,6 +345,9 @@ func TestDatabaseFailures(t *testing.T) {
 			if strings.HasSuffix(call.path, "/stop") || strings.HasSuffix(call.path, "/answer") {
 				c.exec(`UPDATE kaisen_runs SET status = 'waiting', pending = '{"ask_id": "q", "results": []}'`)
 			}
+			if call.method == "DELETE" && strings.Contains(call.path, "/registry-logins/") {
+				c.exec("INSERT INTO app_registry_logins (app_id, host, username, token_encrypted, created_at) VALUES (50, 'reg.example.com', 'me', ?, '2026-01-01 00:00:00')", c.seal("x"))
+			}
 			if strings.HasSuffix(call.path, "/wake") {
 				c.exec("UPDATE apps SET sleeping = TRUE, status = 'sleeping' WHERE id = 50")
 			}
@@ -431,8 +437,10 @@ func lateFailure(method, path string, before, after map[string]string) bool {
 		"POST /admin/projects/60/unsuspend":      {"apps", "projects"},
 		"POST /admin/projects/61/unsuspend":      {"apps", "projects"},
 
-		"POST /apps":                                 {"app_env_vars", "apps"},
-		"PATCH /apps/50":                             {"app_env_vars", "apps"},
+		"POST /apps":                  {"app_env_vars", "app_registry_logins", "apps"},
+		"PATCH /apps/50":              {"app_env_vars", "app_registry_logins", "apps"},
+		"PUT /apps/50/registry-login": {"app_registry_logins", "apps"},
+		"DELETE /apps/50/registry-logins/reg.example.com": {"app_registry_logins", "apps"},
 		"POST /apps/spec":                            {"app_env_vars", "apps"},
 		"POST /apps/50/move":                         {"apps"},
 		"PUT /apps/50/domain":                        {"apps"},

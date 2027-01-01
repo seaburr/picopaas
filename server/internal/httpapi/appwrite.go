@@ -114,24 +114,25 @@ func readTimeout(m *pyval.Model) (n sql.NullInt64) {
 
 // --- checks ---
 
-// image is a checked image: the uid to run it as and the digest to run.
+// image is a checked image: the uid to run it as, the digest to run, and the login to save with it, if one was sent.
 type image struct {
 	uid    sql.NullInt64
 	digest sql.NullString
+	login  *store.RegistryLogin
 }
 
-// checkImage looks an image up and applies the platform's rules. a has the size limit; it may be a new app.
-func (s *Server) checkImage(ctx context.Context, ref string, a *store.App) (*image, error) {
-	info, err := s.work.Images.Inspect(ctx, ref)
-	if err != nil { // the reason goes to the log only: it would help someone who probes the network through us
-		slog.Warn("an image can't be used", "image", ref, "err", err)
-		return nil, fail(422, "Couldn't find that image, or it's private. Check the name and tag, and make the image public in your registry.")
+// checkImage looks an image up and applies the platform's rules. a has the size limit; it may be a new app. sent is the login
+// of the request, or nil for the one that the app has, if any.
+func (s *Server) checkImage(ctx context.Context, ref string, a *store.App, sent *registry.Login) (*image, error) {
+	info, login, err := s.readImage(ctx, ref, a, sent)
+	if err != nil {
+		return nil, err
 	}
 	uid, err := registry.Check(info, s.rules.Ceilings(ctx, a).ImageMB<<20)
 	if err != nil {
 		return nil, fail(422, err.Error())
 	}
-	return &image{uid, sql.NullString{String: info.Digest, Valid: info.Digest != ""}}, nil
+	return &image{uid, sql.NullString{String: info.Digest, Valid: info.Digest != ""}, login}, nil
 }
 
 func checkEnv(env []envIn, db, storage bool) error {
@@ -333,6 +334,7 @@ type draft struct {
 	volume  *volumeIn
 	choices resources.Changes
 	inline  bool // how checkChoices reports
+	login   *store.RegistryLogin
 	env     []envIn
 }
 
@@ -370,11 +372,15 @@ func (s *Server) add(ctx context.Context, tx *store.Tx, project, owner int64, d 
 		return err
 	}
 	s.rules.Apply(ctx, &d.App, d.choices)
-	return s.db.CreateApp(ctx, tx, &d.App, env)
+	if err := s.db.CreateApp(ctx, tx, &d.App, env); err != nil || d.login == nil {
+		return err
+	}
+	_, err = s.keepLogin(ctx, tx, &d.App, d.login)
+	return err
 }
 
 func (d *draft) setImage(i *image) {
-	d.RunAs, d.Digest = i.uid, i.digest
+	d.RunAs, d.Digest, d.login = i.uid, i.digest, i.login
 	if i.digest.Valid {
 		d.ImageCheckedAt = store.Now()
 	}
@@ -422,6 +428,7 @@ func (s *Server) createApp(r *request) (*response, error) {
 	d.volume = readVolume(m, s.set)
 	d.choices = readChoices(m)
 	project, asked := m.ID("project_id", false, true)
+	login := readLogin(m)
 	if err := m.Done(); err != nil {
 		return nil, err
 	}
@@ -438,7 +445,10 @@ func (s *Server) createApp(r *request) (*response, error) {
 	if err := s.checkEngine(ctx, d.WantDB, d.Engine); err != nil {
 		return nil, err
 	}
-	img, err := s.checkImage(ctx, d.Image, &store.App{})
+	if err := s.loginRate(ctx, r, login); err != nil {
+		return nil, err
+	}
+	img, err := s.checkImage(ctx, d.Image, &store.App{}, login)
 	if err != nil {
 		return nil, err
 	}
@@ -450,6 +460,7 @@ func (s *Server) createApp(r *request) (*response, error) {
 		return nil, err
 	}
 	s.db.Audit(ctx, r.user, "", "app.create", "app", d.ID, fmt.Sprintf("name=%s project=%d", d.Name, p.ID))
+	s.auditLogin(ctx, r, d.ID, img.login)
 	out, err := s.appNow(ctx, d.ID)
 	return &response{status: 201, value: out}, err
 }
@@ -504,6 +515,7 @@ func (s *Server) updateApp(r *request) (*response, error) {
 	var env []envIn
 	var envSent, volumeSent bool
 	var volume *volumeIn
+	var login *registry.Login
 	choices := resources.Changes{}
 	if e2 == nil {
 		if v, ok := m.Str("name", pyval.Str{Nullable: true, Min: 1, Max: nameMax}); ok {
@@ -536,6 +548,9 @@ func (s *Server) updateApp(r *request) (*response, error) {
 		}
 		volume, volumeSent = readVolume(m, s.set), m.Has("volume")
 		choices = readChoices(m)
+		if login = readLogin(m); login != nil && imageRef == "" {
+			m.Refuse("registry_login", "Send the image that this login is for.")
+		}
 		e2 = m.Done()
 	}
 	if err := pyval.Join(e1, e2); err != nil {
@@ -556,8 +571,11 @@ func (s *Server) updateApp(r *request) (*response, error) {
 	}
 	// The form sends everything back. The same image again is no deployment: a tag that has moved is auto_update's business.
 	var img *image
-	if imageRef != "" && imageRef != was.Image {
-		if img, err = s.checkImage(ctx, imageRef, was); err != nil {
+	if err := s.loginRate(ctx, r, login); err != nil {
+		return nil, err
+	}
+	if imageRef != "" && (imageRef != was.Image || login != nil) {
+		if img, err = s.checkImage(ctx, imageRef, was, login); err != nil {
 			return nil, err
 		}
 	}
@@ -570,8 +588,13 @@ func (s *Server) updateApp(r *request) (*response, error) {
 		if err := s.checkChoices(ctx, tx, a, choices, true); err != nil {
 			return false, err
 		}
+		if img != nil && img.login != nil {
+			if restart, err = s.keepLogin(ctx, tx, a, img.login); err != nil {
+				return false, err
+			}
+		}
 		left := false // an app that moved out of Kaisen gets an image of its own
-		if img != nil {
+		if img != nil && imageRef != was.Image {
 			restart = true
 			left = !a.BuildID.Valid && kaisen.OnRuntime(s.cfg, a.Image) && !kaisen.OnRuntime(s.cfg, imageRef)
 			a.Image, a.RunAs, a.Digest = imageRef, img.uid, img.digest
@@ -620,6 +643,9 @@ func (s *Server) updateApp(r *request) (*response, error) {
 		return nil, err
 	}
 	s.db.Audit(ctx, r.user, "", "app.update", "app", id, "")
+	if img != nil {
+		s.auditLogin(ctx, r, id, img.login)
+	}
 	if line != "" {
 		s.db.Audit(ctx, r.user, "", "app.resources", "app", id, line)
 	}
@@ -709,6 +735,7 @@ func (s *Server) deploySpec(r *request) (*response, error) {
 	text, _ := m.Str("spec", pyval.Str{Required: true, Max: spec.MaxBytes})
 	secrets := m.StrMap("secrets")
 	asked, _ := m.Str("project", pyval.Str{Nullable: true, Min: 1, Max: 80})
+	login := readLogin(m)
 	if err := m.Done(); err != nil {
 		return nil, err
 	}
@@ -778,7 +805,10 @@ func (s *Server) deploySpec(r *request) (*response, error) {
 			return nil, err
 		}
 	}
-	img, err := s.checkImage(ctx, sp.Image, was)
+	if err := s.loginRate(ctx, r, login); err != nil {
+		return nil, err
+	}
+	img, err := s.checkImage(ctx, sp.Image, was, login)
 	if err != nil {
 		return nil, err
 	}
@@ -803,6 +833,7 @@ func (s *Server) deploySpec(r *request) (*response, error) {
 		return nil, err
 	}
 	s.db.Audit(ctx, r.user, "", action, "app", id, "name="+sp.Name+" via=spec")
+	s.auditLogin(ctx, r, id, img.login)
 	if todo.line != "" {
 		s.db.Audit(ctx, r.user, "", "app.resources", "app", id, todo.line)
 	}
@@ -857,6 +888,13 @@ func (s *Server) applySpec(ctx context.Context, tx *store.Tx, a *store.App, c *s
 		}
 	}
 	restart := c.write(a) || !sameVolume(&old, a)
+	if c.image.login != nil {
+		first, err := s.keepLogin(ctx, tx, a, c.image.login)
+		if err != nil {
+			return false, err
+		}
+		restart = restart || first
+	}
 	if err := s.checkChoices(ctx, tx, a, sp.Owner, false); err != nil {
 		return false, err
 	}

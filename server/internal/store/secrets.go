@@ -12,6 +12,7 @@ var secrets = [][2]literal{
 	{"SELECT id, admin_password_encrypted FROM db_servers", "UPDATE db_servers SET admin_password_encrypted = ? WHERE id = ? AND admin_password_encrypted = ?"},
 	{"SELECT id, password_encrypted FROM app_databases", "UPDATE app_databases SET password_encrypted = ? WHERE id = ? AND password_encrypted = ?"},
 	{"SELECT id, secret_key_encrypted FROM app_storage", "UPDATE app_storage SET secret_key_encrypted = ? WHERE id = ? AND secret_key_encrypted = ?"},
+	{"SELECT id, token_encrypted FROM app_registry_logins", "UPDATE app_registry_logins SET token_encrypted = ? WHERE id = ? AND token_encrypted = ?"},
 	{"SELECT app_id, repo_password_enc FROM app_backup_config WHERE repo_password_enc IS NOT NULL", "UPDATE app_backup_config SET repo_password_enc = ? WHERE app_id = ? AND repo_password_enc = ?"},
 	{"SELECT project_id, anthropic_key_enc FROM kaisen_settings WHERE anthropic_key_enc IS NOT NULL", "UPDATE kaisen_settings SET anthropic_key_enc = ? WHERE project_id = ? AND anthropic_key_enc = ?"},
 	{"SELECT project_id, github_token_enc FROM kaisen_settings WHERE github_token_enc IS NOT NULL", "UPDATE kaisen_settings SET github_token_enc = ? WHERE project_id = ? AND github_token_enc = ?"},

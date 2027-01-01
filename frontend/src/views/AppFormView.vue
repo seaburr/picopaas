@@ -14,6 +14,7 @@ import EnvVarEditor from '../components/EnvVarEditor.vue'
 import ResourceSliders from '../components/ResourceSliders.vue'
 import HostLink from '../components/HostLink.vue'
 import KaisenChooser from '../components/KaisenChooser.vue'
+import RegistryLogin from '../components/RegistryLogin.vue'
 import SpecEditor from '../components/SpecEditor.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { appStatus } from '../composables/statusTone'
@@ -28,7 +29,7 @@ import { useAuthStore } from '../stores/auth'
 import { useProjectsStore } from '../stores/projects'
 import { projectApps, projectLabel } from '../utils/paths'
 import { useToastStore } from '../stores/toast'
-import type { App, EnvVar, OwnerControls, OwnerKey, OwnerResourcesPayload } from '../types'
+import type { App, EnvVar, OwnerControls, OwnerKey, OwnerResourcesPayload, RegistryLoginInput } from '../types'
 
 const props = defineProps<{ id?: string; pid?: string }>()
 const router = useRouter()
@@ -67,6 +68,7 @@ const form = reactive({
   health_check_timeout: '' as number | string, // blank = platform default
   auto_update: true,
 })
+const login = ref<RegistryLoginInput | null>(null)
 const isDigestRef = computed(() => form.image.includes('@'))
 const env = ref<EnvVar[]>([])
 const originalImage = ref('')
@@ -382,6 +384,7 @@ async function onSubmit() {
       const app = await store.update(appId.value, {
         name: form.name.trim(),
         image: form.image.trim(),
+        ...(login.value ? { registry_login: login.value } : {}),
         port,
         allow_sensitive_paths: form.allow_sensitive_paths,
         health_check_enabled: form.health_check_enabled,
@@ -399,6 +402,7 @@ async function onSubmit() {
         name: form.name.trim(),
         ...(projectId.value !== null ? { project_id: projectId.value } : {}),
         image: form.image.trim(),
+        ...(login.value ? { registry_login: login.value } : {}),
         port,
         want_db: form.want_db,
         db_engine: form.db_engine,
@@ -464,7 +468,7 @@ async function onSubmit() {
           </div>
           <HostLink v-if="loadedApp" :hostname="primaryHost(loadedApp)" class="mt-1" />
           <p v-if="!isEdit" class="help">
-            Deploy a public Docker image. You'll get an https URL as soon as the app is created.
+            Deploy a Docker image. You'll get an https URL as soon as the app is created.
           </p>
         </div>
         <IconButton v-if="isEdit && loadedApp" label="App health" text="App health" :to="`/apps/${loadedApp.id}`" />
@@ -555,7 +559,8 @@ async function onSubmit() {
               @input="onField('image')"
             />
             <p v-if="imageError" class="field-error" role="alert">{{ imageError }}</p>
-            <p id="f-image-help" class="help">A public image, e.g. <code class="mono">ghcr.io/me/app:1.2</code>. Pin a tag rather than <code class="mono">latest</code>.</p>
+            <p id="f-image-help" class="help">For example <code class="mono">ghcr.io/me/app:1.2</code>. Pin a tag rather than <code class="mono">latest</code>.</p>
+            <RegistryLogin v-model="login" :image="form.image" :app-id="appId ?? undefined" />
             <label v-if="!isDigestRef" class="mt-2 flex items-start gap-2 text-sm text-zinc-200">
               <input v-model="form.auto_update" type="checkbox" class="check mt-0.5" />
               <span>Redeploy automatically when this tag changes <span class="text-zinc-400">(checked every 10 minutes; new images must pass the size and non-root checks)</span></span>
@@ -563,7 +568,7 @@ async function onSubmit() {
             <details class="disc mt-2 text-sm">
               <summary class="text-zinc-200">Image requirements</summary>
               <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-zinc-300">
-                <li>Public: anonymous pulls must work (Docker Hub, GHCR, etc.).</li>
+                <li>From a registry on the internet: Docker Hub, GHCR, GitLab, Quay or your own. A private image needs a login.</li>
                 <li>Must not run as root. Set a non-root <code class="mono">USER</code> in the Dockerfile.</li>
                 <li>A named USER (e.g. <code class="mono">USER app</code>) runs as UID 10001, so files it owns may not be writable. A numeric <code class="mono">USER 10001</code> avoids that.</li>
                 <li>Up to {{ imageMb }} MB compressed.</li>

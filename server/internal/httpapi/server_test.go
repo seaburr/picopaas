@@ -45,7 +45,10 @@ func reference(t *testing.T) []ref {
 	return out
 }
 
-// The rewrite adds nothing: every route here must exist in the Python server, behind the same guards.
+// added are the routes that the Python server never had: since 2027 only this one gets new features.
+var added = []string{"GET /apps/{app_id}/registry-logins", "PUT /apps/{app_id}/registry-login", "DELETE /apps/{app_id}/registry-logins/{host}"}
+
+// Every other route must exist in the Python server, behind the same guards.
 func TestRoutesMatchReference(t *testing.T) {
 	want := map[string][]string{}
 	for _, r := range reference(t) {
@@ -66,6 +69,9 @@ func TestRoutesMatchReference(t *testing.T) {
 		kaisenOpen:    {"require_kaisen"},
 	}
 	for _, r := range routes {
+		if slices.Contains(added, r.method+" "+r.path) {
+			continue
+		}
 		guards, ok := want[r.method+" "+r.path]
 		if !ok {
 			t.Errorf("%s %s is not in the reference server", r.method, r.path)

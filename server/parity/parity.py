@@ -58,6 +58,7 @@ MASKS = [
     (re.compile(r"X-Amz-Date=\w+"), "X-Amz-Date=<time>"),
     (re.compile(r"X-Amz-Signature=[0-9a-f]{64}"), "X-Amz-Signature=<signature>"),
     (re.compile(r"(response-content-disposition=[^&\"]+)&(X-Amz-Algorithm=[^\"]+)(&X-Amz-Signature)"), r"\2&\1\3"),  # the order means nothing
+    (re.compile(r"Check the name and tag\. If it's private, add a login for its registry\."), "Check the name and tag, and make the image public in your registry."),  # only Go has those
     (re.compile(r" \(\w*(Error|Exception|Timeout)\)"), ""),  # Go's errors have no such names
 ]
 

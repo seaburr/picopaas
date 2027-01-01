@@ -1161,7 +1161,7 @@ def main():
     for f in (ROOT / "app" / "kaisen" / "prompts").glob("*.md"):
         (ROOT / "server" / "internal" / "kaisen" / "prompts" / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
     pages = ROOT / "server" / "internal" / "httpapi"
-    (pages / "openapi.json").write_text(json.dumps(api.openapi(), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # openapi.json is edited by hand since 2027: the Go server has routes that Python doesn't
     for name, html in (("swagger", docs.get_swagger_ui_html), ("redoc", docs.get_redoc_html)):
         title = {"swagger": "Swagger UI", "redoc": "ReDoc"}[name]
         (pages / f"{name}.html").write_bytes(html(openapi_url="/openapi.json", title=f"{api.title} - {title}").body)

@@ -38,6 +38,7 @@ var masks = []struct {
 }{
 	{regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?`), "<time>"},
 	{regexp.MustCompile(`pp_sk_[0-9a-f]{64}`), "<key>"},
+	{regexp.MustCompile(`Check the name and tag\. If it's private, add a login for its registry\.`), "Check the name and tag, and make the image public in your registry."}, // Python has no private images
 	{regexp.MustCompile(`pp_sk_[0-9a-f]{8}`), "<prefix>"},
 	{regexp.MustCompile(`eyJ[\w-]+\.[\w-]+\.[\w-]+`), "<jwt>"},
 	{regexp.MustCompile(`expires=[^;]+`), "expires=<time>"},

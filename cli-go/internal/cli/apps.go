@@ -75,6 +75,18 @@ func parseSecrets(pairs []string) py.Obj {
 	return out
 }
 
+// registryLogin is the login for a private image, or nil. It comes from the environment, so that the token stays out of the
+// spec file and the shell's history.
+func registryLogin(user, token string) py.Obj {
+	if user == "" && token == "" {
+		return nil
+	}
+	if user == "" || token == "" {
+		fail("Set both PICOPAAS_REGISTRY_USER and PICOPAAS_REGISTRY_TOKEN for a private image, or neither.")
+	}
+	return body("username", user, "token", token)
+}
+
 func apply(c *cli, a args) int {
 	path := a.str("file")
 	text, err := readTextFile(path)
@@ -84,6 +96,9 @@ func apply(c *cli, a args) int {
 	req := body("spec", text, "secrets", parseSecrets(a.list("secret")))
 	if c.project != "" {
 		req = append(req, py.Field{K: "project", V: c.findProject(c.project).need("slug")})
+	}
+	if login := registryLogin(os.Getenv("PICOPAAS_REGISTRY_USER"), os.Getenv("PICOPAAS_REGISTRY_TOKEN")); login != nil {
+		req = append(req, py.Field{K: "registry_login", V: login})
 	}
 	r := c.obj("POST", "/apps/spec", req)
 	verb, name, status, at := "Updated", r.str("name"), r.str("status"), "https://"+r.str("hostname")

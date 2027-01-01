@@ -58,6 +58,8 @@ type App struct {
 	Storage                 *Endpoint
 	Backup                  *Endpoint // set while backup pods of its volume may run
 	JobPod                  bool      // leave room for one job pod
+	Private                 bool      // its image needs the pull secret
+	PullConfig              string    // what that secret holds
 	Used                    Used
 }
 
@@ -86,6 +88,7 @@ type Used struct{ CPUM, MemMi, EphemeralMi, Pods int64 }
 func Name(id int64) string          { return fmt.Sprintf("app-%d", id) }
 func envSecret(id int64) string     { return Name(id) + "-env" }
 func CASecret(id int64) string      { return Name(id) + "-dbca" }
+func PullSecret(id int64) string    { return Name(id) + "-pull" }
 func Claim(id int64) string         { return Name(id) + "-data" }
 func CustomIngress(id int64) string { return Name(id) + "-custom" }
 
@@ -124,6 +127,9 @@ func Render(c *config.Config, a *App) []any {
 	out := []any{ns, binding, Quota(a), limitRange(a)}
 	out = append(out, policies(&c.Cluster, a)...)
 	out = append(out, with(object("v1", "Secret", envSecret(a.ID), a.ID), M{"type": "Opaque", "stringData": labels(a.Env)}))
+	if a.Private {
+		out = append(out, with(object("v1", "Secret", PullSecret(a.ID), a.ID), M{"type": "kubernetes.io/dockerconfigjson", "stringData": M{".dockerconfigjson": a.PullConfig}}))
+	}
 	own := M{"app": Name(a.ID)}
 	if a.DBCA != "" {
 		ca := with(object("v1", "Secret", CASecret(a.ID), a.ID), M{"type": "Opaque", "stringData": M{config.DBCAFileName: a.DBCA}})
@@ -404,6 +410,9 @@ func podSpec(a *App, l resources.Limits, volume *Volume, extra M) M {
 	}
 	// no token for the cluster's API, and no variables that list the services around
 	spec := M{"automountServiceAccountToken": false, "enableServiceLinks": false, "securityContext": security, "containers": []any{container}}
+	if a.Private {
+		spec["imagePullSecrets"] = []any{M{"name": PullSecret(a.ID)}}
+	}
 	if volumes != nil {
 		spec["volumes"] = volumes
 	}

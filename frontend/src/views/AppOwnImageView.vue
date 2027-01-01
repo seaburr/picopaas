@@ -6,10 +6,11 @@ import { getMovedApp } from '../api/kaisen'
 import AppNotFound from '../components/AppNotFound.vue'
 import CopyButton from '../components/CopyButton.vue'
 import IconButton from '../components/IconButton.vue'
+import RegistryLogin from '../components/RegistryLogin.vue'
 import SuspendedBanner from '../components/SuspendedBanner.vue'
 import { useProjectSuspension } from '../composables/projectSuspension'
 import { useToastStore } from '../stores/toast'
-import type { App, AppUpdatePayload, KaisenMovedApp } from '../types'
+import type { App, AppUpdatePayload, KaisenMovedApp, RegistryLoginInput } from '../types'
 import { projectApps, projectLabel } from '../utils/paths'
 
 // The steps from Kaisen's last version to an image that the owner builds.
@@ -20,6 +21,7 @@ const info = ref<KaisenMovedApp | null>(null)
 const notFound = ref(false)
 const loadError = ref('')
 const image = ref('')
+const login = ref<RegistryLoginInput | null>(null)
 const busy = ref<'' | 'image' | 'health'>('')
 const error = ref({ image: '', health: '' })
 const { project, suspended } = useProjectSuspension(() => app.value?.project_id)
@@ -95,7 +97,7 @@ async function change(what: 'image' | 'health', payload: AppUpdatePayload, done:
   }
 }
 const healthPath = computed(() => info.value?.health_path || '/')
-const switchImage = () => change('image', { image: image.value.trim() }, 'Switching to your image.')
+const switchImage = () => change('image', { image: image.value.trim(), ...(login.value ? { registry_login: login.value } : {}) }, 'Switching to your image.')
 const turnOn = () => change('health', { health_check_enabled: true, health_check_path: healthPath.value }, 'Health check is on.')
 </script>
 
@@ -146,9 +148,9 @@ const turnOn = () => change('health', { health_check_enabled: true, health_check
         </li>
 
         <li class="sec sec-pad">
-          <h2 class="section-title pt-2">3. Make the package public</h2>
-          <p class="mt-2 text-sm text-zinc-200">In the package's settings on GitHub, change its visibility to public. PicoPaaS can only pull public images.</p>
-          <p class="alert-warn mt-2">Anyone can then download the image and read the code in it, even if your repository is private.</p>
+          <h2 class="section-title pt-2">3. Let PicoPaaS pull the image</h2>
+          <p class="mt-2 text-sm text-zinc-200">GitHub makes new packages private. You can leave it like that and give PicoPaaS a token for it in step 4.</p>
+          <p class="mt-2 text-sm text-zinc-200">Or change the package's visibility to public in its settings on GitHub. Anyone can then download the image and read the code in it, even if your repository is private.</p>
         </li>
 
         <li class="sec sec-pad">
@@ -162,6 +164,7 @@ const turnOn = () => change('health', { health_check_enabled: true, health_check
                 <button type="submit" class="btn-primary" :disabled="locked || !image.trim() || busy === 'image'">{{ busy === 'image' ? 'Checking…' : 'Switch image' }}</button>
               </div>
               <p v-if="error.image" id="own-image-err" role="alert" class="field-error">{{ error.image }}</p>
+              <RegistryLogin v-model="login" :image="image" :app-id="app.id" :disabled="locked" />
             </form>
           </template>
           <p v-else class="mt-2 text-sm text-zinc-200" data-testid="switched">Done. The app uses <span class="mono break-all">{{ app.image }}</span>. <RouterLink :to="`/apps/${app.id}`" class="link">See how it's doing</RouterLink>.</p>

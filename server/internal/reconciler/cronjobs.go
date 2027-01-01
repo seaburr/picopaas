@@ -43,6 +43,8 @@ func (r *Reconciler) jobApp(ctx context.Context, d *store.Deploy) *manifests.App
 	if b := d.Database; b != nil && d.WantDB {
 		a.DBCA = b.Server.CA.String
 	}
+	login, err := r.login(d.Image, d.Logins)
+	a.Private = login != nil || err != nil // the secret is in the namespace too
 	return a
 }
 

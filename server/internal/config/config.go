@@ -32,6 +32,7 @@ const (
 	HookInvalidWindow = 10 * 60
 	SleepMax          = 10 // sleep and wake calls per app and hour (K235)
 	NotifyTestMax     = 5  // test messages per user and hour
+	RegistryLoginMax  = 30 // registry logins that a user may send per hour
 	HourWindow        = 60 * 60
 
 	JobDeadlineMax = 3600 // seconds that a run may ask for

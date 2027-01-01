@@ -159,11 +159,11 @@ func (i images) look(call, ref string) (registry.Info, error) {
 	}
 	return registry.Info{Digest: x.Digest, User: x.User, Size: x.Size}, err
 }
-func (i images) Digest(_ context.Context, ref string) (string, error) {
+func (i images) Digest(_ context.Context, ref string, _ *registry.Login) (string, error) {
 	x, err := i.look("digest", ref)
 	return x.Digest, err
 }
-func (i images) Inspect(_ context.Context, ref string) (registry.Info, error) {
+func (i images) Inspect(_ context.Context, ref string, _ *registry.Login) (registry.Info, error) {
 	return i.look("image", ref)
 }
 
@@ -219,6 +219,9 @@ func TestParity(t *testing.T) {
 			k.Put(path, o)
 		}
 		k.Fail(func(method, path string) int {
+			if strings.HasSuffix(path, "-pull") { // the secret of private images, which Python has none of
+				return 404
+			}
 			if slices.ContainsFunc(s.Fail, func(f [2]string) bool { return f[0] == method && strings.HasPrefix(path, f[1]) }) {
 				return 500
 			}
@@ -231,7 +234,7 @@ func TestParity(t *testing.T) {
 		if err := do(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		out, err := json.Marshal(map[string]any{"cluster": k.Calls(), "calls": s.calls, "objects": k.All()})
+		out, err := json.Marshal(map[string]any{"cluster": slices.DeleteFunc(k.Calls(), func(c string) bool { return strings.HasSuffix(c, "-pull") }), "calls": s.calls, "objects": k.All()})
 		if err != nil {
 			t.Fatal(err)
 		}

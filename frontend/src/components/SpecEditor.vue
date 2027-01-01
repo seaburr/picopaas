@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import IconButton from './IconButton.vue'
-import { ref, watch } from 'vue'
+import RegistryLogin from './RegistryLogin.vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { applySpec } from '../api/apps'
 import { ApiError } from '../api/client'
 import { useToastStore } from '../stores/toast'
 import { useAuthStore } from '../stores/auth'
+import type { RegistryLoginInput } from '../types'
 
 const router = useRouter()
 const toast = useToastStore()
@@ -33,6 +35,8 @@ const spec = ref('')
 const secrets = ref<{ key: string; value: string }[]>([])
 const error = ref('')
 const busy = ref(false)
+const login = ref<RegistryLoginInput | null>(null)
+const image = computed(() => spec.value.match(/^image:\s*["']?([^\s"'#]+)/m)?.[1] ?? '')
 
 // Secret names listed under `secrets:` get a value row automatically.
 function secretNames(text: string): string[] {
@@ -60,7 +64,7 @@ async function apply() {
   try {
     const map: Record<string, string> = {}
     for (const s of secrets.value) if (s.key.trim()) map[s.key.trim()] = s.value
-    const app = await applySpec(spec.value, map)
+    const app = await applySpec(spec.value, map, login.value)
     toast.success(`${app.name} ${app.created ? 'created. Deploying, usually about a minute' : (app.status === 'pending' || app.status === 'deploying' ? 'updated. Redeploying' : 'updated')}.`)
     await router.push(`/apps/${app.id}`)
   } catch (e) {
@@ -104,6 +108,8 @@ async function apply() {
       </div>
     </div>
     <IconButton label="Add secret" @click="secrets.push({ key: '', value: '' })" />
+
+    <RegistryLogin v-if="image" v-model="login" :image="image" />
 
     <pre v-if="error" role="alert" class="alert-error whitespace-pre-wrap font-sans">{{ error }}</pre>
 

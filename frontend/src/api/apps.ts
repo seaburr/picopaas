@@ -1,4 +1,4 @@
-import type { App, AppEvent, MetricsHistory, ImageVersion, AppCreatePayload, AppUpdatePayload, AppWithCreated, AdviceFinding } from '../types'
+import type { App, AppEvent, MetricsHistory, ImageVersion, AppCreatePayload, AppUpdatePayload, AppWithCreated, AdviceFinding, RegistryLoginInput, SavedRegistryLogin } from '../types'
 import { apiFetch, apiGetSwr, downloadFile } from './client'
 
 // Matches app/routers/apps.py exactly (prefix "/apps").
@@ -22,10 +22,15 @@ export const updateApp = (id: number, payload: AppUpdatePayload) =>
 
 export const deleteApp = (id: number) => apiFetch<void>(`/apps/${id}`, { method: 'DELETE' })
 
-export const applySpec = (spec: string, secrets: Record<string, string>) =>
+export const listRegistryLogins = (id: number) => apiFetch<SavedRegistryLogin[]>(`/apps/${id}/registry-logins`)
+
+export const removeRegistryLogin = (id: number, host: string) =>
+  apiFetch<void>(`/apps/${id}/registry-logins/${encodeURIComponent(host)}`, { method: 'DELETE' })
+
+export const applySpec = (spec: string, secrets: Record<string, string>, login: RegistryLoginInput | null = null) =>
   apiFetch<AppWithCreated>('/apps/spec', {
     method: 'POST',
-    body: JSON.stringify({ spec, secrets }),
+    body: JSON.stringify({ spec, secrets, ...(login ? { registry_login: login } : {}) }),
   })
 
 export const rotateCredentials = (id: number, target: 'db' | 'storage') =>

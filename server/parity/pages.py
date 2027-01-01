@@ -85,7 +85,7 @@ def requests():
         yield None, host, "HEAD", path, {}
         yield None, host, "POST", path, {}
     for who, key in itertools.product((None, "idle", "other", "admin"), ("/docs-content/start", "/docs-content/user", "/docs-content/api", "/docs-content/cli", "/docs-content/recipes", "/docs-content/admin",
-                                                                      "/docs-content/..%2FADMIN_GUIDE.md", "/docs-content/", "/admin/docs/admin-guide", "/openapi.json", "/docs", "/redoc", "/metrics")):
+                                                                      "/docs-content/..%2FADMIN_GUIDE.md", "/docs-content/", "/admin/docs/admin-guide", "/docs", "/redoc", "/metrics")):
         for kind in ({}, BROWSER | PACK[2]):
             if key != "/metrics" or who != "admin":  # that has times in it
                 yield who, PLATFORM, "GET", key, kind

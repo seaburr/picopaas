@@ -89,11 +89,11 @@ func (r Remote) PlatformLog(ctx context.Context, namespace, pod, container strin
 	return out, r.ask(ctx, "kube", "platform_log", &out, namespace, pod, container, o.Tail, since, o.Previous)
 }
 
-func (r Remote) Digest(ctx context.Context, ref string) (out string, err error) {
+func (r Remote) Digest(ctx context.Context, ref string, _ *registry.Login) (out string, err error) {
 	return out, r.ask(ctx, "registry", "resolve_digest", &out, ref)
 }
 
-func (r Remote) Inspect(ctx context.Context, ref string) (out registry.Info, err error) {
+func (r Remote) Inspect(ctx context.Context, ref string, _ *registry.Login) (out registry.Info, err error) {
 	return out, r.ask(ctx, "registry", "inspect", &out, ref)
 }
 

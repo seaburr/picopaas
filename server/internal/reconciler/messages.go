@@ -19,6 +19,7 @@ type problem struct{ reason, message string }
 
 var problems = map[string]problem{
 	"image_pull":        {"image_pull", "Can't pull the image. Check the name and tag, and that it's public."},
+	"image_pull_login":  {"image_pull", "Can't pull the image with the login saved for its registry. Check the name and tag, and that the token still works."},
 	"crash_loop":        {"crash_loop", "Your app starts and then exits. Check the logs, that it listens on port {port}, and that required env vars are set."},
 	"oom":               {"oom", "Your app ran out of memory (limit {mem}Mi). Check the logs and reduce its memory use."},
 	"disk":              {"disk", "Your app used more than {disk} MB of local disk (files, /tmp or logs) and was restarted. Store files in the storage bucket instead."},
@@ -45,7 +46,7 @@ var problems = map[string]problem{
 
 // passing are the reasons that end by themselves when the pods are well again. "unknown" isn't one: after a refused deploy
 // the old version still runs well, and taking that for success would hide that the new one never started.
-var passing = map[string]bool{"crash_loop": true, "oom": true, "not_ready": true, "image_pull": true, "config": true, "root_image": true, "disk": true,
+var passing = map[string]bool{"crash_loop": true, "oom": true, "not_ready": true, "image_pull": true, "image_pull_login": true, "config": true, "root_image": true, "disk": true,
 	"replica_failure": true, "quota": true, "timeout": true}
 
 var happened = map[string]string{

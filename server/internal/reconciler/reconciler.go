@@ -38,8 +38,8 @@ const finishedPodAge = time.Hour // pods that ended are kept this long
 
 // Images looks up images; *registry.Client does.
 type Images interface {
-	Digest(ctx context.Context, ref string) (string, error)
-	Inspect(ctx context.Context, ref string) (registry.Info, error)
+	Digest(ctx context.Context, ref string, l *registry.Login) (string, error)
+	Inspect(ctx context.Context, ref string, l *registry.Login) (registry.Info, error)
 }
 
 // JobCluster is what scheduled jobs and runs need of the cluster; *kube.Client has it.
@@ -336,7 +336,7 @@ func (r *Reconciler) apply(ctx context.Context, d *store.Deploy, jobs, sweep, fo
 	was, name := d.Status, manifests.Name(d.ID)
 	want, err := r.want(ctx, d, jobs)
 	switch {
-	case errors.Is(err, errUnreadable):
+	case errors.Is(err, ErrUnreadable):
 		// Tried again: while the platform's key changes, a process with the old one may be the one that reconciles.
 		slog.Warn("an app's stored secrets can't be read", "app", d.ID)
 		return r.fail(ctx, d, "unreadable_secrets", true)
@@ -377,6 +377,9 @@ func (r *Reconciler) apply(ctx context.Context, d *store.Deploy, jobs, sweep, fo
 	}
 	d.Render = text(hash)
 	code, broken := cutError(status)
+	if code == "image_pull" && want.Private {
+		code = "image_pull_login"
+	}
 	switch {
 	case want.Suspended:
 		d.Detail = text(suspended)
@@ -442,6 +445,7 @@ func (r *Reconciler) sync(ctx context.Context, d *store.Deploy, want *manifests.
 		{want.Suspended, "Ingress", name},
 		{want.Suspended || want.CustomHost == "", "Ingress", manifests.CustomIngress(d.ID)}, // its certificate goes with it
 		{want.DBCA == "", "Secret", manifests.CASecret(d.ID)},
+		{!want.Private, "Secret", manifests.PullSecret(d.ID)},
 		{want.Replicas <= 1, "NetworkPolicy", manifests.SameNamespacePolicy},
 	} {
 		if x.gone {

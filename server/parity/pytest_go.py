@@ -48,6 +48,7 @@ THREADS = "abandons Python's own thread; TestWorker covers it"
 COMMIT = "patches SQLAlchemy; TestRotationThatCannotBeStored covers it"
 CACHE = "reaches into Python's host cache; TestHosts in pipeline_test.go covers it"
 NOT_HERE = {
+    "test_registry_error_maps_to_422_with_clear_message": "Go has private images, so it says what to do about one; TestPrivateImage covers it",
     "test_auto_redeploy_unchanged_keeps_live_bundle_url": "compares an archive that Go compressed with Python's; TestDeployAgain covers it",
     "test_listing_never_selects_the_blob_column": "reads SQLAlchemy's queries; TestUploadListsLeaveDataAlone covers it",
     "test_late_tool_result_from_an_abandoned_attempt_is_discarded": THREADS,
@@ -355,6 +356,9 @@ def db_session():
     with tempfile.TemporaryDirectory() as d:
         engine = create_engine(f"sqlite:///{d}/t.db", connect_args={"check_same_thread": False, "timeout": 10})
         Base.metadata.create_all(engine)
+        with engine.begin() as c:  # the tables that only Go knows
+            for f in sorted((ROOT / "server/internal/store/migrations/sqlite").glob("*.sql"))[1:]:
+                c.exec_driver_sql(f.read_text().removeprefix("-- +goose Up\n"))
         session = sessionmaker(autocommit=False, autoflush=False, bind=engine)()
         _state = Go(f"{d}/t.db", session)
         try:

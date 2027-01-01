@@ -23,7 +23,7 @@ import (
 )
 
 var (
-	errUnreadable = errors.New("stored secrets can't be read")
+	ErrUnreadable = errors.New("stored secrets can't be read")
 	pemRE         = regexp.MustCompile(`(?s)-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----`)
 )
 
@@ -75,7 +75,7 @@ func (r *Reconciler) references(d *store.Deploy) (out map[string]string, err err
 	add := func(of, token string, values func(secret string) map[string]string) {
 		secret, bad := r.box.Decrypt(token)
 		if bad != nil {
-			err = errUnreadable
+			err = ErrUnreadable
 			return
 		}
 		for k, v := range values(secret) {
@@ -110,7 +110,7 @@ func (r *Reconciler) environment(d *store.Deploy) (map[string]string, error) {
 	for _, e := range d.Env {
 		v, err := r.box.Decrypt(e.Token)
 		if err != nil {
-			return nil, errUnreadable // whatever is wrong with the others
+			return nil, ErrUnreadable // whatever is wrong with the others
 		}
 		if out[e.Key], err = spec.Resolve(v, known); err != nil {
 			bad = err
@@ -136,6 +136,16 @@ func (r *Reconciler) want(ctx context.Context, d *store.Deploy, jobs bool) (*man
 	out := &manifests.App{ID: d.ID, Hostname: d.Hostname, PlatformLabel: d.Label.String, Image: registry.Pin(d.Image, d.Digest.String), ImageRef: d.Image, Port: d.Port,
 		Env: env, Limits: r.limits.Effective(ctx, d.App), RunAs: d.RunAs, RestartNonce: d.RestartNonce.String, SensitivePaths: d.SensitivePaths,
 		Suspended: d.Status == "suspended", Volume: r.volume(d.App), JobPod: jobs}
+	login, err := r.login(d.Image, d.Logins)
+	if err != nil {
+		return nil, err
+	}
+	if login != nil {
+		out.Private = true
+		if out.PullConfig, err = registry.PullConfig(registry.Host(d.Image), login); err != nil {
+			return nil, err
+		}
+	}
 	if d.DomainStatus.String == "active" {
 		out.CustomHost = d.Domain.String
 	}

@@ -468,7 +468,7 @@ func (s *Server) trigger(r *request, token string) (*response, error) {
 	}
 	outcome := reconciler.Updated
 	if ref != "" && ref != a.Image {
-		img, err := s.checkImage(ctx, ref, a)
+		img, err := s.checkImage(ctx, ref, a, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -483,7 +483,7 @@ func (s *Server) trigger(r *request, token string) (*response, error) {
 		}
 		switch outcome {
 		case reconciler.Unknown:
-			return nil, fail(502, "Couldn't reach the registry to check the image. Try again in a moment.")
+			return nil, fail(502, registryDown)
 		case reconciler.Rejected:
 			return nil, fail(422, a.UpdateError.String)
 		}
@@ -517,7 +517,7 @@ func (s *Server) hookLate(ctx context.Context, token string) error {
 	}
 	slog.Info("a deploy hook was too late", "app", a.ID, "why", why)
 	if why == "" {
-		why = "This app was changed meanwhile. Try again in a moment."
+		why = changedMeanwhile
 	}
 	return fail(409, why)
 }

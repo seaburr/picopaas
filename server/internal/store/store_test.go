@@ -160,9 +160,17 @@ func TestTLS(t *testing.T) {
 
 // A column that this list misses can't be read any more once the platform's old key is gone.
 func TestEverySecretIsReencrypted(t *testing.T) {
-	schema, err := os.ReadFile("migrations/sqlite/00001_baseline.sql")
-	if err != nil {
-		t.Fatal(err)
+	files, err := filepath.Glob("migrations/sqlite/*.sql")
+	if err != nil || len(files) < 2 {
+		t.Fatal(files, err)
+	}
+	var schema []byte
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schema = append(schema, raw...)
 	}
 	listed := map[string]bool{}
 	for _, s := range secrets {

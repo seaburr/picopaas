@@ -310,7 +310,7 @@ func (s *Server) checkForImage(r *request, a *store.App) (*response, error) {
 		return nil, err
 	}
 	if outcome == reconciler.Unknown {
-		return nil, fail(502, "Couldn't reach the registry to check the image. Try again in a moment.")
+		return nil, fail(502, registryDown)
 	}
 	return s.changedApp(ctx, a.ID)
 }

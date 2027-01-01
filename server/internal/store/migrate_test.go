@@ -137,6 +137,7 @@ func TestAdoptAlembic(t *testing.T) {
 	db := migrated(t)
 	change(t, db, "INSERT INTO users (id, email, password_hash, `role`, status, app_limit, created_at) VALUES (7, 'a@example.com', 'x', 'user', 'active', 5, '2026-01-01 00:00:00')")
 	change(t, db, "DROP TABLE goose_db_version")
+	change(t, db, "DROP TABLE app_registry_logins") // what came after Python
 	change(t, db, "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
 	refused := func(why string) {
 		t.Helper()
@@ -148,8 +149,8 @@ func TestAdoptAlembic(t *testing.T) {
 	change(t, db, "INSERT INTO alembic_version VALUES ('0123456789ab')")
 	refused("an old revision")
 	change(t, db, "UPDATE alembic_version SET version_num = ?", heads(t))
-	for range 2 {
-		if ran, err := db.Migrate(t.Context()); err != nil || len(ran) != len(files(t, db))-1 {
+	for _, want := range []int{len(files(t, db)) - 1, 0} {
+		if ran, err := db.Migrate(t.Context()); err != nil || len(ran) != want {
 			t.Error(ran, err)
 		}
 	}

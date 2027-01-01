@@ -4,6 +4,7 @@ package registry
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -29,9 +30,10 @@ type Info struct {
 	Digest string // of the linux/amd64 manifest that was read
 }
 
-// Images looks images up. Every failure means the same to the caller: the image can't be used.
+// Images looks images up, with a login if they are private. ErrNoImage is the registry's answer that there is no such image,
+// or none for that login. Any other failure means that it couldn't be asked.
 type Images interface {
-	Inspect(ctx context.Context, ref string) (Info, error)
+	Inspect(ctx context.Context, ref string, l *Login) (Info, error)
 }
 
 const (
@@ -43,8 +45,9 @@ const (
 )
 
 var (
+	ErrNoImage = errors.New("image not found or not public")
+
 	errAddress  = errors.New("image registry not allowed")
-	errNoImage  = errors.New("image not found or not public")
 	errManifest = errors.New("unsupported image manifest")
 
 	hubNames = []string{"docker.io", "index.docker.io", "registry.hub.docker.com", dockerHub}
@@ -155,14 +158,21 @@ func (c *Client) once(req *http.Request) (string, *answer, error) {
 	return "", &answer{resp.StatusCode, resp.Header, body}, nil
 }
 
-// token gets an anonymous pull token, or "" from a registry that wants none.
-func (c *Client) token(ctx context.Context, host, repo string) (string, error) {
+// access is the Authorization header for pulling from repo, or "" for a registry that wants none. Without a login it is
+// for what everybody may pull.
+func (c *Client) access(ctx context.Context, host, repo string, l *Login) (string, error) {
 	a, err := c.get(ctx, "https://"+host+"/v2/", http.Header{})
 	if err != nil || a.status == 200 {
 		return "", err
 	}
 	if a.status != 401 {
 		return "", fmt.Errorf("unexpected answer from %s: HTTP %d", host, a.status)
+	}
+	if wantsPassword(a.header) {
+		if l == nil {
+			return "", refused("the registry wants a login", a.status)
+		}
+		return l.basic(), nil
 	}
 	params := map[string]string{}
 	for _, m := range paramRE.FindAllStringSubmatch(strings.Join(a.header.Values("WWW-Authenticate"), ", "), -1) {
@@ -178,20 +188,25 @@ func (c *Client) token(ctx context.Context, host, repo string) (string, error) {
 		q.Set("service", s)
 	}
 	u.RawQuery = q.Encode()
-	if a, err = c.get(ctx, u.String(), http.Header{}); err != nil {
+	h := http.Header{}
+	if l != nil { // the registry says who checks its logins, and it gets to know this one anyway
+		h.Set("Authorization", l.basic())
+	}
+	if a, err = c.get(ctx, u.String(), h); err != nil {
 		return "", err
 	}
 	if a.status != 200 {
-		return "", fmt.Errorf("%w: token request: HTTP %d", errNoImage, a.status)
+		return "", refused("token request", a.status)
 	}
 	doc, err := pyjson.Unmarshal(a.body)
 	if err != nil {
 		return "", err
 	}
-	if t := text(doc, "token"); t != "" {
-		return t, nil
+	t := cmp.Or(text(doc, "token"), text(doc, "access_token"))
+	if t == "" {
+		return "", nil
 	}
-	return text(doc, "access_token"), nil
+	return "Bearer " + t, nil
 }
 
 func get(doc any, name string) any {
@@ -248,24 +263,24 @@ func digestOf(body []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-func bearer(token string) http.Header {
+func with(access string) http.Header {
 	h := http.Header{}
-	if token != "" {
-		h.Set("Authorization", "Bearer "+token)
+	if access != "" {
+		h.Set("Authorization", access)
 	}
 	return h
 }
 
 // manifest fetches one manifest. The digest it returns is of the bytes that came, never a header's word.
-func (c *Client) manifest(ctx context.Context, base, version, token string) (doc pyjson.Obj, media, digest string, err error) {
-	h := bearer(token)
+func (c *Client) manifest(ctx context.Context, base, version, access string) (doc pyjson.Obj, media, digest string, err error) {
+	h := with(access)
 	h.Set("Accept", accept)
 	a, err := c.get(ctx, base+"/manifests/"+version, h)
 	if err != nil {
 		return nil, "", "", err
 	}
 	if a.status != 200 {
-		return nil, "", "", fmt.Errorf("%w: manifest: HTTP %d", errNoImage, a.status)
+		return nil, "", "", refused("manifest", a.status)
 	}
 	digest = digestOf(a.body)
 	said := a.header.Get("Docker-Content-Digest")
@@ -315,18 +330,18 @@ func size(manifest pyjson.Obj) (total int64, err error) {
 }
 
 // Digest returns the digest of the image a reference names now: the manifest for our processors, as Inspect does.
-func (c *Client) Digest(ctx context.Context, ref string) (string, error) {
+func (c *Client) Digest(ctx context.Context, ref string, l *Login) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, totalTimeout)
 	defer cancel()
 	host, repo, version, err := parse(ref)
 	if err != nil {
 		return "", err
 	}
-	token, err := c.token(ctx, host, repo)
+	access, err := c.access(ctx, host, repo, l)
 	if err != nil {
 		return "", err
 	}
-	doc, media, digest, err := c.manifest(ctx, "https://"+host+"/v2/"+repo, version, token)
+	doc, media, digest, err := c.manifest(ctx, "https://"+host+"/v2/"+repo, version, access)
 	if err != nil {
 		return "", err
 	}
@@ -373,19 +388,19 @@ func Pin(ref, digest string) string {
 }
 
 // Inspect reads an image's manifest and config.
-func (c *Client) Inspect(ctx context.Context, ref string) (Info, error) {
+func (c *Client) Inspect(ctx context.Context, ref string, l *Login) (Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, totalTimeout)
 	defer cancel()
 	host, repo, version, err := parse(ref)
 	if err != nil {
 		return Info{}, err
 	}
-	token, err := c.token(ctx, host, repo)
+	access, err := c.access(ctx, host, repo, l)
 	if err != nil {
 		return Info{}, err
 	}
 	base := "https://" + host + "/v2/" + repo
-	doc, media, digest, err := c.manifest(ctx, base, version, token)
+	doc, media, digest, err := c.manifest(ctx, base, version, access)
 	if err != nil {
 		return Info{}, err
 	}
@@ -393,7 +408,7 @@ func (c *Client) Inspect(ctx context.Context, ref string) (Info, error) {
 		if version, err = amd64(doc); err != nil {
 			return Info{}, err
 		}
-		if doc, _, digest, err = c.manifest(ctx, base, version, token); err != nil {
+		if doc, _, digest, err = c.manifest(ctx, base, version, access); err != nil {
 			return Info{}, err
 		}
 	}
@@ -405,12 +420,12 @@ func (c *Client) Inspect(ctx context.Context, ref string) (Info, error) {
 	if !digestRE.MatchString(config) {
 		return Info{}, errManifest
 	}
-	a, err := c.get(ctx, base+"/blobs/"+config, bearer(token)) // often redirects to object storage
+	a, err := c.get(ctx, base+"/blobs/"+config, with(access)) // often redirects to object storage
 	if err != nil {
 		return Info{}, err
 	}
 	if a.status != 200 {
-		return Info{}, fmt.Errorf("%w: config: HTTP %d", errNoImage, a.status)
+		return Info{}, refused("config", a.status)
 	}
 	if digestOf(a.body) != config {
 		return Info{}, errors.New("image content does not match its digest")

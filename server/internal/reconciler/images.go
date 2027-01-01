@@ -3,6 +3,7 @@ package reconciler
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -55,7 +56,17 @@ func (r *Reconciler) Refresh(ctx context.Context, a *store.App, by *store.User) 
 	if tag == "" {
 		return Pinned, nil
 	}
-	digest, err := r.Images.Digest(ctx, a.Image)
+	login, err := r.LoginFor(ctx, a.ID, a.Image)
+	if err != nil && !errors.Is(err, ErrUnreadable) {
+		return Unknown, err
+	}
+	digest := ""
+	if err == nil {
+		digest, err = r.Images.Digest(ctx, a.Image, login)
+	}
+	if login != nil && errors.Is(err, registry.ErrNoImage) || errors.Is(err, ErrUnreadable) {
+		return r.noAccess(ctx, a)
+	}
 	if err != nil {
 		slog.Warn("looking up an image failed", "app", a.ID, "err", err)
 		return Unknown, nil
@@ -67,7 +78,7 @@ func (r *Reconciler) Refresh(ctx context.Context, a *store.App, by *store.User) 
 		_, err := store.ImageSeen(ctx, r.db, a, was, false)
 		return Unchanged, err
 	}
-	info, err := r.Images.Inspect(ctx, a.Image)
+	info, err := r.Images.Inspect(ctx, a.Image, login)
 	if err != nil {
 		slog.Warn("reading an image failed", "app", a.ID, "err", err)
 		return Unknown, nil
@@ -101,4 +112,15 @@ func (r *Reconciler) Refresh(ctx context.Context, a *store.App, by *store.User) 
 	}
 	r.db.Audit(ctx, by, "system", "app.image_updated", "app", a.ID, fmt.Sprintf(":%s %s -> %s", tag, short(was), short(digest)))
 	return Updated, nil
+}
+
+// noAccess tells an app's owner that the saved login can't read the image any more: nothing else shows it until the app has
+// to move to another node.
+func (r *Reconciler) noAccess(ctx context.Context, a *store.App) (Outcome, error) {
+	was, why := a.Digest.String, store.Cut(fmt.Sprintf("The login saved for %s can't read this image any more; still running the previous version. Save a new token in the app's settings.", registry.Host(a.Image)), 255)
+	if a.UpdateError.String != why {
+		a.UpdateError, a.UpdateErrorDismissed = text(why), false
+	}
+	_, err := store.ImageSeen(ctx, r.db, a, was, false)
+	return Rejected, err
 }

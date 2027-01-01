@@ -18,7 +18,7 @@ import (
 // File is the path of such a file. It is read again for each image.
 type File string
 
-func (f File) Inspect(_ context.Context, ref string) (registry.Info, error) {
+func (f File) Inspect(_ context.Context, ref string, l *registry.Login) (registry.Info, error) {
 	raw, err := os.ReadFile(string(f))
 	if err != nil {
 		return registry.Info{}, err
@@ -29,8 +29,9 @@ func (f File) Inspect(_ context.Context, ref string) (registry.Info, error) {
 		Digests     map[string]string
 		Missing     []string
 		Failing     []string
-		DefaultSize *int64 `json:"default_size_bytes"`
-		DefaultUser string `json:"default_user"`
+		Private     map[string]string // the "user:token" that an image needs
+		DefaultSize *int64            `json:"default_size_bytes"`
+		DefaultUser string            `json:"default_user"`
 	}
 	if err := json.Unmarshal(raw, &known); err != nil {
 		return registry.Info{}, err
@@ -41,6 +42,9 @@ func (f File) Inspect(_ context.Context, ref string) (registry.Info, error) {
 	}
 	if !ok || slices.Contains(known.Missing, ref) || slices.Contains(known.Failing, ref) {
 		return registry.Info{}, errors.New("no such image")
+	}
+	if want, ok := known.Private[ref]; ok && (l == nil || l.User+":"+l.Token != want) || l != nil && l.Token == "wrong" {
+		return registry.Info{}, registry.ErrNoImage
 	}
 	user, ok := known.Users[ref]
 	if !ok {
@@ -59,7 +63,7 @@ func (f File) Inspect(_ context.Context, ref string) (registry.Info, error) {
 }
 
 // Digest finds what a tag names now.
-func (f File) Digest(ctx context.Context, ref string) (string, error) {
-	i, err := f.Inspect(ctx, ref)
+func (f File) Digest(ctx context.Context, ref string, l *registry.Login) (string, error) {
+	i, err := f.Inspect(ctx, ref, l)
 	return i.Digest, err
 }

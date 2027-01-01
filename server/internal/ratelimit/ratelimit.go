@@ -238,6 +238,11 @@ func (l *Limiter) CheckNotifyTest(ctx context.Context, user int64) error {
 	return l.one(ctx, "check_notify_test", key("notify-test-user", strconv.FormatInt(user, 10)), config.NotifyTestMax, config.HourWindow)
 }
 
+// CheckRegistryLogin counts the registry logins that a user sends, so that nobody guesses passwords through the platform.
+func (l *Limiter) CheckRegistryLogin(ctx context.Context, user int64) error {
+	return l.one(ctx, "check_registry_login", key("registry-login-user", strconv.FormatInt(user, 10)), config.RegistryLoginMax, config.HourWindow)
+}
+
 // CheckHook counts a call of an app's deploy hook, from wherever.
 func (l *Limiter) CheckHook(ctx context.Context, app int64) error {
 	return l.one(ctx, "check_deploy_hook_token", key("deploy-hook-app", strconv.FormatInt(app, 10)), l.cfg.HookTokenMax, config.HookWindow)

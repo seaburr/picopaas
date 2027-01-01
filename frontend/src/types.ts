@@ -231,7 +231,21 @@ export interface ResourcesPatchResult extends AdminApp {
   exceeds_platform_caps: boolean
 }
 
+// For an image that isn't public. The token is only ever sent.
+export interface RegistryLoginInput {
+  username: string
+  token: string
+}
+
+export interface SavedRegistryLogin {
+  host: string
+  username: string
+  saved_at: string
+  in_use: boolean
+}
+
 export interface AppCreatePayload {
+  registry_login?: RegistryLoginInput
   name: string
   project_id?: number
   image: string
@@ -252,6 +266,7 @@ export interface AppCreatePayload {
 // AppUpdate has no want_db/want_storage: the backend schema doesn't allow
 // changing those after creation (app/schemas.py AppUpdate).
 export interface AppUpdatePayload {
+  registry_login?: RegistryLoginInput // goes with image
   name?: string
   image?: string
   port?: number

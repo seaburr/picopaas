@@ -69,7 +69,7 @@ func talks(t testing.TB) (out []*talk) {
 
 func TestInspectMatchesPython(t *testing.T) {
 	for _, k := range talks(t) {
-		got, err := k.client().Inspect(context.Background(), k.Ref)
+		got, err := k.client().Inspect(context.Background(), k.Ref, nil)
 		switch {
 		case k.Want == nil && err == nil:
 			t.Errorf("%s: %+v, want an error", k.Name, got)
@@ -82,7 +82,7 @@ func TestInspectMatchesPython(t *testing.T) {
 func TestDigestMatchesPython(t *testing.T) {
 	found := 0
 	for _, k := range talks(t) {
-		got, err := k.client().Digest(context.Background(), k.Ref)
+		got, err := k.client().Digest(context.Background(), k.Ref, nil)
 		if got != k.Digest || (err != nil) != (k.Digest == "") {
 			t.Errorf("%s: %q, %v, want %q", k.Name, got, err, k.Digest)
 		}
@@ -126,7 +126,7 @@ func TestReferences(t *testing.T) {
 func TestPrivateAddressesAreRefused(t *testing.T) {
 	c := NewClient(&netsafe.Dialer{})
 	for _, ref := range []string{"127.0.0.1/a", "localhost/a", "169.254.169.254/a", "10.0.0.1:5000/a"} {
-		if _, err := c.Inspect(context.Background(), ref); !errors.Is(err, netsafe.ErrNotPublic) {
+		if _, err := c.Inspect(context.Background(), ref, nil); !errors.Is(err, netsafe.ErrNotPublic) {
 			t.Errorf("%s: %v", ref, err)
 		}
 	}
@@ -141,7 +141,7 @@ func TestPrivateAddressesAreRefused(t *testing.T) {
 			}
 			return k.RoundTrip(r)
 		})
-		if _, err := c.Inspect(context.Background(), k.Ref); !errors.Is(err, netsafe.ErrNotPublic) {
+		if _, err := c.Inspect(context.Background(), k.Ref, nil); !errors.Is(err, netsafe.ErrNotPublic) {
 			t.Errorf("%s: %v after %v", k.Name, err, asked)
 		}
 	}
@@ -191,7 +191,7 @@ func FuzzManifest(f *testing.F) {
 			}
 			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body)), Request: r}, nil
 		})
-		info, err := c.Inspect(context.Background(), "reg.example.com/a/b:1")
+		info, err := c.Inspect(context.Background(), "reg.example.com/a/b:1", nil)
 		if err != nil {
 			return
 		}

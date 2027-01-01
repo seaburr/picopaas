@@ -23,9 +23,14 @@ type slowImages struct {
 	hook func()
 }
 
-func (s slowImages) Inspect(ctx context.Context, ref string) (registry.Info, error) {
+func (s slowImages) Inspect(ctx context.Context, ref string, l *registry.Login) (registry.Info, error) {
 	s.hook()
-	return knownImages.Inspect(ctx, ref)
+	return knownImages.Inspect(ctx, ref, l)
+}
+
+func (s slowImages) Digest(ctx context.Context, ref string, l *registry.Login) (string, error) {
+	i, err := s.Inspect(ctx, ref, l)
+	return i.Digest, err
 }
 
 const newSpec = "apiVersion: picopaas/v1\nname: new\nimage: x\nport: 8080\n"

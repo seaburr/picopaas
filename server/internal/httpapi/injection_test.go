@@ -49,9 +49,9 @@ var bodies = map[string]string{
 	"PATCH /admin/projects/{project_id}":                    `{"app_limit":2}`,
 	"PUT /admin/projects/{project_id}/features":             `{"kaisen_uploads":true}`,
 	"POST /admin/projects/{project_id}/suspend":             `{"reason":"x"}`,
-	"POST /apps": `{"name":"new","image":"reg.example.com/app:1","port":8080,"want_db":true,"db_engine":"mysql","want_storage":true,"health_check_path":"/up",` +
+	"POST /apps": `{"registry_login":{"username":"me","token":"not-the-password"},"name":"new","image":"reg.example.com/app:1","port":8080,"want_db":true,"db_engine":"mysql","want_storage":true,"health_check_path":"/up",` +
 		`"env":[{"key":"A","value":"x","is_secret":true}],"volume":{"size_gi":1,"mount_path":"/srv"},"resources":{"cpu_limit_m":100},"project_id":50}`,
-	"PATCH /apps/{app_id}": `{"name":"b","image":"reg.example.com/app:1","env":[{"key":"A","value":"x"}],"health_check_path":"/up","volume":{"size_gi":1,"mount_path":"/srv"},"resources":{"cpu_limit_m":null}}`,
+	"PATCH /apps/{app_id}": `{"registry_login":{"username":"me","token":"not-the-password"},"name":"b","image":"reg.example.com/app:1","env":[{"key":"A","value":"x"}],"health_check_path":"/up","volume":{"size_gi":1,"mount_path":"/srv"},"resources":{"cpu_limit_m":null}}`,
 	"POST /apps/spec": `{"spec":"apiVersion: picopaas/v1\nname: new\nimage: reg.example.com/app:1\nport: 8080\nresources: {volume: {}, cpuM: 100}\nsecrets: [TOKEN]\n",` +
 		`"secrets":{"TOKEN":"not-the-token"},"project":"team-50"}`,
 	"POST /apps/{app_id}/rotate-credentials":          `{"target":"db"}`,
@@ -59,6 +59,7 @@ var bodies = map[string]string{
 	"POST /apps/{app_id}/storage/presign":             `{"method":"PUT","key":"a","content_length":5,"expires_seconds":60}`,
 	"POST /apps/{app_id}/storage/delete":              `{"prefix":"a/"}`,
 	"POST /apps/{app_id}/move":                        `{"project_id":2}`,
+	"PUT /apps/{app_id}/registry-login":               `{"username":"me","token":"not-the-password"}`,
 	"PUT /apps/{app_id}/domain":                       `{"host":"blog.example.net"}`,
 	"POST /admin/apps/{app_id}/suspend":               `{"reason":"x"}`,
 	"PUT /admin/apps/{app_id}/platform-host":          `{"subdomain":"blog"}`,

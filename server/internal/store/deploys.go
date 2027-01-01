@@ -18,6 +18,7 @@ type Deploy struct {
 	Env      []*EnvVar
 	Database *Database // nil = none yet
 	Bucket   *Bucket
+	Logins   []*RegistryLogin
 	Versions []*Version // that it has been running, newest first
 }
 
@@ -119,7 +120,8 @@ func Deploys(ctx context.Context, q Q, apps []*App) ([]*Deploy, error) {
 	dbs, err2 := Databases(ctx, q, "d.app_id IN "+in, args...)
 	buckets, err3 := Buckets(ctx, q, "app_id IN "+in, args...)
 	versions, err4 := VersionsOf(ctx, q, ids)
-	if err := errors.Join(err1, err2, err3, err4); err != nil {
+	logins, err5 := RegistryLogins(ctx, q, "app_id IN "+in, args...)
+	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 		return nil, err
 	}
 	for _, e := range vars {
@@ -130,6 +132,9 @@ func Deploys(ctx context.Context, q Q, apps []*App) ([]*Deploy, error) {
 	}
 	for _, b := range buckets {
 		byID[b.AppID].Bucket = b
+	}
+	for _, l := range logins {
+		byID[l.AppID].Logins = append(byID[l.AppID].Logins, l)
 	}
 	for _, v := range versions {
 		byID[v.AppID].Versions = append(byID[v.AppID].Versions, v)
@@ -253,6 +258,9 @@ func Gone(ctx context.Context, q Q, appID int64) error {
 	_, err := q.ExecContext(ctx, "UPDATE apps SET status = 'deleted', status_detail = NULL, platform_subdomain = NULL, custom_domain = NULL, custom_domain_token = NULL, "+
 		"custom_domain_status = NULL, custom_domain_error = NULL, custom_domain_verified_at = NULL WHERE id = ? AND deleted_at IS NOT NULL", appID)
 	if err != nil {
+		return err
+	}
+	if _, err := q.ExecContext(ctx, "DELETE FROM app_registry_logins WHERE app_id = ?", appID); err != nil {
 		return err
 	}
 	// the code and the uploads of a Kaisen build that was deleted before its app
