@@ -121,7 +121,7 @@ CLAUDE.md's hard rule still says "under $40/mo". The approved setup is about $60
   is rolled once, which closes its connections.
 - **Blob storage:** one Spaces bucket per app with a per-bucket read/write key. Spaces has no quotas, so the
   reconciler sums object sizes (every 5 min), and above 100 MB it swaps the key to read-only and flags the app.
-  The old key is revoked only after the app has rolled to the new one. An over-cap app can't delete with a read-only
+  The old key is revoked once the app has rolled to the new one, and after about 10 minutes even if its new pod can't start. An over-cap app can't delete with a read-only
   key, so `POST /apps/{id}/storage/delete` deletes with the platform's credentials and restores the key at once.
   ⚠ Spike needed: per-bucket keys were UI-only at GA (Jan 2025). Confirm the DO API (`/v2/spaces/keys`) supports them now.
   Fallback: a shared bucket with a platform-side presigned-URL proxy.

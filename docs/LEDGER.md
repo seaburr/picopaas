@@ -5,6 +5,10 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2026-12-31 [scm-security] START: push K259-K265; expect a patch release. The manager watches CI, the deploy and production.
+- 2026-12-31 [manager] HANDOFF scm-security: K259 and the findings of the independent security review of the Go server (K260-K265), in both servers. Chas said yes to K259 and to the review. K266 waits for his answer in `docs/QUESTIONS.md`. Checks: the Go suite; about 2,650 of Python's tests that touch the changed code; the comparison on SQLite, MySQL and PostgreSQL, 0 differences; new tests that send many requests at once, on all three. `TestReplay` no longer fails on the first day of a month (it did today, in UTC). Recorded answer "spec 9" changed on purpose.
+- 2026-12-31 [security-reviewer] DONE: independent review of the Go server (`server/`, its manifests and workflows). Findings went to the manager.
+- 2026-12-31 [manager] START: K259 (storage keys) and an independent security review of the Go server; Chas approved both.
 - 2026-12-31 [scm-security] DONE: cutover pushed and released as v0.15.0 (9887899; ledger 6a86681). CI 53026447812 green, release 53029036323, deploy 53029036451, healthz 200. Revert 9887899 to go back to Python. No independent security review yet (NEEDS-SECURITY-REVIEW).
 - 2026-12-31 [manager] DONE: production runs the Go server (0.15.0). All nine apps kept their pods. The API's answers match the ones saved from Python before; a Kaisen build ran end to end (72 s, $0.01). API pods 187/154 MB → 19/17 MB, Kaisen's worker 73 → 10 MB (`docs/design/go-rewrite.md` "Measurements"). Live + pentest suites on production: 65 passed, 20 skipped, 1 failed, because the only node had no memory left for one more test app; see QUESTIONS "The second node doesn't come".
 - 2026-12-31 [scm-security] START: push the cutover to the Go server, as one commit `feat(server)` that a `git revert` undoes. The manager runs the watch on CI, deploy and production. No independent security review yet.

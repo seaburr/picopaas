@@ -7,15 +7,13 @@ background on each item if you want it.
 
 ## Open questions
 
-- **The second node doesn't come (2026-12-31).** Terraform sets the node pool to grow to 2 nodes, but it doesn't. With three test apps running, the
-  only node has 2,886 of 3,002 MB reserved, so an app's new pod can't start (`FailedScheduling: Insufficient memory`), and the autoscaler says
-  `NotTriggerScaleUp`. An update of an app then waits, and after 10 minutes the app shows an error; its old pod keeps running. Without test apps there
-  is room for 3 more pods of 128 MB. This isn't new with the Go server.
-  1. Please look at the node pool in the DigitalOcean control panel: is autoscaling on, with a maximum of 2? A second node costs $28/mo while it's up.
-  2. The Go server needs about a tenth of the memory that's reserved for it. Lowering the reservations of the API (2 x 192 MB) and Kaisen's worker
-     (128 MB) to 64 MB each would free 320 MB, room for 2 more pods, at no cost. I recommend it, after a few days of watching the real use.
-  3. K259 (details in the private security log): for a bucket over its limit, may the key change wait for the app's new pod, for at most one deploy
-     timeout (10 minutes)? It's the same in both servers today. I'd do it. OK?
+- **Turn on the second node (2026-12-31)?** Autoscaling is off for the node pool in DigitalOcean, although Terraform and `docs/ARCHITECTURE.md` say it grows to 2
+  nodes. So when the only node is full, an app's new pod can't start: its update waits for 10 minutes and then shows an error, while the old pod keeps running. There's
+  room for 3 more pods of 128 MB.
+  1. Turn autoscaling on, with a maximum of 2? A second node costs $28/mo while it's up. If you want it to stay off, I'll change Terraform and the docs to say so.
+  2. Lower the memory reservations of the API (2 x 192 MB) and Kaisen's worker (128 MB) to 64 MB each? That frees 320 MB, room for 2 more pods, at no cost. I recommend it,
+     after a few days of watching the real use.
+- **K266 (2026-12-31, details in the private security log):** a small change to how sessions end. I recommend it. OK?
 
 
 - **Scanners one-time pass (2026-12-23): calls I made, one decision for you.** Semgrep and Trivy cleaned to zero on the tree (suppressions carry reasons: `.trivyignore.yaml`, inline `# nosemgrep`). The Kaisen runtime and backup Dockerfiles now pull OS/npm updates; the runtime needs a rebuild and re-pin (infra-ops) to take effect. Accepted: K246. K247 approved and prepared (2026-12-23, infra-ops): restic 0.20.0 and s5cmd both built from source with Go 1.27.5; image trivy-clean with no skips. Still to do: after scm-security pushes and CI publishes the image, infra-ops re-pins (OPERATIONS.md, "Re-pin the backup image after K247"), then **qa-tester must run a live backup + restore drill on a throwaway app** before K247 is closed. The CI job `security-scan` is in `.github/workflows/ci.yml`.
@@ -150,6 +148,9 @@ background on each item if you want it.
 
 ## Resolved
 
+- **Storage keys, K259 (2026-12-31): yes.** An old key may wait for the app's new pod, for 10 minutes at most.
+- **Independent security review of the Go server (2026-12-31): yes.** Done the same day by security-reviewer; what it found is fixed in both servers, except K266 (above).
+- **Node pool (2026-12-31):** autoscaling is not on at the moment.
 - **CLI in Go (2026-12-30).** Yes to GitHub Releases, linked from the app UI, with everything under one version; it starts at 0.2.0. No code signing for now, only instructions. `run NAME --timeout 5 -- cmd` must work as documented, in both CLIs.
 - **Live pentest: second test user (2026-12-30).** Done: Chas made and approved user 42, an ordinary user, and added `E2E_SECOND_TOKEN`. The pending leftovers, ids 40 and 41, still need deleting in Admin if they are there.
 - **Go rewrite: database choices (2026-12-30).** Yes to all: (1) plain SQL plus a small layer for MySQL and PostgreSQL, (2) goose, with Atlas's free edition drafting; Alembic stays until the switch, (3) CLI rewritten in Go (after the switch at first; since 2026-12-30 alongside the server), (4) Kaisen image processing stays in Python. `docs/design/go-database.md`.

@@ -92,8 +92,7 @@ cluster's objects and every call after each step. It's part of `server/parity/ru
 
 ## What's next
 
-1. An independent security review: the first one was done by the author of the code.
-2. After a quiet week or two in production: remove the Python server. `app/imgproc` and what it needs stay. Until then, every
+1. After a quiet week or two in production: remove the Python server. `app/imgproc` and what it needs stay. Until then, every
    change to the server or the database has to be made in both, or a rollback stops being possible.
 
 ## The cutover, rehearsed
