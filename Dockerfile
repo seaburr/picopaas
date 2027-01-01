@@ -27,6 +27,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /api ./cmd/api
 FROM scratch AS server
 COPY --from=server-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=server-build /api /api
+COPY LICENSE /LICENSE
 COPY docs/ADMIN_GUIDE.md docs/START.md docs/USER_GUIDE.md docs/API.md docs/CLI.md docs/RECIPES.md /docs/
 COPY --from=frontend-build /static /static
 ENV ENVIRONMENT=production
