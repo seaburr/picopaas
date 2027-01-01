@@ -336,7 +336,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, name string, statu
 
 func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		s.writeError(w, &Error{Status: 405, Detail: "Method Not Allowed", Header: map[string]string{"Allow": "GET, HEAD"}})
+		s.writeError(w, &Error{Status: 405, Detail: "Method Not Allowed", Header: map[string]string{"Allow": reads}})
 		return
 	}
 	cache := "public, max-age=" + strconv.Itoa(config.StaticOtherMaxAge)

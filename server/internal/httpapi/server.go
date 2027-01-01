@@ -384,10 +384,13 @@ func match(pattern, path string) (map[string]string, bool) {
 	}
 }
 
-const everything = "/{full_path:path}" // the catch-all
+const (
+	everything = "/{full_path:path}" // the catch-all
+	reads      = "GET, HEAD"         // a route for GET answers HEAD too, without the body
+)
 
 // dispatch finds the route like Starlette: the first path match with the right method wins; a path that matches only
-// with another method is a 405; the SPA catch-all takes the other GETs.
+// with another method is a 405; the SPA catch-all takes the other GETs and HEADs.
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	allow := ""
 	for i := range routes {
@@ -396,13 +399,15 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			continue
 		}
-		if rt.method == r.Method {
+		if rt.method == r.Method || rt.method == http.MethodGet && r.Method == http.MethodHead {
 			taken(w, rt.path)
 			s.serve(w, r, rt, params)
 			return
 		}
 		if allow == "" {
-			allow = rt.method
+			if allow = rt.method; allow == http.MethodGet {
+				allow = reads
+			}
 			taken(w, rt.path)
 		}
 	}
@@ -410,9 +415,9 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.serveStatic(w, r)
 		return
 	}
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		if allow == "" {
-			allow = http.MethodGet
+			allow = reads
 			taken(w, everything)
 		}
 		s.writeError(w, &Error{Status: 405, Detail: "Method Not Allowed", Header: map[string]string{"Allow": allow}})
