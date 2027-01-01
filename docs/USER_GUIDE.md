@@ -8,8 +8,8 @@ Platform URL: `https://platform.picopaas.xyz` (the CLI default).
 
 ## 0. Getting started
 
-PicoPaaS runs one Docker image per app, with env vars and secrets and an optional database and blob storage bucket, for throwaway
-projects. You push an image, the platform runs it behind HTTPS on a generated hostname, and you watch it from the web UI, the API or the CLI.
+PicoPaaS runs one Docker image per app, with env vars and secrets and an optional database and blob storage bucket, for your own
+or your team's apps. You push an image, the platform runs it behind HTTPS on a generated hostname, and you watch it from the web UI, the API or the CLI.
 
 ### How it's organized
 

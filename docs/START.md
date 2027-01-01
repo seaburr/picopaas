@@ -1,6 +1,6 @@
 # Start here
 
-PicoPaaS puts a small project on the internet with its own HTTPS address, no servers to run. It's for side projects, demos and prototypes. Sign-up is approved by an administrator, so expect a short wait before you can deploy.
+PicoPaaS runs your app, or one you build here, on its own HTTPS address, with no servers to look after. It's a simple platform for your own or your team's apps. Sign-up is approved by an administrator, so expect a short wait before you can deploy.
 
 ## What you get
 

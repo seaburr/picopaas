@@ -148,6 +148,7 @@ background on each item if you want it.
 
 ## Resolved
 
+- **License (2026-12-31):** Business Source License 1.1. Running it for yourself or in a company is allowed, for profit or not; offering it as a service isn't. Apache 2.0 after four years. Licensor: Chas Berndt. The examples and the app foundation are MIT.
 - **Storage keys, K259 (2026-12-31): yes.** An old key may wait for the app's new pod, for 10 minutes at most.
 - **Independent security review of the Go server (2026-12-31): yes.** Done the same day by security-reviewer; what it found is fixed in both servers, except K266 (above).
 - **Node pool (2026-12-31):** autoscaling is not on at the moment.

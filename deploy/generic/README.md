@@ -1,4 +1,4 @@
-# deploy/generic: PicoPaaS on any Kubernetes (local first)
+# deploy/generic: PicoPaaS without cloud services (local clusters for now)
 
 The "generic" target (`CLOUD_PROVIDER=generic`, docs/PORTABILITY_PLAN.md P2): no cloud APIs at all. Everything runs
 in-cluster, single replica, sized for a laptop. It is also the base for the kind-based CI e2e (P2c).

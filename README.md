@@ -1,9 +1,9 @@
 # PicoPaaS
 
-A tiny platform for quick throwaway projects. Give it one Docker image, add env vars and secrets, and optionally get a MySQL database (50 MB; PostgreSQL when an admin attaches a server), an S3-compatible blob storage bucket (100 MB) and a persistent volume, with opt-in daily or weekly backups of all three. Each app gets its own HTTPS
+A simple platform for running your apps. Deploy one Docker image per app, or have Kaisen (in preview) build one. Add env vars and secrets, and optionally a MySQL or PostgreSQL database (50 MB; which engines you can choose depends on the servers attached), an S3-compatible blob storage bucket (100 MB) and a persistent volume, with opt-in daily or weekly backups of all three. Each app gets its own HTTPS
 subdomain. It runs on DigitalOcean Kubernetes for about $60/mo.
 
-DigitalOcean is the reference cloud, but the platform runs wherever you deploy it: `CLOUD_PROVIDER=generic` runs it on any Kubernetes with Garage for blob storage and in-cluster databases ([deploy/generic](deploy/generic/README.md)); AWS and GCP are planned ([portability plan](docs/PORTABILITY_PLAN.md)).
+DigitalOcean is the reference cloud, and the only one proven in production. `CLOUD_PROVIDER=generic` needs no cloud services: it runs on a local Kubernetes cluster with Garage for blob storage and in-cluster databases ([deploy/generic](deploy/generic/README.md)), and has no installer for other clusters yet. AWS and GCP are planned ([portability plan](docs/PORTABILITY_PLAN.md)).
 
 Live: https://platform.picopaas.xyz (sign up, and if your account is approved, a PicoPaaS platform admin will reach out)
 
@@ -232,3 +232,12 @@ cd frontend && npm install && npm run dev
 ```
 
 Outside `ENVIRONMENT=dev`, set `FERNET_KEY` (the JWT key is derived from it). See [CLAUDE.md](CLAUDE.md) for all env vars, [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) for running a platform and [docs/deployment/](docs/deployment/README.md) for the live instance.
+
+## License
+
+PicoPaaS is source available under the [Business Source License 1.1](LICENSE). You can run it for yourself or in your organization, for profit or not. You
+can't offer it to others as a hosted or managed service. Each version becomes available under the Apache License 2.0 four years after it's published.
+
+Two folders are under the MIT license, because you build on them: the [examples](examples/LICENSE), and the
+[app foundation](app/kaisen/foundation/python/foundation/LICENSE.txt), the library that Kaisen copies into apps that have sign-in. Apps you run on PicoPaaS, and apps Kaisen builds for
+you, are yours.
