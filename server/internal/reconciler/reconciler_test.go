@@ -395,6 +395,7 @@ func TestDelete(t *testing.T) {
 	p.app(1, "running", map[string]string{"deleted_at": "'2026-01-02 00:00:00'", "custom_domain": "'www.example.com'"})
 	p.database(1, "FALSE")
 	p.bucket(1, "FALSE")
+	p.exec("INSERT INTO projects (id, name, slug, is_personal, created_by, created_at) VALUES (1, 'p', 'p', FALSE, 1, '2026-01-01 00:00:00')")
 	for id, deleted := range []string{1: "'2026-01-01 00:00:00'", 2: "NULL"} { // Kaisen builds: only what nobody else needs goes
 		if deleted != "" {
 			p.exec(fmt.Sprintf("INSERT INTO kaisen_builds (id, project_id, created_by, name, slug, brief, status, created_at, app_id, deleted_at) VALUES (%[1]d, 1, 1, 'b', 'b%[1]d', 'b', 'done', '2026-01-01 00:00:00', 1, %[2]s)", id, deleted))
