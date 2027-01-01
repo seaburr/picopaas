@@ -312,7 +312,7 @@ A full-scope platform-admin API key can run the stop actions (suspend a user, pr
 
 ### Reporting abuse
 
-Set your abuse address under **Admin > Settings > Accounts and volumes > Abuse contact email** (`abuse_contact_email`; empty by default, so nothing is published until you set it; the input's placeholder suggests `abuse@<APP_DOMAIN>`). It's validated as an email address, changes apply within a few seconds, and saving is audited as `settings.update`. It appears as "Report abuse" in the app footers and left tree and on the login and register pages, in `/.well-known/security.txt` (which answers 404 while it's empty; its `Canonical` uses `PLATFORM_HOST` and its `Expires` date is renewed in `app/main.py`, a test fails 30 days before it passes), and on the public privacy and terms page (filled in by the server). Make sure that mailbox exists. Reports arrive there. Triage: find the app in **Admin**, then act at the smallest level that stops the harm. Suspend the app, or the project or user if it's more than one app (see above), and record the report in the reason. For a platform-wide emergency use the [Kill switch](#kill-switch). For a takedown or copyright request, suspend first, then delete the app once the owner has had a chance to respond. Mining, open proxies, scanning and phishing are all prohibited under Acceptable use on `/privacy`.
+Set your abuse address under **Admin > Settings > Accounts and volumes > Abuse contact email** (`abuse_contact_email`; empty by default, so nothing is published until you set it; the input's placeholder suggests `abuse@<APP_DOMAIN>`). It's validated as an email address, changes apply within a few seconds, and saving is audited as `settings.update`. It appears under "Report abuse" on the public privacy and terms page (filled in by the server), which the **Legal** link in the left tree and on the login and register pages opens, and in `/.well-known/security.txt` (which answers 404 while it's empty; its `Canonical` uses `PLATFORM_HOST` and its `Expires` date is renewed in `app/main.py`, a test fails 30 days before it passes). Make sure that mailbox exists. Reports arrive there. Triage: find the app in **Admin**, then act at the smallest level that stops the harm. Suspend the app, or the project or user if it's more than one app (see above), and record the report in the reason. For a platform-wide emergency use the [Kill switch](#kill-switch). For a takedown or copyright request, suspend first, then delete the app once the owner has had a chance to respond. Mining, open proxies, scanning and phishing are all prohibited under Acceptable use on `/privacy`.
 
 ## Admins and recovery
 
@@ -525,9 +525,11 @@ as **one row per tunable** with a **Default** and a **Ceiling** column (API: `ro
 
 ### Announcement Banner
 
-**Admin > Settings > Announcement Banner** (API: `GET/PUT /admin/banner`) edits the one-line notice shown on every page and the
-login page. Set **Enabled**, a **Level** (`info` or `warning`), an optional **Title** (up to 80 characters) and the **Text**
-(up to 255, required while enabled). Plain text only: line breaks, control characters and invisible Unicode are rejected, and so are links (`://`, `www.`, `mailto:`, bare domains such as `example.com`; 422 "Links aren't allowed in the banner.").
+**Admin > Settings > Announcement Banner** (API: `GET/PUT /admin/banner`) edits the notice shown on every page and the
+login page. Set **Enabled**, a **Level** (`info` or `warning`) and the **Text** (up to 500 characters, required while enabled).
+The text is Markdown: **bold**, *italic*, `code`, lists and links, such as `[status page](https://status.example.com)`. Links go to
+`https://`, `http://` and `mailto:` addresses or to a page here (`/guide`), and open in a new tab when they leave the platform. HTML is shown as text, and images as their
+description. The preview shows what everyone will see. Control characters and invisible Unicode are rejected.
 Until you save one, the defaults from `BANNER_*` in `app/config.py` apply. Changes are audit-logged (`banner.update`).
 The unauthenticated `GET /api/banner` serves it to the login page. See [API.md](API.md#platform-banner).
 

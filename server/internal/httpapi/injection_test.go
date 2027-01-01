@@ -37,7 +37,7 @@ var bodies = map[string]string{
 	"POST /api/keys":                                        `{"name":"ci","scope":"read"}`,
 	"POST /projects":                                        `{"name":"New"}`,
 	"PATCH /projects/{project_id}":                          `{"name":"Other"}`,
-	"PUT /admin/banner":                                     `{"enabled":true,"level":"info","title":"Hi","text":"There"}`,
+	"PUT /admin/banner":                                     `{"enabled":true,"level":"info","text":"**Hi** There"}`,
 	"PUT /admin/settings":                                   `{"settings":{"abuse_contact_email":"abuse@example.com","max_replicas":4}}`,
 	"POST /root/admin-reset":                                `{"email":"admin@example.com"}`,
 	"PATCH /admin/users/{user_id}":                          `{"app_limit":3}`,

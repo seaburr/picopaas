@@ -720,10 +720,10 @@ GitHub push (`POST /kaisen/builds/{id}/push`) leaves out `.env*` and private-key
 
 ## Platform banner
 
-Shown in the UI as **Announcement Banner** (Admin > Settings). A one-line plain-text notice (no links, see PUT) on every page and the login page. Until an admin saves one, the default applies: enabled, level `warning`, title "Dev/test platform." and the sign-up/no-uptime sentence (`BANNER_*` in `app/config.py`).
+Shown in the UI as **Announcement Banner** (Admin > Settings). A notice in Markdown on every page and the login page. Until an admin saves one, the default applies: enabled, level `warning`, "Dev/test platform." and the sign-up/no-uptime sentence (`BANNER_*` in `app/config.py`).
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/api/banner` | none, no authentication | `{enabled, level ("info"\|"warning"), title, text, abuse_contact}` (`abuse_contact` is the published abuse address from the `abuse_contact_email` setting, `""` = none; read-only here, a `PUT /admin/banner` ignores it; `/bootstrap`'s `banner` carries it too) |
+| GET | `/api/banner` | none, no authentication | `{enabled, level ("info"\|"warning"), text, abuse_contact}` (`text` is Markdown, rendered by the client without HTML; `abuse_contact` is the published abuse address from the `abuse_contact_email` setting, `""` = none; read-only here, a `PUT /admin/banner` ignores it; `/bootstrap`'s `banner` carries it too) |
 | GET | `/admin/banner` | | Same shape (admin). |
-| PUT | `/admin/banner` | `{enabled, level, title (max 80), text (max 255)}`, no other keys | The saved banner. Whitespace is trimmed; newlines and control characters are rejected; links are rejected with "Links aren't allowed in the banner." (`://`, `www.`, `mailto:`/`javascript:`/`data:` prefixes, bare domains like `example.com`); 422 if `enabled` is true and `text` is empty, a field is too long or `level` is unknown. Audited as `banner.update`. |
+| PUT | `/admin/banner` | `{enabled, level, text (max 500)}`, no other keys | The saved banner. Whitespace is trimmed; control and invisible characters other than line breaks are rejected, and so are `javascript:`, `vbscript:` and `data:` links; 422 if `enabled` is true and `text` is empty, `text` is too long or `level` is unknown. Audited as `banner.update`. |

@@ -825,15 +825,13 @@ KAISEN_PUSH_STALE_S = 15 * 60  # a push still "running" after this long (pod res
 ADMIN_PROJECTS_PAGE_DEFAULT = 25
 ADMIN_PROJECTS_PAGE_MAX = 100
 
-# Platform banner (GET /api/banner, admin PUT /admin/banner). Defaults apply until an admin saves one; limits fit the
-# platform_settings.value column (String(255)).
+# Platform banner (GET /api/banner, admin PUT /admin/banner). Defaults apply until an admin saves one. The text is
+# Markdown, kept in two platform_settings rows of 255 characters (app/banner.py).
 BANNER_ENABLED = True
 BANNER_LEVEL = "warning"  # "info" | "warning"
-BANNER_TITLE = "Dev/test platform."
-BANNER_TEXT = ("Sign up, and if your account is approved, a PicoPaaS platform admin will reach out. "
+BANNER_TEXT = ("**Dev/test platform.** Sign up, and if your account is approved, a PicoPaaS platform admin will reach out. "
                "No uptime guarantees; don't store personal data.")
-BANNER_TITLE_MAX = 80
-BANNER_TEXT_MAX = 255
+BANNER_TEXT_MAX = 500
 BANNER_LEVELS = ("info", "warning")
 
 # Static file caching/compression (app/static_cache.py). Hashed /static/assets/* are immutable for a year; other

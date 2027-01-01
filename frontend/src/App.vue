@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { computed, onErrorCaptured, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onErrorCaptured, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 import { useBannerStore } from './stores/banner'
 import AppSidebar from './components/AppSidebar.vue'
-import PlatformBanner from './components/PlatformBanner.vue'
 import PasswordBanner from './components/PasswordBanner.vue'
 import GettingStartedDialog from './components/GettingStartedDialog.vue'
 import SnowOverlay from './components/SnowOverlay.vue'
 import ToastHost from './components/ToastHost.vue'
+
+// With its Markdown parser it's a file of its own, asked for at once so that it's here when the banner's text is.
+const bannerBar = import('./components/PlatformBanner.vue')
+const PlatformBanner = defineAsyncComponent(() => bannerBar)
 
 // Last-resort boundary: a view that throws while rendering shows this instead of a blank page.
 const crashed = ref(false)
@@ -52,7 +55,6 @@ const shell = computed(() => ready.value && !BARE.has(route.path))
         <a href="/privacy" class="hover:text-white hover:underline" title="Privacy, terms of use and how to report abuse">Legal</a>
         <RouterLink to="/guide" class="hover:text-white hover:underline">Docs</RouterLink>
         <a href="https://blog.picopaas.xyz" target="_blank" rel="noopener" class="hover:text-white hover:underline">Blog</a>
-        <span v-if="bannerStore.abuseContact">Report abuse: <a :href="`mailto:${bannerStore.abuseContact}`" class="hover:text-white hover:underline">{{ bannerStore.abuseContact }}</a></span>
       </footer>
     </div>
   </div>

@@ -239,3 +239,27 @@ func TestFailedDownloadCutsTheConnection(t *testing.T) {
 	s.write(httptest.NewRecorder(), &response{status: 200, stream: func(io.Writer) error { return errors.New("connection lost") }})
 	t.Error("the response ended normally")
 }
+
+// The banner's text was a title and a text of plain words once. What was saved then still shows, until the next save.
+func TestBannerFromBeforeMarkdown(t *testing.T) {
+	c := start(t, nil)
+	admin := c.signup("admin@example.com")
+	shows := func(want string) {
+		t.Helper()
+		var b struct{ Text string }
+		if err := json.Unmarshal(c.want(200, c.do("GET", "/api/banner", "")).Body.Bytes(), &b); err != nil || b.Text != want {
+			t.Fatalf("the banner says %q, not %q (%v)", b.Text, want, err)
+		}
+	}
+	shows(bannerText)
+	c.setting("banner_text", "Back at noon.")
+	shows("Back at noon.")
+	c.setting("banner_title", "Maintenance")
+	shows("**Maintenance** Back at noon.")
+	long := strings.Repeat("é", 254) + " ☃ " + strings.Repeat("x", 243) // the space at the end of the first part stays
+	for _, text := range []string{long, "Short.\n\n- again"} {
+		body, _ := json.Marshal(map[string]any{"enabled": true, "level": "info", "text": text})
+		c.want(200, c.do("PUT", "/admin/banner", string(body), "Cookie", admin))
+		shows(text)
+	}
+}

@@ -82,15 +82,18 @@ func (s *Server) putSettings(r *request) (*response, error) {
 
 // --- banner ---
 
-const (
-	bannerTitle = "Dev/test platform."
-	bannerText  = "Sign up, and if your account is approved, a PicoPaaS platform admin will reach out. " +
-		"No uptime guarantees; don't store personal data."
-)
+const bannerText = "**Dev/test platform.** Sign up, and if your account is approved, a PicoPaaS platform admin will reach out. " +
+	"No uptime guarantees; don't store personal data."
+
+// bannerParts are where the banner's text is kept: a stored value has at most 255 characters. banner_title and banner_text
+// are what was saved before the text was Markdown.
+var bannerParts = []string{"banner_md_1", "banner_md_2"}
+
+const bannerPart = 255
 
 type banner struct {
-	enabled            bool
-	level, title, text string
+	enabled     bool
+	level, text string
 }
 
 func (s *Server) banner(ctx context.Context) banner {
@@ -100,7 +103,15 @@ func (s *Server) banner(ctx context.Context) banner {
 		}
 		return def
 	}
-	b := banner{get("banner_enabled", "1") == "1", get("banner_level", "warning"), get("banner_title", bannerTitle), get("banner_text", bannerText)}
+	b := banner{get("banner_enabled", "1") == "1", get("banner_level", "warning"), get("banner_text", bannerText)}
+	if _, ok := s.set.Raw(ctx, bannerParts[0]); ok {
+		b.text = ""
+		for _, k := range bannerParts {
+			b.text += get(k, "")
+		}
+	} else if title := get("banner_title", ""); title != "" {
+		b.text = pyval.Strip("**" + title + "** " + b.text)
+	}
 	if b.level != "info" {
 		b.level = "warning"
 	}
@@ -115,7 +126,7 @@ func snowing(on bool, now time.Time) bool {
 
 func (s *Server) bannerOut(ctx context.Context) pyjson.Obj {
 	b := s.banner(ctx)
-	return pyjson.Obj{{K: "enabled", V: b.enabled}, {K: "level", V: b.level}, {K: "title", V: b.title}, {K: "text", V: b.text},
+	return pyjson.Obj{{K: "enabled", V: b.enabled}, {K: "level", V: b.level}, {K: "text", V: b.text},
 		{K: "abuse_contact", V: s.set.Str(ctx, "abuse_contact_email")}, {K: "snow", V: snowing(s.set.Bool(ctx, "holiday_snow"), time.Now())}}
 }
 
@@ -123,37 +134,28 @@ func (s *Server) getBanner(r *request) (*response, error) {
 	return &response{status: 200, value: s.bannerOut(r.Context())}, nil
 }
 
-// Links are blocked, because a hijacked admin account could phish on the login page (K134): URL schemes, www.,
-// scheme-like prefixes and bare domains.
-var bannerLink = regexp.MustCompile(`(?i)://|(?:^|[^a-z0-9])www\.|(?:^|[^a-z0-9])(?:mailto|javascript|vbscript)[\s\p{Z}]*:|(?:^|[^a-z0-9])data:[^\s\p{Z}]` +
-	`|(?:^|[^\p{L}\p{N}_.-])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:[^\p{L}\p{N}_-]|$)`)
+// The app shows links to https:, http:, mailto: and its own pages only, whatever is stored. This is to tell the admin.
+var bannerScript = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:javascript|vbscript)[\s\p{Z}]*:|(?:^|[^a-z0-9])data:[^\s\p{Z}]`)
 
 func (s *Server) putBanner(r *request) (*response, error) {
 	m, err := pyval.Body(r.body, r.sent)
 	if err != nil {
 		return nil, err
 	}
-	plain := func(field string, limit int) string {
-		v, ok := m.Str(field, pyval.Str{Required: true, Max: limit})
-		if !ok {
-			return ""
-		}
-		v = pyval.Strip(v)
-		switch {
-		case strings.ContainsFunc(v, func(c rune) bool {
-			return !unicode.In(c, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Zs)
-		}):
-			m.Refuse(field, "can't contain newlines, control or invisible formatting characters")
-		case bannerLink.MatchString(v):
-			m.Refuse(field, "Links aren't allowed in the banner.")
-		}
-		return v
-	}
 	next := banner{}
 	next.enabled, _ = m.Bool("enabled", true, false)
 	next.level, _ = m.OneOf("level", true, false, "info", "warning")
-	next.title = plain("title", config.BannerTitleMax)
-	next.text = plain("text", config.BannerTextMax)
+	if v, ok := m.Str("text", pyval.Str{Required: true, Max: config.BannerTextMax}); ok {
+		next.text = pyval.Strip(strings.ReplaceAll(v, "\r\n", "\n"))
+		switch {
+		case strings.ContainsFunc(next.text, func(c rune) bool {
+			return c != '\n' && !unicode.In(c, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Zs)
+		}):
+			m.Refuse("text", "can't contain control or invisible formatting characters")
+		case bannerScript.MatchString(next.text):
+			m.Refuse("text", "Links can only go to https://, http:// or mailto: addresses, or to a page here, such as /guide.")
+		}
+	}
 	m.Str("abuse_contact", pyval.Str{Nullable: true}) // echoes of GET, accepted and ignored
 	m.Bool("snow", false, true)
 	if err := m.Done(func() string {
@@ -170,15 +172,21 @@ func (s *Server) putBanner(r *request) (*response, error) {
 	if next.enabled {
 		on = "1"
 	}
-	if err := s.set.Save(ctx, map[string]*string{"banner_enabled": &on, "banner_level": &next.level, "banner_title": &next.title, "banner_text": &next.text},
-		r.user.Email); err != nil {
+	rows := map[string]*string{"banner_enabled": &on, "banner_level": &next.level}
+	rest := []rune(next.text)
+	for _, k := range bannerParts {
+		n := min(len(rest), bannerPart)
+		part := string(rest[:n])
+		rows[k], rest = &part, rest[n:]
+	}
+	if err := s.set.Save(ctx, rows, r.user.Email); err != nil {
 		return nil, err
 	}
 	after, words := s.banner(ctx), "unchanged"
-	if before.title != after.title || before.text != after.text {
+	if before.text != after.text {
 		words = "changed"
 	}
-	s.db.Audit(ctx, r.user, "", "banner.update", "setting", "banner", fmt.Sprintf("enabled %s -> %s; level %s -> %s; title and text %s",
+	s.db.Audit(ctx, r.user, "", "banner.update", "setting", "banner", fmt.Sprintf("enabled %s -> %s; level %s -> %s; text %s",
 		pyStr(before.enabled), pyStr(after.enabled), before.level, after.level, words))
 	return s.getBanner(r)
 }

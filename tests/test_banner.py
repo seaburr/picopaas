@@ -8,7 +8,7 @@ def _no_snow(monkeypatch):
     monkeypatch.setattr(config, "HOLIDAY_SNOW", False)  # the snow flag is date-dependent; tests/test_holiday_snow.py covers it
 
 
-GOOD = {"enabled": True, "level": "info", "title": "Maintenance", "text": "Back at noon."}
+GOOD = {"enabled": True, "level": "info", "text": "**Maintenance** Back at noon."}
 
 
 def _admin(make_client, email="admin@example.com"):
@@ -21,24 +21,24 @@ def test_defaults_public_no_auth(client):
     r = client.get("/api/banner")
     assert r.status_code == 200
     assert r.json() == {"enabled": config.BANNER_ENABLED, "level": config.BANNER_LEVEL,
-                        "title": config.BANNER_TITLE, "text": config.BANNER_TEXT, "abuse_contact": "", "snow": False}
+                        "text": config.BANNER_TEXT, "abuse_contact": "", "snow": False}
     assert r.json()["enabled"] is True and r.json()["level"] == "warning"
     assert "don't store personal data" in r.json()["text"]
 
 
 def test_admin_get_defaults(make_client):
     admin = _admin(make_client)
-    assert admin.get("/admin/banner").json()["title"] == config.BANNER_TITLE
+    assert admin.get("/admin/banner").json()["text"] == config.BANNER_TEXT
 
 
 def test_put_happy_path_persists_and_audits(make_client, db_session):
     admin = _admin(make_client)
-    r = admin.put("/admin/banner", json={**GOOD, "title": "  Maintenance  "})
+    r = admin.put("/admin/banner", json={**GOOD, "text": "  **Maintenance** Back at noon. \r\n"})
     assert r.status_code == 200 and r.json() == {**GOOD, "abuse_contact": "", "snow": False}
     assert admin.get("/api/banner").json() == {**GOOD, "abuse_contact": "", "snow": False}
     assert admin.get("/admin/banner").json() == {**GOOD, "abuse_contact": "", "snow": False}
     db_session.expire_all()
-    assert db_session.get(models.PlatformSetting, "banner_text").value == "Back at noon."
+    assert db_session.get(models.PlatformSetting, "banner_md_1").value == GOOD["text"]
     log = db_session.query(models.AuditLog).filter_by(action="banner.update").all()
     assert len(log) == 1 and "enabled True -> True" in log[0].detail and "level warning -> info" in log[0].detail
     # a second save updates rows in place
@@ -71,21 +71,21 @@ def test_anonymous_401(client):
 def test_validation(make_client, db_session):
     admin = _admin(make_client)
     bad = [
-        {**GOOD, "title": "x" * (config.BANNER_TITLE_MAX + 1)},
+        {**GOOD, "title": "x"},
         {**GOOD, "text": "x" * (config.BANNER_TEXT_MAX + 1)},
         {**GOOD, "level": "error"},
-        {**GOOD, "text": "line1\nline2"},
-        {**GOOD, "title": "tab\there"},
+        {**GOOD, "text": "tab\there"},
         {**GOOD, "text": "bell\x07"},
         {**GOOD, "text": "   "},
         {**GOOD, "extra": 1},
-        {"enabled": True, "level": "info", "title": "t"},
+        {"enabled": True, "level": "info"},
     ]
     for body in bad:
         assert admin.put("/admin/banner", json=body).status_code == 422, body
     assert db_session.query(models.PlatformSetting).filter(models.PlatformSetting.key.like("banner_%")).count() == 0
-    max_ok = {**GOOD, "title": "x" * config.BANNER_TITLE_MAX, "text": "y" * config.BANNER_TEXT_MAX}
-    assert admin.put("/admin/banner", json=max_ok).status_code == 200
+    for text in ("é" * 254 + " ☃ " + "y" * (config.BANNER_TEXT_MAX - 257), "short again", "First.\n\n- one\n- two"):
+        assert admin.put("/admin/banner", json={**GOOD, "text": text}).json()["text"] == text
+        assert admin.get("/api/banner").json()["text"] == text
 
 
 def test_plain_text_is_stored_verbatim(make_client):
@@ -107,14 +107,20 @@ def test_second_client_sees_put_immediately_despite_cache(make_client):
     assert reader.get("/api/banner").json() == {**GOOD, "abuse_contact": "", "snow": False}  # and a cache hit returns the same
 
 
-def test_partial_stored_rows_fall_back_to_defaults(make_client, db_session):
+def test_a_banner_saved_before_markdown_still_shows(make_client, db_session):
     from app import platform_settings
     admin = _admin(make_client)
-    db_session.add(models.PlatformSetting(key="banner_title", value="Only title", updated_by="x"))
+    db_session.add_all([models.PlatformSetting(key=k, value=v, updated_by="x") for k, v in
+                        {"banner_title": "Maintenance", "banner_text": "Back at noon."}.items()])
     db_session.commit()
     platform_settings.invalidate()
-    assert admin.get("/api/banner").json() == {"enabled": config.BANNER_ENABLED, "level": config.BANNER_LEVEL,
-                                               "title": "Only title", "text": config.BANNER_TEXT, "abuse_contact": "", "snow": False}
+    assert admin.get("/api/banner").json()["text"] == "**Maintenance** Back at noon."
+    db_session.query(models.PlatformSetting).filter_by(key="banner_title").update({"value": ""})
+    db_session.commit()
+    platform_settings.invalidate()
+    assert admin.get("/api/banner").json()["text"] == "Back at noon."
+    assert admin.put("/admin/banner", json={**GOOD, "text": "New"}).status_code == 200  # what's saved now wins
+    assert admin.get("/api/banner").json()["text"] == "New"
 
 
 def test_stored_enabled_zero_and_bad_level(make_client, db_session):
@@ -130,19 +136,18 @@ def test_stored_enabled_zero_and_bad_level(make_client, db_session):
 
 def test_put_after_partial_rows_updates_missing_and_existing(make_client, db_session):
     admin = _admin(make_client)
-    db_session.add(models.PlatformSetting(key="banner_title", value="old", updated_by="x"))
+    db_session.add(models.PlatformSetting(key="banner_md_1", value="old", updated_by="x"))
     db_session.commit()
     assert admin.put("/admin/banner", json=GOOD).status_code == 200
     db_session.expire_all()
     assert _rows(db_session) == {"banner_enabled": "1", "banner_level": "info",
-                                 "banner_title": "Maintenance", "banner_text": "Back at noon."}
+                                 "banner_md_1": GOOD["text"], "banner_md_2": ""}
 
 
 def test_invisible_and_separator_characters_rejected(make_client, db_session):
     admin = _admin(make_client)
     for ch in ("‮", "​", " ", " ", "﻿", "\x7f", "\x85", ""):
         assert admin.put("/admin/banner", json={**GOOD, "text": f"a{ch}b"}).status_code == 422, repr(ch)
-        assert admin.put("/admin/banner", json={**GOOD, "title": f"a{ch}b"}).status_code == 422, repr(ch)
     assert _rows(db_session) == {}
     assert admin.put("/admin/banner", json={**GOOD, "text": "café — ok"}).status_code == 200
 
@@ -152,7 +157,7 @@ def test_disabled_with_empty_text_allowed_and_audit_unchanged(make_client, db_se
     admin.put("/admin/banner", json=GOOD)
     admin.put("/admin/banner", json=GOOD)
     last = db_session.query(models.AuditLog).filter_by(action="banner.update").order_by(models.AuditLog.id.desc()).first()
-    assert "title and text unchanged" in last.detail
+    assert "text unchanged" in last.detail
 
 
 def test_api_keys_on_banner_routes(make_client):
@@ -172,30 +177,26 @@ def test_api_keys_on_banner_routes(make_client):
     assert other.get("/admin/banner", headers=hdr(akey)).status_code == 200  # reads stay available to an admin key
 
 
-LINKS = ["https://evil.example/login", "HTTP://x", "see WWW.evil", "mailto:a@b", "JavaScript:alert(1)", "javascript: x",
-         "data:text/html,hi", "go to evil.com now", "example.co/login", "Evil.COM", "a.b.example.org", "x.io."]
-FINE = ["No uptime guarantees; don't store personal data.", "Use e.g. a small app, i.e. one image.", "Runs v1.2 now.",
-        "Limit is 3.0 GiB.", "Data: none. Note: fine.", "Release 1.2.3 is out."]
+SCRIPTS = ["[x](JavaScript:alert(1))", "javascript: x", "vbscript:x", "data:text/html,hi", "[x](data:text/html,hi)"]
+FINE = ["No uptime guarantees; don't store personal data.", "See [the docs](https://example.com/a?b=c#d), www.example.com or example.com.",
+        "[Write](mailto:help@example.com) or read [the guide](/guide).", "Runs v1.2 now.", "Data: none. Note: fine.", "metadata:x"]
 
 
 def test_default_banner_passes_validation(make_client):
     admin = _admin(make_client)
-    body = {"enabled": True, "level": "warning", "title": config.BANNER_TITLE, "text": config.BANNER_TEXT, "abuse_contact": "", "snow": False}
+    body = {"enabled": True, "level": "warning", "text": config.BANNER_TEXT, "abuse_contact": "", "snow": False}
     assert admin.put("/admin/banner", json=body).status_code == 200
 
 
-def test_links_rejected_in_title_and_text(make_client):
+def test_links_that_run_something_are_refused(make_client):
     admin = _admin(make_client)
-    for link in LINKS:
-        for field in ("title", "text"):
-            r = admin.put("/admin/banner", json={**GOOD, field: link})
-            assert r.status_code == 422, (field, link)
-            assert "Links aren't allowed in the banner." in r.text
+    for text in SCRIPTS:
+        r = admin.put("/admin/banner", json={**GOOD, "text": text})
+        assert r.status_code == 422 and "Links can only go to" in r.text, text
     assert admin.get("/admin/banner").json()["text"] == config.BANNER_TEXT
 
 
-def test_normal_sentences_accepted(make_client):
+def test_links_and_normal_sentences_accepted(make_client):
     admin = _admin(make_client)
-    for s in FINE:
-        for field in ("title", "text"):
-            assert admin.put("/admin/banner", json={**GOOD, field: s}).status_code == 200, (field, s)
+    for text in FINE:
+        assert admin.put("/admin/banner", json={**GOOD, "text": text}).status_code == 200, text

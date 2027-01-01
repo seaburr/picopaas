@@ -2086,7 +2086,7 @@ def admin_steps():
     """Settings, banner and the break-glass reset."""
     B, KEY = {"Cookie": "{{two}}"}, {"Authorization": "Bearer {{adminkey}}"}
     yield "a full key", "POST", "/api/keys", {}, A, "key:adminkey"
-    good = {"enabled": True, "level": "info", "title": "Heads up", "text": "Maintenance at 5 p.m."}
+    good = {"enabled": True, "level": "info", "text": "**Heads up** Maintenance at 5 p.m."}
     for path, body in [("/admin/settings", {"settings": {"max_replicas": 4}}), ("/admin/banner", good)]:
         for who, h in [("nobody", None), ("user", B), ("key", KEY), ("read key", {"Authorization": "Bearer {{read}}"}), ("admin", A)]:
             yield f"GET {path}, {who}", "GET", path, None, h, None
@@ -2105,11 +2105,11 @@ def admin_steps():
     yield "settings afterwards", "GET", "/admin/settings", None, A, None
     yield "me with new settings", "GET", "/auth/me", None, A, None
     yield "public banner", "GET", "/api/banner", None, None, None
-    for i, extra in enumerate([{"level": "error"}, {"level": None}, {"enabled": None}, {"enabled": "yes"}, {"title": "x" * 81}, {"text": "x" * 256}, {"text": " "},
-                               {"enabled": False, "text": ""}, {"title": "a\nb"}, {"title": "a\u202eb"}, {"title": "a\u200bb", "text": "\u2028x"}, {"title": 5, "zz": 1},
-                               {"text": "see example.com"}, {"text": "see example.com."}, {"text": "e.g. this"}, {"text": "v1.2.3 is out"}, {"text": "a.b-c"}, {"text": "www. x"},
-                               {"text": "awww.x"}, {"text": "mailto : x"}, {"text": "data: x"}, {"text": "data:x"}, {"text": "http://x"}, {"text": "_example.com"}, {"text": "éexample.com"},
-                               {"text": "é.example.com"}, {"text": "(Example.COM)"}, {"text": "file.txt-"}, {"text": "a.bc-d e.fg"}, {"text": "Done.Next"}, {"text": "Emoji ☃️ 👍"},
+    for i, extra in enumerate([{"level": "error"}, {"level": None}, {"enabled": None}, {"enabled": "yes"}, {"title": "x"}, {"text": "x" * 501}, {"text": "é" * 254 + " ☃️ " + "x" * 240}, {"text": "short again"}, {"text": " "},
+                               {"enabled": False, "text": ""}, {"text": " a\r\n\r\n- b\n- c\n"}, {"text": "a\rb"}, {"text": "a\tb"}, {"text": "a\u202eb"}, {"text": "a\u200bb"}, {"text": "\u2028x"},
+                               {"text": 5, "zz": 1}, {"text": "see [the docs](https://example.com/a?b=c#d) or www.example.com"}, {"text": "[x](mailto:a@example.com) <b>hi</b>"},
+                               {"text": "data: x"}, {"text": "data:x"}, {"text": "metadata:x"}, {"text": "[x](JavaScript:alert(1))"}, {"text": "javascript : x"}, {"text": "xvbscript:x"},
+                               {"text": "(vbscript:x)"}, {"text": "Emoji ☃️ 👍"},
                                {"abuse_contact": "x", "snow": True}, {"abuse_contact": None, "snow": None}, {"abuse_contact": 5, "snow": "x"}]):
         yield f"banner {i}", "PUT", "/admin/banner", {**good, **extra}, A, None
     for i, body in enumerate([None, {}, "[]"]):

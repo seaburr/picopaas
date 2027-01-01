@@ -20,13 +20,20 @@ test('pages for a missing id show a proper not-found state with no stray hairlin
   }
 })
 
-test('banner: rendered from /api/banner, plain text, nothing when disabled', async ({ page }) => {
-  await page.route('**/api/banner', (r) => r.fulfill({ json: { enabled: true, level: 'info', title: 'Heads up', text: '<b>x</b> maintenance' } }))
+test('banner: Markdown from /api/banner, with safe links and no HTML', async ({ page }) => {
+  const text = '**Heads up** <b>x</b> <img src=x onerror=alert(1)> see [the status page](https://status.example.com), [the guide](/guide) or [us](mailto:a@example.com)\n\n' +
+    '- `one`\n- *two*\n\n[bad](javascript:alert(1)) [worse](java&#115;cript:alert(1)) [other](//evil.example.com) ![a picture](https://example.com/a.png)'
+  await page.route('**/api/banner', (r) => r.fulfill({ json: { enabled: true, level: 'info', text } }))
   await page.goto('/login')
   const b = page.getByRole('note')
-  await expect(b).toContainText('Heads up <b>x</b> maintenance')
+  await expect(b).toContainText('Heads up <b>x</b> <img src=x onerror=alert(1)> see the status page')
   await expect(b).toHaveClass(/alert-info/)
-  await expect(b.locator('b')).toHaveCount(0)
+  await expect(b.locator('strong')).toHaveText('Heads up')
+  await expect(b.locator('b, img, script')).toHaveCount(0)
+  await expect(b.locator('li')).toHaveText(['one', 'two'])
+  await expect(b).toContainText('a picture')
+  const links = await b.locator('a').evaluateAll((all) => all.map((a) => [a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]))
+  expect(links).toEqual([['https://status.example.com', '_blank', 'noopener noreferrer'], ['/guide', null, null], ['mailto:a@example.com', '_blank', 'noopener noreferrer']])
   await shot(page, 'banner-info')
 })
 
@@ -38,11 +45,11 @@ test('banner: hidden when disabled or on error', async ({ page }) => {
 })
 
 test('admin edits the banner with a live preview and saves; PUT detail is shown on 422', async ({ page }) => {
-  let saved = { enabled: false, level: 'warning', title: '', text: '' }
+  let saved = { enabled: false, level: 'warning', text: '' }
   await page.route('**/admin/banner', async (r) => {
     if (r.request().method() === 'PUT') {
       const body = r.request().postDataJSON()
-      if (body.title === 'bad') return r.fulfill({ status: 422, json: { detail: 'title: not allowed' } })
+      if (body.text === 'bad') return r.fulfill({ status: 422, json: { detail: 'text: not allowed' } })
       saved = body
     }
     return r.fulfill({ json: saved })
@@ -52,15 +59,14 @@ test('admin edits the banner with a live preview and saves; PUT detail is shown 
   await page.getByRole('tab', { name: /Settings/ }).click()
   const sec = page.getByTestId('admin-banner')
   await expect(sec.getByRole('heading', { name: 'Announcement Banner' })).toBeVisible()
-  await sec.getByLabel('Title').fill('bad')
+  await sec.getByLabel('Text').fill('bad')
   await sec.getByRole('button', { name: 'Save banner' }).click()
-  await expect(sec.getByRole('alert')).toContainText('title: not allowed')
-  await sec.getByLabel('Title').fill('Planned work')
-  await sec.getByLabel('Text').fill('Back at noon')
+  await expect(sec.getByRole('alert')).toContainText('text: not allowed')
+  await sec.getByLabel('Text').fill('**Planned work** Back at noon 👍')
   await sec.getByLabel('Show the banner').check()
   await sec.getByLabel('Info').check()
   await expect(sec.getByTestId('banner-preview')).toContainText('Planned work Back at noon')
-  await expect(sec).toContainText('12 / 80')
+  await expect(sec).toContainText('31 / 500')
   await shot(page, 'admin-banner')
   await sec.getByRole('button', { name: 'Save banner' }).click()
   await expect(page.getByRole('note').first()).toContainText('Planned work')

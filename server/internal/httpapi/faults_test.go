@@ -87,7 +87,7 @@ func TestDatabaseFailures(t *testing.T) {
 		{"POST", "/invites/open-invite/accept", "", "three", 200},
 		{"GET", "/admin/settings", "", "admin", 200},
 		{"PUT", "/admin/settings", `{"settings":{"max_replicas":4,"holiday_snow":false,"max_apps_per_user":50}}`, "admin", 200},
-		{"PUT", "/admin/banner", `{"enabled":true,"level":"info","title":"Hi","text":"There"}`, "admin", 200},
+		{"PUT", "/admin/banner", `{"enabled":true,"level":"info","text":"**Hi** There"}`, "admin", 200},
 		{"POST", "/root/admin-reset", "", "root", 200},
 		{"GET", "/admin/users", "", "admin", 200},
 		{"PATCH", "/admin/users/2", `{"app_limit":3}`, "admin", 200},

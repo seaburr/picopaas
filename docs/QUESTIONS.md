@@ -148,6 +148,7 @@ background on each item if you want it.
 
 ## Resolved
 
+- **Links in the announcement banner (2027-01-01): yes.** Chas asked for one Markdown text with links instead of title and text. This replaces "Let's block links for now" of 2026-11-10 (K134). Links go to the web, to email addresses and to pages of the platform only; HTML is never rendered.
 - **License (2026-12-31):** Business Source License 1.1. Running it for yourself or in a company is allowed, for profit or not; offering it as a service isn't. Apache 2.0 after four years. Licensor: Chas Berndt. The examples and the app foundation are MIT.
 - **Storage keys, K259 (2026-12-31): yes.** An old key may wait for the app's new pod, for 10 minutes at most.
 - **Independent security review of the Go server (2026-12-31): yes.** Done the same day by security-reviewer; what it found is fixed in both servers, except K266 (above).

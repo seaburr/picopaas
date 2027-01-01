@@ -1,6 +1,6 @@
 """Admin-editable platform banner, stored as banner_* rows in platform_settings (defaults in app/config.py).
 
-Plain text only. Public read (`GET /api/banner`, it shows on /login); admin read/write under `/admin/banner`.
+The text is Markdown; the app renders it, without any HTML in it (frontend/src/utils/markdown.ts). Public read (`GET /api/banner`, it shows on /login); admin read/write under `/admin/banner`.
 Reads go through the platform_settings per-database cache, so the public route costs no query on a hit.
 """
 import re
@@ -18,21 +18,20 @@ from app.dependencies import require_admin_action, require_platform_admin
 
 # Cc control, Cf format (bidi overrides/isolates, zero-width, joiners, BOM), Zl/Zp line/paragraph separators, Cs, Co, Cn
 _BAD_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp", "Cs", "Co", "Cn"})
-# Links are blocked (K134: a hijacked admin could phish on /login): URL schemes, www., scheme-like prefixes, bare domains
-_LINK_RE = re.compile(
-    r"://|(?<![a-z0-9])www\.|(?<![a-z0-9])(?:mailto|javascript|vbscript)\s*:|(?<![a-z0-9])data:\S"
-    r"|(?<![\w.-])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?![\w-])",
-    re.IGNORECASE)
-LINK_ERROR = "Links aren't allowed in the banner."
-KEYS = ("banner_enabled", "banner_level", "banner_title", "banner_text")
+# The app shows links to https:, http:, mailto: and its own pages only, whatever is stored. This is to tell the admin.
+_SCRIPT_RE = re.compile(r"(?<![a-z0-9])(?:javascript|vbscript)\s*:|(?<![a-z0-9])data:\S", re.IGNORECASE)
+LINK_ERROR = "Links can only go to https://, http:// or mailto: addresses, or to a page here, such as /guide."
+# A stored value has at most 255 characters, so the text is kept in parts. banner_title and banner_text are what was
+# saved before the text was Markdown.
+PARTS = ("banner_md_1", "banner_md_2")
+PART = 255
 
 
 class BannerOut(BaseModel):
     enabled: bool
     level: Literal["info", "warning"]
-    title: str
-    text: str
-    abuse_contact: str = ""  # public: the footers' "Report abuse" address; "" = none published (not part of the banner PUT)
+    text: str  # Markdown
+    abuse_contact: str = ""  # public: the address on the legal page; "" = none published (not part of the banner PUT)
     snow: bool = False  # public: holiday snow is on today (setting on and inside the UTC window); read-only
 
 
@@ -40,18 +39,17 @@ class BannerIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool
     level: Literal["info", "warning"]
-    title: str = Field(max_length=config.BANNER_TITLE_MAX)
     text: str = Field(max_length=config.BANNER_TEXT_MAX)
     abuse_contact: Optional[str] = Field(default=None, exclude=True)  # read-only echo from GET; ignored (set it under Settings)
     snow: Optional[bool] = Field(default=None, exclude=True)  # read-only echo from GET; ignored
 
-    @field_validator("title", "text")
+    @field_validator("text")
     @classmethod
-    def _plain(cls, v: str) -> str:
-        v = v.strip()
-        if any(ord(c) < 32 or ord(c) == 127 or unicodedata.category(c) in _BAD_CATEGORIES for c in v):
-            raise ValueError("can't contain newlines, control or invisible formatting characters")
-        if _LINK_RE.search(v):
+    def _clean(cls, v: str) -> str:
+        v = v.replace("\r\n", "\n").strip()
+        if any(unicodedata.category(c) in _BAD_CATEGORIES for c in v if c != "\n"):
+            raise ValueError("can't contain control or invisible formatting characters")
+        if _SCRIPT_RE.search(v):
             raise ValueError(LINK_ERROR)
         return v
 
@@ -62,14 +60,20 @@ class BannerIn(BaseModel):
         return self
 
 
+def _text(raw: dict[str, str]) -> str:
+    if PARTS[0] in raw:
+        return "".join(raw.get(k, "") for k in PARTS)
+    text = raw.get("banner_text", config.BANNER_TEXT)
+    return f"**{raw['banner_title']}** {text}".strip() if raw.get("banner_title") else text
+
+
 def current(db: Session) -> BannerOut:
     raw = platform_settings._overrides(db)
     level = raw.get("banner_level", config.BANNER_LEVEL)
     return BannerOut(
         enabled=raw["banner_enabled"] == "1" if "banner_enabled" in raw else config.BANNER_ENABLED,
         level=level if level in config.BANNER_LEVELS else config.BANNER_LEVEL,
-        title=raw.get("banner_title", config.BANNER_TITLE),
-        text=raw.get("banner_text", config.BANNER_TEXT),
+        text=_text(raw),
         abuse_contact=platform_settings.abuse_contact(db),
         snow=platform_settings.snow_active(db),
     )
@@ -95,8 +99,8 @@ def put_banner(payload: BannerIn, db: Session = Depends(get_db),
     before = current(db)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     values = {"banner_enabled": "1" if payload.enabled else "0", "banner_level": payload.level,
-              "banner_title": payload.title, "banner_text": payload.text}
-    rows = {r.key: r for r in db.query(models.PlatformSetting).filter(models.PlatformSetting.key.in_(KEYS)).all()}
+              **{k: payload.text[n * PART:(n + 1) * PART] for n, k in enumerate(PARTS)}}
+    rows = {r.key: r for r in db.query(models.PlatformSetting).filter(models.PlatformSetting.key.in_(tuple(values))).all()}
     for k, v in values.items():
         if k in rows:
             rows[k].value, rows[k].updated_at, rows[k].updated_by = v, now, admin.email
@@ -107,5 +111,5 @@ def put_banner(payload: BannerIn, db: Session = Depends(get_db),
     after = current(db)
     audit.record(db, admin, "banner.update", "setting", "banner",
                  f"enabled {before.enabled} -> {after.enabled}; level {before.level} -> {after.level}; "
-                 f"title and text {'changed' if (before.title, before.text) != (after.title, after.text) else 'unchanged'}")
+                 f"text {'changed' if before.text != after.text else 'unchanged'}")
     return after

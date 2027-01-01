@@ -93,7 +93,7 @@ def test_banner_put_ignores_snow(make_client, db_session, on_date):
     on_date(1, 2, 2027)
     admin = make_client()
     register_and_login(admin, "admin@example.com")
-    body = {"enabled": False, "level": "info", "title": "", "text": "", "snow": True}
+    body = {"enabled": False, "level": "info", "text": "", "snow": True}
     r = admin.put("/admin/banner", json=body)
     assert r.status_code == 200 and r.json()["snow"] is False
     assert platform_settings.get(db_session, "holiday_snow") is True

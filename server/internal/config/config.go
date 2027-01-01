@@ -39,8 +39,7 @@ const (
 
 	InviteTTLDays = 7
 
-	BannerTitleMax = 80
-	BannerTextMax  = 255
+	BannerTextMax = 500
 
 	DefaultCPURequestM  = 64
 	DefaultMemRequestMi = 128
