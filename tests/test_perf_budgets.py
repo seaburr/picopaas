@@ -111,15 +111,19 @@ def test_engines_with_capacity_matches_choose_server(db_session):
 
 def test_hot_request_cpu_budget(owner):
     """Process CPU per request in a TestClient loop (SQLite, fake kube). Typical 3-8 ms on a laptop; the 40 ms ceiling is
-    for slow CI runners and only trips on a real regression (a heavy loop, repeated crypto or serialization)."""
+    for slow CI runners and only trips on a real regression (a heavy loop, repeated crypto or serialization). The median,
+    because one full garbage collection, late in a long test run, costs more than all 20 requests."""
+    import statistics
     import time
     aid = _mk_app(owner)
     for url in ("/auth/me", "/projects", "/apps", f"/apps/{aid}", f"/apps/{aid}/wiring"):
         owner.get(url)  # warm up (imports, settings cache)
-        t0 = time.process_time()
+        took = []
         for _ in range(20):
+            t0 = time.process_time()
             assert owner.get(url).status_code == 200
-        per_request_ms = (time.process_time() - t0) / 20 * 1000
+            took.append((time.process_time() - t0) * 1000)
+        per_request_ms = statistics.median(took)
         assert per_request_ms < 40, (url, per_request_ms)
 
 
