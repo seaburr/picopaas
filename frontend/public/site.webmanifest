@@ -1,7 +1,7 @@
 {
   "name": "PicoPaaS",
   "short_name": "PicoPaaS",
-  "description": "Tiny hosting for throwaway projects",
+  "description": "A simple platform for running your apps",
   "start_url": "/apps",
   "display": "standalone",
   "background_color": "#121417",

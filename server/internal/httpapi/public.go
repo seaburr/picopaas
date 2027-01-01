@@ -82,9 +82,9 @@ func (s *Server) llms(ctx context.Context) string {
 	if to := s.set.Str(ctx, "abuse_contact_email"); to != "" {
 		links = append(links, "- [Report abuse](mailto:"+to+"): abuse and security reports ([security.txt](https://"+c.PlatformHost+"/.well-known/security.txt))")
 	}
-	return fmt.Sprintf("# %s\n\n> %s is a small platform for throwaway projects. You bring one container image per app and get an HTTPS "+
-		"address, environment variables and secrets, an optional MySQL database and an optional file-storage (Spaces) bucket, plus scheduled backups. "+
-		"By default an app gets %d MiB of memory and an image of up to %d MB, with %d MB of database and %d MB of storage. Kaisen, an AI app builder, is in preview. "+
+	return fmt.Sprintf("# %s\n\n> %s is a simple platform for running your apps. You bring one container image per app, or have Kaisen, an AI "+
+		"app builder in preview, build one, and get an HTTPS address, environment variables and secrets, an optional MySQL database and an optional file-storage (Spaces) bucket, plus scheduled backups. "+
+		"By default an app gets %d MiB of memory and an image of up to %d MB, with %d MB of database and %d MB of storage. "+
 		"Sign-ups are approval-only.\n\n## Links\n\n", c.PlatformName, c.PlatformName, c.MemLimitMi, c.ImageBytes>>20, c.DBQuotaBytes>>20, c.StorageQuotaBytes>>20) +
 		strings.Join(links, "\n") + "\n"
 }

@@ -7,15 +7,15 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#121417">
 <script src="/static/public-theme.js"></script>
-<title>PicoPaaS: put a small project on the internet today</title>
-<meta name="description" content="Bring a container, start from a template, or describe an app and let Kaisen (in preview) build it. Get an HTTPS address, an optional MySQL database, file storage and backups. A small, approval-only platform for demos, side projects and class work.">
+<title>PicoPaaS: a simple platform to run your apps, or build new ones</title>
+<meta name="description" content="A simple platform for running your apps. Deploy a container or a template, or build something new with Kaisen (in preview). HTTPS, optional database, file storage and backups. The hosted instance is approval-only.">
 <!-- Link previews (chat apps, social): same text as the title and description above. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PicoPaaS">
 <meta property="og:url" content="{{SITE_URL}}">
 <meta property="og:image" content="{{LOGO_URL}}">
-<meta property="og:title" content="PicoPaaS: put a small project on the internet today">
-<meta property="og:description" content="Bring a container, start from a template, or describe an app and let Kaisen (in preview) build it. Get an HTTPS address, an optional MySQL database, file storage and backups. A small, approval-only platform for demos, side projects and class work.">
+<meta property="og:title" content="PicoPaaS: a simple platform to run your apps, or build new ones">
+<meta property="og:description" content="A simple platform for running your apps. Deploy a container or a template, or build something new with Kaisen (in preview). HTTPS, optional database, file storage and backups. The hosted instance is approval-only.">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/static/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
@@ -37,7 +37,7 @@
   "url": "{{SITE_URL_JSON}}",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Web",
-  "description": "A small, approval-only platform for demos, side projects and class work. Deploy a container, start from a template, or describe an app and let Kaisen (in preview) build it. Each app gets an HTTPS address, with an optional MySQL database, file storage and backups."
+  "description": "A simple platform for running web apps. Deploy a container image or a template, or build a new app with Kaisen (in preview). Each app can have a database, file storage and backups. The hosted instance is approval-only."
  },
  {
   "@context": "https://schema.org",
@@ -48,7 +48,7 @@
     "name": "What is PicoPaaS?",
     "acceptedAnswer": {
      "@type": "Answer",
-     "text": "PicoPaaS is a small platform that runs one Docker image per app on its own HTTPS address, with an optional database, file storage and backups. It is meant for demos, side projects and class work, and access is approved by hand."
+     "text": "PicoPaaS is a simple platform for running web apps. You bring one Docker image per app, start from a template, or have Kaisen build one. Each app can have a database, file storage and backups."
     }
    },
    {
@@ -56,47 +56,23 @@
     "name": "What can I deploy?",
     "acceptedAnswer": {
      "@type": "Answer",
-     "text": "Any web app packaged as a Docker image on a public registry such as GHCR or Docker Hub, as long as it runs as a non-root user and listens on a port. You can also start from a ready-made template or have Kaisen build an app for you."
+     "text": "Any web app packaged as a Docker image on a public registry such as GHCR or Docker Hub, as long as it runs as a non-root user and listens on a port. It’s one image per app."
     }
    },
    {
     "@type": "Question",
-    "name": "What do I get with each app?",
+    "name": "Can I run PicoPaaS myself?",
     "acceptedAnswer": {
      "@type": "Answer",
-     "text": "Each app gets an HTTPS address, 384 MB of memory, 0.2 of a CPU core, 250 MB of temporary disk and an image of up to 512 MB. You can add a 50 MB MySQL database, a 100 MB S3-compatible bucket, an opt-in 1 GB persistent volume, and daily or weekly backups."
+     "text": "Yes. It’s source available under the Business Source License 1.1. You can run it for yourself or your company; you can’t offer it to others as a hosted service. DigitalOcean Kubernetes is the setup proven in production, and a setup with no cloud services installs on a local cluster. There’s no packaged installer for other servers yet; AWS and GCP are planned."
     }
    },
    {
     "@type": "Question",
-    "name": "What is Kaisen?",
+    "name": "Can I rely on the instance at picopaas.xyz?",
     "acceptedAnswer": {
      "@type": "Answer",
-     "text": "Kaisen is an AI app builder inside PicoPaaS, currently in preview. You describe a small app in plain words, and it writes the app, runs tests and deploys it as an ordinary PicoPaaS app, using your own Anthropic API key."
-    }
-   },
-   {
-    "@type": "Question",
-    "name": "Can I run PicoPaaS on my own cloud?",
-    "acceptedAnswer": {
-     "@type": "Answer",
-     "text": "Yes. DigitalOcean Kubernetes is the reference setup, and the generic target runs PicoPaaS on any Kubernetes with Garage for blob storage and databases inside the cluster. AWS and GCP support is planned."
-    }
-   },
-   {
-    "@type": "Question",
-    "name": "How do I report abuse?",
-    "acceptedAnswer": {
-     "@type": "Answer",
-     "text": "Email the abuse contact listed in the footer of this page, or the contact in /.well-known/security.txt."
-    }
-   },
-   {
-    "@type": "Question",
-    "name": "Can I run a production service here?",
-    "acceptedAnswer": {
-     "@type": "Answer",
-     "text": "No. This is a dev and test platform with no uptime guarantee. Please don’t store personal data."
+     "text": "Not for anything you depend on. It’s a small, approval-only instance with no uptime guarantee. Please don’t store personal data there."
     }
    },
    {
@@ -104,7 +80,7 @@
     "name": "Which databases are supported?",
     "acceptedAnswer": {
      "@type": "Answer",
-     "text": "MySQL on the hosted platform. PostgreSQL is supported when an admin attaches a server, which a self-hosted install can do. Once added, a database can’t be switched or removed."
+     "text": "MySQL and PostgreSQL. Which ones you can choose depends on the servers attached to the installation, and the hosted instance offers MySQL only. Once added, a database can’t be switched or removed."
     }
    },
    {
@@ -120,7 +96,15 @@
     "name": "Who restores a backup?",
     "acceptedAnswer": {
      "@type": "Answer",
-     "text": "You do. Restore your app's database or storage backup yourself from its health page; a safety backup of what is there now is taken first. You can also download any backup."
+     "text": "You do. Restore a database or file storage backup from the app’s health page; a safety backup of what’s there now is taken first. You can also download any backup."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "How do I report abuse?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Email the abuse contact listed in the footer of this page, or the contact in /.well-known/security.txt."
     }
    }
   ]
@@ -247,14 +231,14 @@ summary::after{content:"+";color:var(--mut);font-weight:400}details[open] summar
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="t"><div class="w"><a class="logo" href="/"><img src="/static/icon-64.png" alt="" width="22" height="22" style="border-radius:5px">PicoPaaS</a><nav class="r" aria-label="Main"><a class="l hide-s" href="#kaisen">Kaisen</a><a class="l" href="https://platform.picopaas.xyz/guide">Docs</a><a class="l hide-s" href="https://blog.picopaas.xyz">Blog</a><a class="btn s" href="https://platform.picopaas.xyz/login">Log in</a></nav></div></header>
+<header class="t"><div class="w"><a class="logo" href="/"><img src="/static/icon-64.png" alt="" width="22" height="22" style="border-radius:5px">PicoPaaS</a><nav class="r" aria-label="Main"><a class="l hide-s" href="#self-host">Run your own</a><a class="l hide-s" href="#kaisen">Kaisen</a><a class="l" href="https://platform.picopaas.xyz/guide">Docs</a><a class="l hide-s" href="https://blog.picopaas.xyz">Blog</a><a class="btn s" href="https://platform.picopaas.xyz/login">Log in</a></nav></div></header>
 <main class="w" id="main">
 
 <section class="hero">
-<h1>Put a small project on <span class="grad">the internet today.</span></h1>
-<p class="lead">Bring a container, start from a template, or just describe the app you want and let Kaisen build it. Either way it goes live on its own HTTPS address, with a database, file storage and backups when you want them.</p>
-<div class="cta"><a class="btn p lg" href="https://platform.picopaas.xyz/register">Request access</a><a class="btn s lg" href="#paths">See how it works</a></div>
-<p class="sub">Access is approved by hand, so there is a short wait.</p>
+<h1>Run the app you have. <span class="grad">Or build a new one.</span></h1>
+<p class="lead">A simple platform for your own apps, or your team&rsquo;s. Deploy a container or a template, or describe something new and let Kaisen (in preview) build it. Each app gets an HTTPS address, with a database, file storage and backups when you want them.</p>
+<div class="cta"><a class="btn p lg" href="https://platform.picopaas.xyz/register">Request access</a><a class="btn s lg" href="#paths">Two ways to start</a></div>
+<p class="sub">The hosted instance at picopaas.xyz approves access by hand, so there&rsquo;s a short wait. Or <a href="#self-host">run your own</a>.</p>
 
 <div class="win" role="img" aria-label="Example: an app called devlog connected to a MySQL database, Object Storage and daily backups, next to its deploy log ending with the app live at devlog.picopaas.xyz.">
 <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span class="u">platform.picopaas.xyz/apps/devlog</span></div>
@@ -282,32 +266,44 @@ summary::after{content:"+";color:var(--mut);font-weight:400}details[open] summar
 </section>
 
 <section class="s" id="paths">
-<p class="kick">Three ways to start</p>
-<h2>However you got here, it ends with a link.</h2>
-<p class="intro">Pick whichever fits the project. They all end up the same: a normal app with an address, logs and one-click undo.</p>
+<p class="kick">Two ways to start</p>
+<h2>Bring an app, or make one.</h2>
+<p class="intro">Both end up as a normal app with an address, logs and rollback.</p>
 <div class="cards">
-<div class="card"><div class="demo" aria-hidden="true"><span class="fg">image</span>  ghcr.io/you/app:latest<br><span class="fg">port</span>   8080<br><br><span class="ok">&check;</span> live in 58s</div><h3>Bring a container</h3><p>Got an image on a public registry? Give us the image and a port. You get a live HTTPS address in about a minute. Change a setting and it redeploys. If an update won&rsquo;t start, we roll it back for you.</p><a class="go" href="https://platform.picopaas.xyz/guide/start">Quick start</a></div>
 <div class="card"><div class="demo"><ul class="chips" aria-label="Templates">
 <li>Ghost</li><li>WordPress</li><li>Directus</li><li>Grafana</li><li>n8n</li><li>Shlink</li><li>Miniflux</li><li>Forgejo</li><li>Memos</li><li>Vaultwarden</li><li>Wiki.js</li><li>Vikunja</li><li>Umami</li><li>ntfy</li><li>IT-Tools</li><li>Excalidraw</li><li>Gatus status page</li><li>Static website</li>
-</ul></div><h3>Start from a template</h3><p>Pick a ready-made app, choose the project, and fill in a few fields. The database, storage and settings it needs are filled in for you.</p><a class="go" href="https://platform.picopaas.xyz/guide/user#14-templates">About templates</a></div>
-<div class="card"><div class="demo" aria-hidden="true"><div class="bubble">A shared grocery list my roommates can edit</div><span class="ok">&check;</span> tests passed &middot; <span class="ok">&check;</span> deployed<br><span class="fg">groceries.picopaas.xyz</span></div><h3>Describe an app<span class="tag">Preview</span></h3><p>Tell Kaisen what you want in plain words. It writes the app, tests it, and deploys it as a normal app. Ask for a change and it ships again.</p><p>Bring your idea and an Anthropic API key. Your app can be running on PicoPaaS in minutes, for as little as a few cents: our recent test builds cost from about $0.01 to $0.07.</p><a class="go" href="#kaisen">More about Kaisen</a></div>
+</ul></div><h3>Deploy what you have</h3><p>Give PicoPaaS a container image and a port, and it&rsquo;s typically live in about a minute. The image has to be public and must not run as root.</p><p>Or start from a template. It prefills the image, port and settings, and you fill in the rest.</p><a class="go" href="https://platform.picopaas.xyz/guide/start">Quick start</a></div>
+<div class="card"><div class="demo" aria-hidden="true"><div class="bubble">A shared standup board for our team</div><span class="ok">&check;</span> tests passed &middot; <span class="ok">&check;</span> deployed<br><span class="fg">standup.picopaas.xyz</span></div><h3>Build and run something new<span class="tag">Preview</span></h3><p>Tell Kaisen what you want in plain words. It writes the app, tests it and deploys it. Ask for a change and it ships again.</p><p>You bring an Anthropic API key and pay Anthropic for the model use.</p><a class="go" href="#kaisen">More about Kaisen</a></div>
 </div>
 </section>
 
 <section class="s">
 <p class="kick">What you get</p>
-<h2>The boring parts, already done.</h2>
-<p class="intro">Everything a small app needs to be useful, without a server to look after.</p>
+<h2>The parts around your app.</h2>
+<p class="intro">What an app needs to be useful, set up from one place.</p>
 <div class="feat">
-<div><span class="ic">Database</span><h3>A real database</h3><p>MySQL, one checkbox away. It&rsquo;s created, connected and ready. No server to babysit.</p></div>
-<div><span class="ic">Storage</span><h3>Somewhere to put files</h3><p>Object Storage (an S3-compatible bucket) for uploads, or Block Storage, a small persistent volume, for apps that keep files on disk.</p></div>
-<div><span class="ic">Backups</span><h3>Backups that just happen</h3><p>Turn them on once. Daily or weekly copies of your data are kept off-site, and you can download one whenever you like.</p></div>
-<div><span class="ic">HTTPS</span><h3>Your own address</h3><p>Every app gets a secure URL automatically. Point your own domain at it when you&rsquo;re ready.</p></div>
-<div><span class="ic">Undo</span><h3>Room to experiment</h3><p>Deploys are one click to undo. Apps are walled off from each other. Logs, status and recent CPU and memory are one page away.</p></div>
-<div><span class="ic">Edge</span><h3>Secret-hunting bots turned away</h3><p>Scanners looking for leaked <code>.env</code> files, Git folders and database dumps are stopped before they reach your app. It&rsquo;s on for every app, with a list based on the OWASP Core Rule Set plus our own additions.</p></div>
-<div><span class="ic">Teams</span><h3>Work with others</h3><p>Share apps in a team project. Use the CLI or an API key if you&rsquo;d rather script it.</p></div>
-<div><span class="ic">Limits</span><h3>Small on purpose</h3><p>Tight, clear caps keep it cheap and fair for everyone. You always know what an app can use. <a href="#limits">See the limits</a></p></div>
+<div><span class="ic">Database</span><h3>A real database</h3><p>MySQL or PostgreSQL, depending on the installation. It&rsquo;s created and connected for you. The hosted instance offers MySQL.</p></div>
+<div><span class="ic">Storage</span><h3>Somewhere to put files</h3><p>An S3-compatible bucket for uploads, or a small persistent volume for apps that keep files on disk.</p></div>
+<div><span class="ic">Backups</span><h3>Backups you can restore</h3><p>Turn on daily or weekly backups. Download them, or restore your database or bucket yourself.</p></div>
+<div><span class="ic">HTTPS</span><h3>Your own domain</h3><p>Every app gets an HTTPS address. Point your own domain at it and the certificate is issued for you.</p></div>
+<div><span class="ic">Updates</span><h3>Bad updates roll back</h3><p>If a new image doesn&rsquo;t start, the last version that worked comes back. You can also roll back by hand.</p></div>
+<div><span class="ic">Isolation</span><h3>Apps kept apart</h3><p>Apps are isolated from each other. By default, requests for files like <code>.env</code> or Git folders are blocked before they reach them.</p></div>
+<div><span class="ic">Teams</span><h3>Projects with roles</h3><p>Share apps in a project, with owners and members.</p></div>
+<div><span class="ic">Scripting</span><h3>CLI and API</h3><p>Deploy from a YAML file, the command line or the API.</p></div>
 </div>
+</section>
+
+<section class="s" id="self-host">
+<p class="kick">Run your own</p>
+<h2>Run it yourself.</h2>
+<p class="intro">Source available under the <a href="https://github.com/seaburr/picopaas/blob/main/LICENSE">Business Source License 1.1</a>. You can run it for yourself or your company; you can&rsquo;t offer it to others as a hosted service. Here&rsquo;s what works today.</p>
+<div class="how">
+<div><h3>Proven in production</h3><p>DigitalOcean Kubernetes. It&rsquo;s what picopaas.xyz runs on, and the <a href="https://github.com/seaburr/picopaas/tree/main/docs/deployment">deployment docs</a> describe it.</p></div>
+<div><h3>Try it locally</h3><p>The whole platform on your own machine, with no cloud account: Docker Desktop Kubernetes or kind, and about 2&nbsp;GB of free RAM. Kaisen and custom domains are off in this setup. <a href="https://github.com/seaburr/picopaas/tree/main/deploy/generic">Local setup notes</a></p></div>
+<div><h3>Not there yet</h3><p>There&rsquo;s no packaged installer for your own servers. AWS and GCP are planned.</p></div>
+<div><h3>Your limits</h3><p>On your own installation, an admin sets CPU, memory, disk, image size, database, storage and apps per account, without a redeploy.</p></div>
+</div>
+<p class="note">The server is written in Go; in our installation each API pod uses under 20&nbsp;MB of memory. Releases are versioned, and <a href="https://github.com/seaburr/picopaas">the code is on GitHub</a>.</p>
 </section>
 
 <section class="s" id="kaisen">
@@ -315,15 +311,14 @@ summary::after{content:"+";color:var(--mut);font-weight:400}details[open] summar
 <div>
 <p class="kick">Kaisen<span class="tag">Preview</span></p>
 <h2>Describe it, then use it.</h2>
-<p class="intro" style="margin-bottom:0">Kaisen is an AI builder that lives inside PicoPaaS. You describe a small app, it builds and runs it, and you keep steering in plain language. What it makes is an ordinary PicoPaaS app, with the same address, database and backups as any other.</p>
+<p class="intro" style="margin-bottom:0">Kaisen is an AI builder inside PicoPaaS. You describe a small app, it builds and deploys it, and you keep steering in plain language. What it makes is an ordinary PicoPaaS app, with the same address, database and backups as any other.</p>
 <ul class="list">
-<li><b>Built, tested, live</b><span>Kaisen writes tests for what it builds and runs them before your app starts. Each run ends with a package check that pushes the build onto the latest stable versions. You see the results with each build.</span></li>
-<li><b>Data when you need it</b><span>Ask for a MySQL database, Object Storage or Block Storage and it&rsquo;s wired in for you.</span></li>
+<li><b>Built, tested, live</b><span>Kaisen writes tests for what it builds and runs them. You see the results with each build.</span></li>
+<li><b>Data when you need it</b><span>Ask for a database, file storage or a persistent volume and it&rsquo;s wired in for you.</span></li>
 <li><b>You hold the reins</b><span>Use your own Anthropic key and cap what a run, a day or a build can spend. Web access is off until you turn it on.</span></li>
-<li><b>Installable on a phone</b><span>Ask for an app you can add to your home screen and Kaisen builds it for phone width, with an icon and offline support. Data stays on the device. Try the &ldquo;Workout log (installable)&rdquo; starter. These are web apps, not App Store or Play Store apps.</span></li>
-<li><b>The code is yours</b><span>Download it any time, or have each build pushed to GitHub. Roll back to an earlier version if a change goes sideways.</span></li>
+<li><b>The code is yours</b><span>Download it any time, or have each build pushed to GitHub.</span></li>
 </ul>
-<p class="note">Best for small web apps. Email, background workers and scheduled jobs aren&rsquo;t supported yet. <a href="https://platform.picopaas.xyz/guide/user">How Kaisen works</a></p>
+<p class="note">Best for small web apps. Always-on background workers and direct SMTP aren&rsquo;t supported. <a href="https://platform.picopaas.xyz/guide/user">How Kaisen works</a></p>
 </div>
 <div class="kwin" role="img" aria-label="Example Kaisen conversation: the user asks for a shared grocery list with a MySQL database, Kaisen builds it, runs its tests, and deploys it.">
 <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span class="u">Kaisen &middot; groceries</span></div>
@@ -340,23 +335,12 @@ summary::after{content:"+";color:var(--mut);font-weight:400}details[open] summar
 </div>
 </section>
 
-<section class="s">
-<p class="kick">How it works</p>
-<h2>Three steps, about a minute.</h2>
-<div class="how" style="margin-top:24px">
-<div><span class="n">1</span><h3>Ask for access</h3><p>Sign up with your email. A platform admin reviews each request and gets in touch if it&rsquo;s approved.</p></div>
-<div><span class="n">2</span><h3>Make an app</h3><p>Point at an image, deploy a template, or describe what you want to Kaisen.</p></div>
-<div><span class="n">3</span><h3>Open the link</h3><p>It&rsquo;s live over HTTPS in about a minute. Edit anything and it redeploys.</p></div>
-</div>
-<p class="note"><strong style="color:var(--fg)">Bringing your own image?</strong> It needs to be public and must not run as root.</p>
-</section>
-
 <section class="s" id="limits">
 <p class="kick">Limits</p>
-<h2>Small, and honest about it.</h2>
-<p class="intro">These are the defaults, and they&rsquo;re small on purpose. You can set an app's CPU, memory, temporary disk and bucket size lower to suit it, and an admin can raise the ceiling for an app that needs more. PicoPaaS is for things you can afford to lose, not for anything you depend on.</p>
+<h2>Limits on the hosted instance.</h2>
+<p class="intro">picopaas.xyz is our own small installation, run by a very small team. It has no uptime guarantee, so don&rsquo;t put personal data or anything you depend on there. These are its defaults. You can set an app&rsquo;s CPU, memory, temporary disk and bucket size lower, and an admin can raise the ceiling for an app that needs more.</p>
 <dl class="lim">
-<div><dt>Apps per account</dt><dd>1 <small>more on request</small></dd></div>
+<div><dt>Apps per account</dt><dd>1 <small>an admin can raise it to 5</small></dd></div>
 <div><dt>CPU</dt><dd>0.2 <small>core, shared</small></dd></div>
 <div><dt>Memory</dt><dd>384 MB</dd></div>
 <div><dt>Temporary disk</dt><dd>250 MB</dd></div>
@@ -373,22 +357,20 @@ summary::after{content:"+";color:var(--mut);font-weight:400}details[open] summar
 <p class="kick">Good to know</p>
 <h2>Frequently asked questions</h2>
 <div style="margin-top:20px">
-<details><summary>What is PicoPaaS?</summary><p>PicoPaaS is a small platform that runs one Docker image per app on its own HTTPS address, with an optional database, file storage and backups. It is meant for demos, side projects and class work, and access is approved by hand.</p></details>
-<details><summary>What can I deploy?</summary><p>Any web app packaged as a Docker image on a public registry such as GHCR or Docker Hub, as long as it runs as a non-root user and listens on a port. You can also start from a ready-made template or have Kaisen build an app for you.</p></details>
-<details><summary>What do I get with each app?</summary><p>Each app gets an HTTPS address, 384 MB of memory, 0.2 of a CPU core, 250 MB of temporary disk and an image of up to 512 MB. You can add a 50 MB MySQL database, a 100 MB S3-compatible bucket, an opt-in 1 GB persistent volume, and daily or weekly backups.</p></details>
-<details><summary>What is Kaisen?</summary><p>Kaisen is an AI app builder inside PicoPaaS, currently in preview. You describe a small app in plain words, and it writes the app, runs tests and deploys it as an ordinary PicoPaaS app, using your own Anthropic API key.</p></details>
-<details><summary>Can I run PicoPaaS on my own cloud?</summary><p>Yes. DigitalOcean Kubernetes is the reference setup, and the generic target runs PicoPaaS on any Kubernetes with Garage for blob storage and databases inside the cluster. AWS and GCP support is planned.</p></details>
-<details><summary>How do I report abuse?</summary><p>Email the abuse contact listed in the footer of this page, or the contact in /.well-known/security.txt.</p></details>
-<details><summary>Can I run a production service here?</summary><p>No. This is a dev and test platform with no uptime guarantee. Please don&rsquo;t store personal data.</p></details>
-<details><summary>Which databases are supported?</summary><p>MySQL on the hosted platform. PostgreSQL is supported when an admin attaches a server, which a self-hosted install can do. Once added, a database can&rsquo;t be switched or removed.</p></details>
+<details><summary>What is PicoPaaS?</summary><p>PicoPaaS is a simple platform for running web apps. You bring one Docker image per app, start from a template, or have Kaisen build one. Each app can have a database, file storage and backups.</p></details>
+<details><summary>What can I deploy?</summary><p>Any web app packaged as a Docker image on a public registry such as GHCR or Docker Hub, as long as it runs as a non-root user and listens on a port. It&rsquo;s one image per app.</p></details>
+<details><summary>Can I run PicoPaaS myself?</summary><p>Yes. It&rsquo;s source available under the Business Source License 1.1. You can run it for yourself or your company; you can&rsquo;t offer it to others as a hosted service. DigitalOcean Kubernetes is the setup proven in production, and a setup with no cloud services installs on a local cluster. There&rsquo;s no packaged installer for other servers yet; AWS and GCP are planned.</p></details>
+<details><summary>Can I rely on the instance at picopaas.xyz?</summary><p>Not for anything you depend on. It&rsquo;s a small, approval-only instance with no uptime guarantee. Please don&rsquo;t store personal data there.</p></details>
+<details><summary>Which databases are supported?</summary><p>MySQL and PostgreSQL. Which ones you can choose depends on the servers attached to the installation, and the hosted instance offers MySQL only. Once added, a database can&rsquo;t be switched or removed.</p></details>
 <details><summary>Can my app send email?</summary><p>Not over SMTP; outbound mail ports are blocked. Use a mail provider&rsquo;s HTTPS API instead.</p></details>
-<details><summary>Who restores a backup?</summary><p>You do. Restore your app's database or storage backup yourself from its health page; a safety backup of what is there now is taken first. You can also download any backup.</p></details>
+<details><summary>Who restores a backup?</summary><p>You do. Restore a database or file storage backup from the app&rsquo;s health page; a safety backup of what&rsquo;s there now is taken first. You can also download any backup.</p></details>
+<details><summary>How do I report abuse?</summary><p>Email the abuse contact listed in the footer of this page, or the contact in /.well-known/security.txt.</p></details>
 </div>
 </section>
 
 <section class="fin">
-<h2>Got a project sitting on your laptop?</h2>
-<p>Give it an address. Request access and we&rsquo;ll get back to you.</p>
+<h2>Got an app that needs somewhere to run?</h2>
+<p>Bring it, or describe what you want built. Request access and we&rsquo;ll get back to you.</p>
 <div class="cta"><a class="btn p lg" href="https://platform.picopaas.xyz/register">Request access</a></div>
 </section>
 </main>

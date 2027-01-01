@@ -94,11 +94,11 @@ def llms_txt(abuse_email: str) -> str:
     """llmstxt.org markdown: title, one-paragraph summary, link list. Public facts only; caps come from config."""
     name = config.PLATFORM_NAME
     summary = (
-        f"{name} is a small platform for throwaway projects. You bring one container image per app and get an HTTPS "
-        f"address, environment variables and secrets, an optional MySQL database and an optional file-storage (Spaces) "
+        f"{name} is a simple platform for running your apps. You bring one container image per app, or have Kaisen, an AI "
+        f"app builder in preview, build one, and get an HTTPS address, environment variables and secrets, an optional MySQL database and an optional file-storage (Spaces) "
         f"bucket, plus scheduled backups. By default an app gets {config.DEFAULT_MEM_LIMIT_MI} MiB of memory and an "
         f"image of up to {_mb(config.MAX_IMAGE_SIZE_BYTES)} MB, with {_mb(config.DB_QUOTA_BYTES)} MB of database and "
-        f"{_mb(config.STORAGE_QUOTA_BYTES)} MB of storage. Kaisen, an AI app builder, is in preview. "
+        f"{_mb(config.STORAGE_QUOTA_BYTES)} MB of storage. "
         "Sign-ups are approval-only."
     )
     links = [f"- [{name} home]({apex_url('/')}): what the platform is and how to get started",
