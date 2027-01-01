@@ -219,6 +219,11 @@ func (s *Server) resetPassword(r *request, u *store.User) (*response, error) {
 		return nil, err
 	}
 	s.db.Audit(ctx, r.user, "", "user.reset_password", "user", u.ID, "")
+	if u.ID == r.user.ID { // the user's sessions have ended, but this administrator has yet to read the new password
+		if err := s.startSession(r, u.ID, hash); err != nil {
+			return nil, err
+		}
+	}
 	return &response{status: 200, value: pyjson.Obj{{K: "temporary_password", V: temp}}}, nil
 }
 

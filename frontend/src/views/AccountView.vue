@@ -89,7 +89,7 @@ async function onSubmit() {
     await changePassword(form.current, form.next)
     form.current = form.next = form.confirm = ''
     if (auth.user) auth.user.must_change_password = false
-    toast.success('Password changed.')
+    toast.success('Password changed. Your other sessions are signed out.')
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) error.value = "Couldn't change your password here. Ask the administrator to reset it."
     else error.value = e instanceof ApiError ? e.message : "Couldn't change your password. Try again."

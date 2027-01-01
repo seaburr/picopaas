@@ -38,12 +38,12 @@ func gone(u *store.User) bool { return u == nil || u.Status == "deleted" || u.St
 func (s *Server) resolve(r *request) error {
 	ctx := r.Context()
 	if tok := cookie(r.Request, s.cfg.CookieName()); tok != "" {
-		if id, ok := security.ParseSessionToken(s.cfg.SecretKey, tok); ok {
-			u, err := s.db.UserByID(ctx, id)
+		if session, ok := security.ParseSessionToken(s.cfg.SecretKey, tok); ok {
+			u, err := s.db.UserByID(ctx, session.UserID)
 			if err != nil {
 				return err
 			}
-			if !gone(u) {
+			if !gone(u) && session.Current(s.cfg.SecretKey, u.PasswordHash) {
 				r.user, r.scope = u, "full"
 				return nil
 			}

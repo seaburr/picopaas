@@ -31,8 +31,8 @@ func (s *Server) cookieHeader(r *request, value, extra string) {
 	r.header.Add("Set-Cookie", c)
 }
 
-func (s *Server) startSession(r *request, userID int64) error {
-	tok, err := security.NewSessionToken(s.cfg.SecretKey, userID, time.Now())
+func (s *Server) startSession(r *request, userID int64, passwordHash string) error {
+	tok, err := security.NewSessionToken(s.cfg.SecretKey, userID, passwordHash, time.Now())
 	if err == nil {
 		s.cookieHeader(r, tok, "; HttpOnly; Max-Age="+strconv.Itoa(security.SessionDays*24*60*60))
 	}
@@ -91,7 +91,7 @@ func (s *Server) register(r *request) (*response, error) {
 			return nil, err
 		}
 		s.db.Audit(ctx, nil, store.Cut(email, 255), "user.register_duplicate", "user", nil, "email already in use")
-		if err := s.startSession(r, 0); err != nil {
+		if err := s.startSession(r, 0, ""); err != nil {
 			return nil, err
 		}
 		now := store.Now()
@@ -109,7 +109,7 @@ func (s *Server) register(r *request) (*response, error) {
 		return nil, fmt.Errorf("reading the new account back: %w", err)
 	}
 	s.db.Audit(ctx, u, "", "user.register", "user", u.ID, "status="+u.Status)
-	if err := s.startSession(r, u.ID); err != nil {
+	if err := s.startSession(r, u.ID, u.PasswordHash); err != nil {
 		return nil, err
 	}
 	return &response{status: 201, value: userOut(u)}, nil
@@ -152,7 +152,7 @@ func (s *Server) login(r *request) (*response, error) {
 		s.db.Audit(ctx, nil, store.Cut(u.Email, 255), "login.rejected", "user", u.ID, "rejected user logged in")
 		return nil, fail(403, "Your access request wasn't approved. Contact the platform administrator if you think this is a mistake.")
 	}
-	if err := s.startSession(r, u.ID); err != nil {
+	if err := s.startSession(r, u.ID, u.PasswordHash); err != nil {
 		return nil, err
 	}
 	return &response{status: 200, value: userOut(u)}, nil
@@ -317,5 +317,8 @@ func (s *Server) changePassword(r *request) (*response, error) {
 		return nil, err
 	}
 	s.db.Audit(r.Context(), r.user, "", "user.change_password", "user", r.user.ID, "")
-	return &response{status: 204}, nil
+	if !r.viaKey { // every other session of the account has ended; the one that asks goes on with a new cookie
+		err = s.startSession(r, r.user.ID, hash)
+	}
+	return &response{status: 204}, err
 }

@@ -72,7 +72,7 @@ PYTHONPATH=$PWD DATABASE_URL=$py_url .venv/bin/uvicorn --app-dir server/parity p
 KUBE_API_URL=$GO_CLUSTER DATABASE_URL=$go_url "$work/api" -addr "127.0.0.1:$g" >"$work/go.log" 2>&1 & pids+=($!)
 logs() { [ -z "${KEEP_LOGS:-}" ] || cp "$work"/*.log "$KEEP_LOGS"; for l in py go; do echo "--- $l log"; tail -5 "$work/$l.log"; done; exit 1; }
 for x in "$p" "$g"; do curl -s -o /dev/null --retry 40 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$x/healthz" || logs; done
-.venv/bin/python server/parity/parity.py "http://127.0.0.1:$p" "http://127.0.0.1:$g" "$py_url" "$go_url" || logs
+PYTHONPATH=$PWD .venv/bin/python -W ignore server/parity/parity.py "http://127.0.0.1:$p" "http://127.0.0.1:$g" "$py_url" "$go_url" || logs
 
 # Once more with a frontend and the guides, for what browsers and search engines get
 export PARITY_STATIC=$work/static METRICS_TOKEN=not-the-token-of-prometheus MAX_NODES=3 BLOG_URL=https://blog.example.com LEGACY_HOSTS=old.example.com

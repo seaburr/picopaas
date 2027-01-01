@@ -28,6 +28,9 @@ from urllib.request import urlopen
 import sqlalchemy as sa
 from cryptography.fernet import Fernet
 
+from app import config
+from app.security import create_access_token
+
 HEADERS = ("content-type", "cache-control", "vary", "x-robots-tag", "strict-transport-security", "x-content-type-options",
            "x-frame-options", "content-security-policy", "clear-site-data", "retry-after", "allow", "location",
            "www-authenticate", "content-encoding", "x-total-count", "content-disposition", "x-bundle-sha256")
@@ -231,6 +234,7 @@ def steps():
     for body in [{}, {"current_password": "x", "new_password": "not-the-password-2"}, {"current_password": PW, "new_password": PW},
                  {"current_password": PW, "new_password": "short"}, {"current_password": PW, "new_password": "not-the-password-2"}]:
         yield "change password", "POST", "/auth/change-password", body, A, None
+    yield "the session ended with the password", "GET", "/auth/me", None, A, None
     yield "login, old password", "POST", "/auth/login", ADMIN, None, None
     yield "login, new password", "POST", "/auth/login", {**ADMIN, "password": "not-the-password-2"}, None, "cookie:admin"
     yield "logout", "POST", "/auth/logout", None, A, None
@@ -520,6 +524,7 @@ def account_steps():
 
     # leaving
     yield "reset ben's password", "POST", "/admin/users/{{ben_id}}/reset-password", None, A, "json:benpw:temporary_password"
+    yield "ben's session has ended", "GET", "/auth/me", None, {"Cookie": "{{ben}}"}, None
     yield "ben logs in with it", "POST", "/auth/login", {"email": "ben@example.com", "password": "{{benpw}}"}, None, "cookie:ben"
     yield "delete ann, her team has an app", "DELETE", U, None, A, None
     yield "the team's app goes", "SQL", "UPDATE apps SET deleted_at = '2026-03-01 00:00:00' WHERE name = 'team'", None, None, None
@@ -2205,6 +2210,10 @@ def races(side):
         with ThreadPoolExecutor(len(calls)) as ex:
             return sorted(r["status"] for r in ex.map(lambda c: side.send(*c), calls))
 
+    with side.db.connect() as c:  # the earlier sessions have ended with the passwords
+        for who, email in (("admin", "admin@example.com"), ("two", "two@example.com"), ("three", "vendor@example.com")):
+            uid, password_hash = c.execute(sa.text("SELECT id, password_hash FROM users WHERE email = :e"), {"e": email}).one()
+            side.vars[who] = f"{config.SESSION_COOKIE_NAME}={create_access_token(uid, password_hash)}"
     out = []
     for i in range(6):
         ip = {"X-Forwarded-For": f"10.5.0.{i}"}
@@ -2248,6 +2257,8 @@ def in_order(asked):
     for blob, some in itertools.groupby(asked, lambda q: q["path"].endswith("/git/blobs")):
         out += sorted(some, key=str) if blob else some
     for q in out:
+        if q["path"].endswith(("/me/large/git/blobs", "/me/refused/git/blobs")):
+            q["body"] = "the first file"  # refused there, so the others aren't sent
         if q["path"].endswith("/git/trees") and isinstance(q["body"], dict):
             q["body"]["tree"] = sorted(q["body"]["tree"], key=str)
     return out
@@ -2291,9 +2302,15 @@ def main():
         bad += 1
         i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
         print(f"DIFF in what GitHub and the model were asked: {len(a)} and {len(b)} requests, from number {i}\n     python {str(a[i:i + 1])[:1500]}\n     go     {str(b[i:i + 1])[:1500]}")
-    # both databases hold user 1, so a session made by one server must work on the other
+    # both databases hold user 1, so a session made by one server must work on the other, once it has the same password there
+    hashes = {}
+    for side in (py, go):
+        with side.db.connect() as c:
+            hashes[side.name] = c.execute(sa.text("SELECT password_hash FROM users WHERE id = 1")).scalar_one()
     for a, b in ((py, go), (go, py)):
         total += 1
+        with b.db.begin() as c:
+            c.execute(sa.text("UPDATE users SET password_hash = :h WHERE id = 1"), {"h": hashes[a.name]})
         r = b.send("GET", "/auth/me", headers={"Cookie": a.vars["admin"]})
         if r["status"] != 200:
             bad += 1

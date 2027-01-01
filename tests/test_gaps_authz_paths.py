@@ -41,25 +41,25 @@ def test_password_hash_roundtrip_and_malformed_hash():
 
 
 def test_token_roundtrip_and_rejections():
-    assert security.decode_access_token(security.create_access_token(42)) == 42
-    assert security.decode_access_token("garbage") is None
-    assert security.decode_access_token("") is None
+    assert security.read_access_token(security.create_access_token(42, "hash"))[0] == 42
+    assert security.read_access_token("garbage") is None
+    assert security.read_access_token("") is None
     expired = jwt.encode({"sub": "1", "exp": datetime.now(timezone.utc) - timedelta(seconds=5)},
                          config.SECRET_KEY, algorithm=config.JWT_ALGORITHM)
-    assert security.decode_access_token(expired) is None
+    assert security.read_access_token(expired) is None
     wrong_key = jwt.encode({"sub": "1", "exp": datetime.now(timezone.utc) + timedelta(days=1)},
                            "some-other-signing-key-0123456789abcdef", algorithm=config.JWT_ALGORITHM)
-    assert security.decode_access_token(wrong_key) is None
+    assert security.read_access_token(wrong_key) is None
     for sub in ("abc", None):
         payload = {"exp": datetime.now(timezone.utc) + timedelta(days=1)}
         if sub is not None:
             payload["sub"] = sub
-        assert security.decode_access_token(jwt.encode(payload, config.SECRET_KEY, algorithm=config.JWT_ALGORITHM)) is None
+        assert security.read_access_token(jwt.encode(payload, config.SECRET_KEY, algorithm=config.JWT_ALGORITHM)) is None
 
 
 def test_alg_none_token_is_rejected():
     forged = jwt.encode({"sub": "1", "exp": datetime.now(timezone.utc) + timedelta(days=1)}, None, algorithm="none")
-    assert security.decode_access_token(forged) is None
+    assert security.read_access_token(forged) is None
 
 
 def test_forged_cookie_for_existing_user_is_401(admin, make_client):

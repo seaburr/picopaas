@@ -36,7 +36,7 @@ class Side:
         with self.db.begin() as c:
             for i, (who, role, status) in enumerate((("admin", "platform_admin", "active"), ("other", "user", "active"), ("idle", "user", "pending")), 1):
                 c.execute(sa.insert(User).values(id=i, email=f"{who}@example.com", password_hash="x", role=role, status=status))
-                self.who[who] = {"Cookie": f"{config.SESSION_COOKIE_NAME}={create_access_token(i)}"}
+                self.who[who] = {"Cookie": f"{config.SESSION_COOKIE_NAME}={create_access_token(i, 'x')}"}
 
     def send(self, who, host, method, path, headers, body=None):
         c = http.client.HTTPConnection(self.at, timeout=30)

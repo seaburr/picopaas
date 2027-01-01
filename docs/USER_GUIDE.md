@@ -70,6 +70,8 @@ can't be used to check who has an account. Log in instead.
 
 Ask the administrator for a temporary password, log in with it and change it on **Account**.
 
+Changing your password signs you out everywhere else; the browser you change it in stays signed in. API keys keep working, so revoke the ones you don't trust.
+
 A suspended account gets `403` ("Your account is suspended..."), and its apps are scaled to zero until the administrator restores it.
 
 ### Timezone

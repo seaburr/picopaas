@@ -88,8 +88,8 @@ func TestReadsWhatPythonWrote(t *testing.T) {
 			t.Errorf("bcrypt verdict differs for a %d-byte password", len(b.Password))
 		}
 	}
-	if id, ok := security.ParseSessionToken(devSecret, g.Session); !ok || id != g.User {
-		t.Errorf("session = %d, %v", id, ok)
+	if got, ok := security.ParseSessionToken(devSecret, g.Session); !ok || got.UserID != g.User || !got.Current(devSecret, "hash-42") || got.Current(devSecret, "hash-43") {
+		t.Errorf("session = %+v, %v", got, ok)
 	}
 	sum := sha256.Sum256([]byte(config.DeriveSecretKey(key("golden-current"))))
 	if hex.EncodeToString(sum[:]) != g.Derived {
@@ -124,7 +124,7 @@ func TestPythonReadsWhatWeWrite(t *testing.T) {
 		}
 		pws = append(pws, pw{p, h})
 	}
-	session, err := security.NewSessionToken(devSecret, 7, time.Now())
+	session, err := security.NewSessionToken(devSecret, 7, "hash-7", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,17 +139,21 @@ func TestPythonReadsWhatWeWrite(t *testing.T) {
 
 func TestSessionRefusals(t *testing.T) {
 	now := time.Now()
-	good, _ := security.NewSessionToken(devSecret, 7, now)
-	expired, _ := security.NewSessionToken(devSecret, 7, now.Add(-8*24*time.Hour))
-	other, _ := security.NewSessionToken("another-signing-key", 7, now)
+	good, _ := security.NewSessionToken(devSecret, 7, "hash-7", now)
+	expired, _ := security.NewSessionToken(devSecret, 7, "hash-7", now.Add(-8*24*time.Hour))
+	other, _ := security.NewSessionToken("another-signing-key", 7, "hash-7", now)
 	none := "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0" + good[len("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"):]
 	for name, tok := range map[string]string{"expired": expired, "wrong key": other, "alg none": none, "empty": "", "cut": good[:len(good)-2]} {
 		if _, ok := security.ParseSessionToken(devSecret, tok); ok {
 			t.Errorf("%s token accepted", name)
 		}
 	}
-	if id, ok := security.ParseSessionToken(devSecret, good); !ok || id != 7 {
+	got, ok := security.ParseSessionToken(devSecret, good)
+	if !ok || got.UserID != 7 || !got.Current(devSecret, "hash-7") {
 		t.Error("good token refused")
+	}
+	if got.Current(devSecret, "hash-8") || got.Current("another-signing-key", "hash-7") {
+		t.Error("a session outlives its password")
 	}
 }
 

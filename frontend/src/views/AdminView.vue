@@ -190,7 +190,7 @@ function askUser(kind: 'suspend' | 'delete' | 'reject' | 'reset' | 'approve', u:
   else if (kind === 'approve')
     confirm.value = { title: `Approve ${u.email}`, message: 'This unlocks their account and lets them sign in.', label: 'Approve', run: () => act(() => approveUser(u.id), `${u.email} approved.`, "Couldn't approve the user") }
   else if (kind === 'reset')
-    confirm.value = { title: `Reset password for ${u.email}`, message: 'This generates a temporary password. Their current password stops working immediately. Give them the new one; they should change it right away.', label: 'Reset password', run: () => resetPassword(u) }
+    confirm.value = { title: `Reset password for ${u.email}`, message: 'This generates a temporary password. Their current password stops working immediately, and every session of theirs ends. Give them the new one; they should change it right away.', label: 'Reset password', run: () => resetPassword(u) }
   else
     confirm.value = { title: `Delete ${u.email}`, message: 'This permanently deletes the user and all of their apps, databases and blob storage. This cannot be undone.', label: 'Delete user and data', require: u.email, run: () => act(() => deleteUser(u.id), `${u.email} deleted.`, "Couldn't delete the user") }
 }

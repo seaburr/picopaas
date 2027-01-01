@@ -13,7 +13,6 @@ background on each item if you want it.
   1. Turn autoscaling on, with a maximum of 2? A second node costs $28/mo while it's up. If you want it to stay off, I'll change Terraform and the docs to say so.
   2. Lower the memory reservations of the API (2 x 192 MB) and Kaisen's worker (128 MB) to 64 MB each? That frees 320 MB, room for 2 more pods, at no cost. I recommend it,
      after a few days of watching the real use.
-- **K266 (2026-12-31, details in the private security log):** a small change to how sessions end. I recommend it. OK?
 
 
 - **Scanners one-time pass (2026-12-23): calls I made, one decision for you.** Semgrep and Trivy cleaned to zero on the tree (suppressions carry reasons: `.trivyignore.yaml`, inline `# nosemgrep`). The Kaisen runtime and backup Dockerfiles now pull OS/npm updates; the runtime needs a rebuild and re-pin (infra-ops) to take effect. Accepted: K246. K247 approved and prepared (2026-12-23, infra-ops): restic 0.20.0 and s5cmd both built from source with Go 1.27.5; image trivy-clean with no skips. Still to do: after scm-security pushes and CI publishes the image, infra-ops re-pins (OPERATIONS.md, "Re-pin the backup image after K247"), then **qa-tester must run a live backup + restore drill on a throwaway app** before K247 is closed. The CI job `security-scan` is in `.github/workflows/ci.yml`.
@@ -148,10 +147,13 @@ background on each item if you want it.
 
 ## Resolved
 
+- **Sign out other sessions when a password changes, K266 (2027-01-01): yes.** Built in both servers, without a migration. API keys keep working.
+- **Dependabot #73 to #76 (2027-01-01): yes.** Applied together; the two fonts at 6.0.3, because 6.0.1 has a bug with some browsers.
+- **License for `seaburr/kaisen` (2027-01-01): yes, the same as PicoPaaS.**
 - **Links in the announcement banner (2027-01-01): yes.** Chas asked for one Markdown text with links instead of title and text. This replaces "Let's block links for now" of 2026-11-10 (K134). Links go to the web, to email addresses and to pages of the platform only; HTML is never rendered.
 - **License (2026-12-31):** Business Source License 1.1. Running it for yourself or in a company is allowed, for profit or not; offering it as a service isn't. Apache 2.0 after four years. Licensor: Chas Berndt. The examples and the app foundation are MIT.
 - **Storage keys, K259 (2026-12-31): yes.** An old key may wait for the app's new pod, for 10 minutes at most.
-- **Independent security review of the Go server (2026-12-31): yes.** Done the same day by security-reviewer; what it found is fixed in both servers, except K266 (above).
+- **Independent security review of the Go server (2026-12-31): yes.** Done the same day by security-reviewer; what it found is fixed in both servers.
 - **Node pool (2026-12-31):** autoscaling is not on at the moment.
 - **CLI in Go (2026-12-30).** Yes to GitHub Releases, linked from the app UI, with everything under one version; it starts at 0.2.0. No code signing for now, only instructions. `run NAME --timeout 5 -- cmd` must work as documented, in both CLIs.
 - **Live pentest: second test user (2026-12-30).** Done: Chas made and approved user 42, an ordinary user, and added `E2E_SECOND_TOKEN`. The pending leftovers, ids 40 and 41, still need deleting in Admin if they are there.

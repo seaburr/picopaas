@@ -28,8 +28,8 @@ def _default_app_limit(db: Session) -> int:
 _SESSION_MAX_AGE = JWT_EXPIRE_DAYS * 24 * 60 * 60
 
 
-def _set_session_cookie(response: Response, user_id: int) -> None:
-    token = create_access_token(user_id)
+def set_session_cookie(response: Response, user_id: int, password_hash: str) -> None:
+    token = create_access_token(user_id, password_hash)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
@@ -97,14 +97,14 @@ def register(payload: schemas.UserRegister, request: Request, response: Response
         top = db.query(func.max(models.User.id)).scalar() or 0
         audit.record(db, None, "user.register_duplicate", "user", None, "email already in use",
                      actor_email=payload.email.lower()[:255])
-        _set_session_cookie(response, 0)
+        set_session_cookie(response, 0, _DUMMY_HASH)
         return schemas.UserOut(
             id=top + 1, email=payload.email.lower(), role="user", app_limit=_default_app_limit(db),
             status="pending", created_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
     db.refresh(user)
     audit.record(db, user, "user.register", "user", user.id, f"status={user.status}")
-    _set_session_cookie(response, user.id)
+    set_session_cookie(response, user.id, user.password_hash)
     return user
 
 
@@ -131,7 +131,7 @@ def login(payload: schemas.UserLogin, request: Request, response: Response, db: 
     if user.status == "rejected":  # said only after the password verified, so it can't be used to probe emails
         audit.record(db, None, "login.rejected", "user", user.id, "rejected user logged in", actor_email=user.email[:255])
         raise HTTPException(status_code=403, detail=REJECTED_MESSAGE)
-    _set_session_cookie(response, user.id)
+    set_session_cookie(response, user.id, user.password_hash)
     return user
 
 
@@ -222,10 +222,12 @@ def _new_app_controls(db: Session) -> dict:
 @router.post("/change-password", status_code=204)
 def change_password(
     payload: schemas.ChangePassword,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """Works for pending/suspended users too (they can still log in); needs the current password."""
+    """Works for pending/suspended users too (they can still log in); needs the current password. Every other session
+    of the account ends; the one that asks goes on with a new cookie."""
     if not verify_password(payload.current_password, current_user.password_hash):
         raise HTTPException(status_code=400, detail="Your current password is wrong. Check it and try again.")
     if payload.new_password == payload.current_password:
@@ -234,4 +236,7 @@ def change_password(
     current_user.must_change_password = False
     db.commit()
     audit.record(db, current_user, "user.change_password", "user", current_user.id)
-    return Response(status_code=204)
+    response = Response(status_code=204)
+    if request.state.auth_via == "cookie":
+        set_session_cookie(response, current_user.id, current_user.password_hash)
+    return response

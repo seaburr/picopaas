@@ -225,7 +225,7 @@ restarts; owners free space with **Free up space**. Raising the quota restores t
 Open **Admin** (tabs: Users, Apps, Projects, Suspensions, Database servers, Settings, Audit) and **Health** from the **Administration** node in the left tree (the Admin entry shows a pending-approvals count).
 
 - **Users:** approve or reject `pending` signups (**Reject** marks the signup `rejected`: the person can log in only to be told their request wasn't approved, can't re-request with the same email, and has no apps or API keys; the row stays in the list with status `rejected`; **Approve** on a rejected user unlocks them, **Delete** removes them; audit `user.reject`); suspend or unsuspend (suspending scales all the user's apps to zero); reset a
-  password (shown once, the user must change it); delete; set the per-user app limit. The hard max is
+  password (shown once, the user must change it; it signs them out everywhere, but doesn't revoke their API keys); delete; set the per-user app limit. The hard max is
   `MAX_APPS_PER_USER` active apps per account (platform admins have their own pair, `ADMIN_DEFAULT_APP_LIMIT` 5 and `MAX_APPS_PER_ADMIN` 10). The per-user `app_limit` defaults to 1 and
   can be raised up to that max, never above. The platform administrator can't be suspended or deleted.
 - **Apps:** suspend, unsuspend, delete, open the app, change limits (the **Limits** button, below) and set replicas.
@@ -367,8 +367,8 @@ curl -sS -X POST https://<platform-host>/root/admin-reset \
 - It resets the password of one **active platform administrator**, returns the temporary password once, forces a
   password change at the next login and clears the failed-login lockout for that email. Leave `email` out when there
   is only one administrator.
-- It does nothing else: it can't create, promote or unsuspend accounts (use `manage grant-admin`), end existing
-  sessions or revoke API keys.
+- It does nothing else: it can't create, promote or unsuspend accounts (use `manage grant-admin`)
+  or revoke API keys. The administrator's existing sessions end with the old password.
 - Unset, the route answers 404: no such door exists unless you add it.
 - **Treat the key like `FERNET_KEY`.** Whoever holds it can take over an administrator account. Keep it out of the
   database, tickets and chat; store it with the other platform secrets and rotate it by changing the env var and

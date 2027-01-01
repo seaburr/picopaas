@@ -24,6 +24,7 @@ from app.providers.dbcheck import DbServerCheckError
 from app.schemas import ResourcesOut
 from app.providers.backup import BackupRunner, BackupRunnerError
 from app.routers.apps import get_mysql_admin_factory, get_object_store
+from app.routers.auth import set_session_cookie
 from app.routers.backups import get_backup_runner
 from app.security import hash_password, verify_password
 
@@ -869,15 +870,18 @@ def demote_user(user_id: int, db: Session = Depends(get_db), admin: models.User 
 
 
 @router.post("/users/{user_id}/reset-password", response_model=schemas.TemporaryPasswordOut)
-def reset_password(user_id: int, db: Session = Depends(get_db), admin: models.User = Depends(require_admin_action)):
+def reset_password(user_id: int, response: Response, db: Session = Depends(get_db), admin: models.User = Depends(require_admin_action)):
     """Set a random temporary password (shown once, never stored in clear or logged). The user is flagged
-    must_change_password and should change it via POST /auth/change-password after logging in."""
+    must_change_password and should change it via POST /auth/change-password after logging in. It ends the user's
+    sessions, except the one of an administrator who resets their own password: they have yet to read the new one."""
     user = _get_user_or_404(db, user_id)
     temp = secrets.token_urlsafe(12)  # 16 chars, comfortably over the password minimum
     user.password_hash = hash_password(temp)
     user.must_change_password = True
     db.commit()
     audit.record(db, admin, "user.reset_password", "user", user.id)
+    if user.id == admin.id:
+        set_session_cookie(response, user.id, user.password_hash)
     return schemas.TemporaryPasswordOut(temporary_password=temp)
 
 

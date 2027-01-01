@@ -10,7 +10,7 @@ from app.config import SESSION_COOKIE_NAME
 from app.db import get_db
 from app.providers.base import Registry
 from app.providers.registry import RegistryClient
-from app.security import decode_access_token, hash_api_key
+from app.security import hash_api_key, read_access_token, session_is_current
 
 # One shared RegistryClient (its own httpx.Client is reused across requests).
 # Overridden in tests via `app.dependency_overrides[get_registry]` with a
@@ -57,10 +57,11 @@ def _user_from_request(request: Request, db: Session) -> Optional[models.User]:
     """
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if token:
-        user_id = decode_access_token(token)
-        if user_id is not None:
-            user = db.get(models.User, user_id)
-            if user is not None and user.status not in ("deleted", "rejected"):
+        session = read_access_token(token)
+        if session is not None:
+            user = db.get(models.User, session[0])
+            if (user is not None and user.status not in ("deleted", "rejected")
+                    and session_is_current(session[1], user.password_hash)):
                 request.state.auth_via = "cookie"
                 request.state.api_scope = "full"  # a browser session always has full access
                 return user

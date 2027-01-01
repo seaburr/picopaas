@@ -1,5 +1,6 @@
 """Password hashing, JWT session tokens, and API key hashing."""
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -26,17 +27,30 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int) -> str:
+def _password_mark(password_hash: str) -> str:
+    """Names the password a session was made with, without saying anything about it: a keyed hash of the bcrypt hash."""
+    return hmac.new(SECRET_KEY.encode(), b"session-password:" + password_hash.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def create_access_token(user_id: int, password_hash: str) -> str:
+    """A session that ends after JWT_EXPIRE_DAYS, or as soon as the account gets another password."""
     expire = datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRE_DAYS)
-    return jwt.encode({"sub": str(user_id), "exp": expire}, SECRET_KEY, algorithm=JWT_ALGORITHM)
+    return jwt.encode({"sub": str(user_id), "exp": expire, "pwd": _password_mark(password_hash)}, SECRET_KEY, algorithm=JWT_ALGORITHM)
 
 
-def decode_access_token(token: str) -> Optional[int]:
+def read_access_token(token: str) -> Optional[tuple[int, Optional[str]]]:
+    """(user id, password mark) of a valid, unexpired session; check the mark with session_is_current."""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[JWT_ALGORITHM])
-        return int(payload["sub"])
+        mark = payload.get("pwd")
+        return int(payload["sub"]), None if mark is None else str(mark)
     except Exception:
         return None
+
+
+def session_is_current(mark: Optional[str], password_hash: str) -> bool:
+    """False once the password has changed. Sessions from before 0.17.2 carry no mark; they run out within 7 days."""
+    return mark is None or hmac.compare_digest(mark.encode(), _password_mark(password_hash).encode())
 
 
 def generate_api_key() -> str:

@@ -125,7 +125,7 @@ def crypto():
         "current_label": "golden-current", "previous_label": "golden-previous",
         "tokens": [{"label": lab, "plain": p, "token": Fernet(k).encrypt_at_time(p.encode(), 1700000000).decode()}
                    for lab, k in (("golden-current", k1), ("golden-previous", k2)) for p in ("", "hello", "p\u00e4ss \u2603" * 9)],
-        "session": security.create_access_token(42), "session_user": 42,
+        "session": security.create_access_token(42, "hash-42"), "session_user": 42,
         "derived_signing_key_sha256": hashlib.sha256(config.derive_secret_key(k1).encode()).hexdigest(),
         "bcrypt": [{"password": p, "hash": security.hash_password(p)} for p in ("not-the-password", "x" * 72 + "tail", "p\u00e4ss" * 20)],
     }
@@ -139,7 +139,9 @@ def check_crypto(doc):
     for b in doc["bcrypt"]:
         assert security.verify_password(b["password"], b["hash"]), "bcrypt"
         assert not security.verify_password("wrong-" + b["password"], b["hash"]), "bcrypt accepts a wrong password"
-    assert security.decode_access_token(doc["session"]) == doc["session_user"], "session token"
+    user, mark = security.read_access_token(doc["session"])
+    assert user == doc["session_user"] and mark and security.session_is_current(mark, "hash-7"), "session token"
+    assert not security.session_is_current(mark, "hash-8"), "a session outlives its password"
     assert security.hash_api_key(doc["api_key"]) == doc["api_key_hash"], "api key hash"
 
 
