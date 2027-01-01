@@ -171,7 +171,8 @@ The Python image is still built for every commit, and both servers use the same 
 Faster, if the API is down: `kubectl -n picopaas-system rollout undo deployment/picopaas` and the same for `kaisen-worker`.
 Revert the commit as well, or the next deploy brings Go back.
 
-This works as long as no migration was added to `server/internal/store/migrations` alone. The table `goose_db_version` can stay.
+Python ignores the tables that Go added later, and `goose_db_version`; leave them there. What it lacks is every feature built since
+2027-01-01. Apps with a private image keep running, but can't be updated or moved to another node until Go is back.
 
 ## Reading platform logs
 

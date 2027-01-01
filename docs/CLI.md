@@ -110,8 +110,8 @@ secrets:
   - API_TOKEN
 ```
 
-`image` above is a placeholder; use your own public image (or start from a template on the Templates page), or `apply` fails with `error: Couldn't find that image, or it's private. Check the name and tag, and make
-the image public in your registry.` Env values must be strings (quote numbers and booleans). `port` is 1024-65535.
+`image` above is a placeholder; use your own image (or start from a template on the Templates page), or `apply` fails with `error: Couldn't find that image, or it's private. Check the name and tag. If it's
+private, add a login for its registry.` For a private image, set `PICOPAAS_REGISTRY_USER` and `PICOPAAS_REGISTRY_TOKEN` the first time; the login is saved with the app ([USER_GUIDE.md](USER_GUIDE.md), section 3e). Env values must be strings (quote numbers and booleans). `port` is 1024-65535.
 
 `resources.cpuM`, `memoryMi`, `scratchMi` and `storageMb` (optional integers) lower CPU (millicores), memory (MiB), scratch disk (MiB) and bucket quota (MB) below the platform maximum, e.g. `resources: { memoryMi: 256, cpuM: 100 }`. A value outside the allowed range fails `apply` with a `resources:` error naming the range. Leaving a key out keeps the current value; `null` goes back to the maximum. An app accepts 12 changes per hour (`429`; `apply` prints the server's message). `picopaas export` doesn't write these keys, so applying an exported file leaves them unchanged. Details: [USER_GUIDE.md](USER_GUIDE.md), "Lowering resources".
 

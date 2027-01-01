@@ -1,5 +1,18 @@
 # Development notes
 
+## Where new work goes (2027-01-01)
+
+New features and fixes go into the Go server (`server/`) only. The Python server (`app/`) stays as the way back until its code is
+removed, and the comparison with it still guards everything it can do. So when you add something that only Go has:
+
+- **A route:** list it in `added` in `server/internal/httpapi/server_test.go`, describe it in `server/internal/httpapi/openapi.json`
+  (edited by hand now), and add a body that works to `bodies` in `injection_test.go` and a line to the calls in `faults_test.go`. The
+  tests say so if you forget.
+- **A table or column:** add a file with the same name for all three databases in `server/internal/store/migrations/`, one schema change per file. Then
+  run `UPDATE_TABLES=1 go test ./internal/store -run TestTablesAreTheSame`. Only add: Python must still start on the same database.
+  An encrypted column goes into `secrets` in `internal/store/secrets.go` too.
+- **Another text for something Python has:** add a mask to `MASKS` in `server/parity/parity.py` and `masks` in `replay_test.go`.
+
 ## Locking and caps (K174)
 
 **Rule.** A `SELECT ... FOR UPDATE` (or `FOR SHARE`) that guards a cap or a "last one" check must be the first statement of

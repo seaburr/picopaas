@@ -1,7 +1,7 @@
 # Private images
 
-Status: **proposed 2027-01-01, not built.** Chas approved the feature with [moving out of Kaisen](kaisen-moving-out.md), whose
-step 3 makes people publish an image to leave. How it's stored (section 4) is open.
+Status: **built 2027-01-01, in the Go server only** (Chas: "At this point, we move forward in go only"). It removes the step
+that made people publish their image to leave [Kaisen](kaisen-moving-out.md).
 
 ## 1. What people get
 
@@ -19,7 +19,7 @@ supported in the first version. Google's service account key works, because it's
 |---|---|---|
 | One login per app or per project? | Per app | A project login would let every app in the project pull everything that token can read |
 | What does a login belong to? | One app and one registry host | Otherwise a project member could point the image at their own registry and receive the token |
-| What if the image moves to another host? | The login is removed in the same step, and the form says so | Same reason |
+| What if the image moves to another host? | The old login stays for its own host and is never sent to another. The page lists it, with a way to remove it | If the new version doesn't start, PicoPaaS goes back to the old image, which still needs its login. The first draft removed it |
 | Is it checked when saved? | Yes, by reading the app's image with it | A typo shows up now, not at the next node replacement |
 | Is a login needed for public images? | No, and the page doesn't ask for one unless the image can't be read without it | Most apps don't need it |
 | Who can set it? | Whoever can change the app's image | It's part of the same setting |
@@ -39,29 +39,22 @@ supported in the first version. Google's service account key works, because it's
 
 ## 4. Where it's stored
 
-It needs a table: `app_registry_logins` (app, host, user name, encrypted token, saved at). It would be the first schema change
-since Go took over, while Python is still the way back.
-
-| | Go only | Both servers | Wait until Python is removed |
-|---|---|---|---|
-| Work | One server, one migration | About twice as much, and two migration tools that must agree | One server |
-| If we go back to Python | It ignores the table. Apps with a private image keep running, but can't be moved to a new node or updated until Go is back | Everything works | Nothing to go wrong |
-| When | Now | Now | Mid-January at the earliest |
-
-**Recommendation: Go only.** A new table that Python never reads can't break it, and going back to Python is an emergency step that
-we expect to drop in two weeks. Until then the routes stay out of the comparison of both servers and get Go tests instead.
+In the table `app_registry_logins`: app, host, user name, encrypted token, saved at. It's the first schema change since Go took
+over. Python never reads the table, so going back to it still works. Apps with a private image would then keep running, but
+couldn't be updated or moved to another node until Go is back.
 
 ## 5. How it's built
 
-- `PUT /apps/{id}/registry-login` with `{username, token}`; `GET` returns `{host, username, saved_at}` or null; `DELETE` removes it.
+- `PUT /apps/{id}/registry-login` with `{username, token}`. `GET` `/apps/{id}/registry-logins` lists
+  `{host, username, saved_at, in_use}`; `DELETE /apps/{id}/registry-logins/{host}` removes one, unless the app's image needs it.
   Creating an app and changing its image accept the same two fields, because a private image can't be checked without them.
 - The registry client takes an optional login. It answers the registry's challenge with it: in the token request for most
   registries, or directly for those that use basic authentication.
 - The reconciler writes a `kubernetes.io/dockerconfigjson` secret and names it in `imagePullSecrets` for the app, its scheduled
   jobs and one-off runs. Removing the login removes both.
 - Auto-update that gets "no access" says so on the app's page: the token may have expired.
-- Spec files and the CLI: the CLI reads the token from an environment variable or standard input, never from the spec file.
-- The checklist for leaving Kaisen offers **Keep it private** in step 3.
+- Spec files and the CLI: the CLI reads the login from `PICOPAAS_REGISTRY_USER` and `PICOPAAS_REGISTRY_TOKEN`, never from the spec file.
+- The checklist for leaving Kaisen takes a token with the image, so the package can stay private.
 
 ## 6. Tests
 

@@ -126,7 +126,8 @@ CLAUDE.md's hard rule still says "under $40/mo". The approved setup is about $60
   ⚠ Spike needed: per-bucket keys were UI-only at GA (Jan 2025). Confirm the DO API (`/v2/spaces/keys`) supports them now.
   Fallback: a shared bucket with a platform-side presigned-URL proxy.
 - **Image size:** before deploying, the API reads the registry manifest and rejects the image if the summed
-  compressed layer size exceeds 512 MB. v1 supports public images only; private pull creds come later.
+  compressed layer size exceeds 512 MB. Private images are read and pulled with a login per app and registry
+  (`docs/design/private-images.md`).
 
 ### Public exposure (Chas, 2026-10-18)
 Goal: the **DB server and Spaces** shouldn't be reachable from the public internet. The Kubernetes API

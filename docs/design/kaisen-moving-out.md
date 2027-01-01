@@ -72,9 +72,9 @@ The app's notification channels get the event `moved_out`, because the person wh
 1. **Check the Dockerfile.** Kaisen writes one, but previews don't use it, so it has never been built. Build it once locally.
 2. **Add the workflow.** A ready GitHub Actions file that builds the image, pushes it to GHCR and calls the deploy hook.
    Kaisen can't add it itself: its GitHub token may not write workflows.
-3. **Make the package public.** PicoPaaS only pulls public images. The page says plainly that anyone can then download the
-   image and read the code in it, even when the repository is private.
-4. **Enter the image.** The usual checks run (public, not root, size limit). If the new version doesn't start, PicoPaaS goes
+3. **Let PicoPaaS pull the image.** GitHub makes new packages private. They can stay that way: the next step takes a token with the image
+   ([private images](private-images.md)). Or make the package public; the page says plainly that anyone can then download the code.
+4. **Enter the image.** The usual checks run (readable, not root, size limit). If the new version doesn't start, PicoPaaS goes
    back to Kaisen's version by itself.
 5. **Afterwards:** turn on the health check (the path from `kaisen.json` is filled in) and create the deploy hook, so later
    pushes deploy on their own.

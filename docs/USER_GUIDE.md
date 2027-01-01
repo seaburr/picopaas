@@ -23,7 +23,7 @@ Per-app limits (memory 384 MB, CPU 200m by default, 512 MB images, 8 KiB per env
 2. Choose the project and continue (skipped if you only have one).
 3. Review the prefilled form (image, port, add-ons, env vars; secrets are listed with empty values you must set) and click **Create app**.
 
-### Deploy a public image
+### Deploy a Docker image
 
 1. In the tree, open your project > **Apps** and choose **New app**.
 2. Enter a **Name** (display only), an **Image** such as `nginxinc/nginx-unprivileged:alpine`, and the **Container port**, here `8080`.
@@ -92,7 +92,7 @@ Everything is reached from the tree on the left (behind the **Menu** button on a
 |---|---|
 | User | The image must not run as root: `root`, `0` or an empty `USER` is rejected with 422. A named non-root user (for example `USER app`) runs as UID 10001, so files the image owns as that user may not be writable; a numeric `USER` (for example `USER 10001`) avoids that. |
 | Image size | Summed compressed layers at most **512 MB** (checked against the registry manifest on create and update). |
-| Image visibility | Public images only. A missing or private image gives `422` ("Couldn't find that image, or it's private..."). |
+| Image visibility | Public images work as they are. A private image needs a login (section 3e); without one, and for a missing image, you get `422` ("Couldn't find that image, or it's private..."). |
 | CPU / memory | Each app gets a limit of **200m CPU / 384Mi** (request 64m / 128Mi) and runs one replica. Only a platform administrator can raise CPU, memory, replicas (1 to 3), scratch disk, outbound bandwidth, database connections or quotas for an app. |
 | Outbound bandwidth | **20 Mbit/s** (about 2.5 MB/s) per app, enforced on the pod, on everything your app sends including HTTP responses to visitors, so a download-heavy app is throttled. Inbound traffic isn't capped. An administrator can raise it per app (up to 160 Mbit/s). |
 | Scratch disk | **250 MB** of local disk per app (container filesystem, `/tmp`, logs). Over it, the pod is evicted and restarted. Store files in the blob storage bucket. |
@@ -200,6 +200,38 @@ Check progress: picopaas status my-app
 
 On update, a secret without `--secret` keeps its stored value. To free an over-cap bucket, run
 `picopaas storage-delete my-app --all` (see section 10).
+
+### 3e. Private images
+
+An app can run an image that only you can pull. You give PicoPaaS a user name and an access token for the image's registry once,
+and from then on deploys, automatic updates, rollbacks, jobs and the deploy hook use it.
+
+1. Create a token that can read the image and nothing else. On GitHub that's a [classic personal access token](https://github.com/settings/tokens/new?scopes=read:packages&description=PicoPaaS)
+   with only `read:packages`.
+2. In the app's form, enter the image and check **This image is private**.
+3. Enter your user name for the registry and the token, then save. PicoPaaS reads the image with them first, so a typo shows up right away.
+
+To replace or remove a login later, open the app's **Settings**; it's below the image.
+
+| | |
+|---|---|
+| Registries | Any that takes a user name and a token: GHCR, Docker Hub, GitLab, Quay, Harbor, or your own. Google Artifact Registry works with the user `_json_key` and a service account key as the token. Amazon ECR doesn't, because its tokens expire after 12 hours |
+| What's stored | The registry, your user name and the encrypted token. The token is never shown again |
+| Where it's sent | Only to that registry and its own token service, and to the servers that run your app |
+| Who can use it | Everyone who can change the app can run any image that the token can read. When the app moves to another project, the login moves with it |
+| Another registry | A login is for one registry. If you switch to an image somewhere else, the old login stays so that you can go back; remove it if you don't need it |
+| An expired token | Running apps keep running. If the app updates automatically, its page tells you within about 10 minutes |
+
+**YAML in the UI**: the same fields show up below the spec as soon as it has an image. The login never goes into the file.
+
+**CLI**: set `PICOPAAS_REGISTRY_USER` and `PICOPAAS_REGISTRY_TOKEN` for `picopaas apply`. The login is saved, so you need them only the first time.
+
+**API**: send `registry_login` with the image, or `PUT /apps/{id}/registry-login`:
+
+```bash
+curl -X PUT "$PICOPAAS_URL/apps/42/registry-login" -H "Authorization: Bearer $PICOPAAS_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"username": "me", "token": "<token>"}'
+```
 
 ### Lowering resources
 
@@ -605,7 +637,7 @@ created it is removed from the project or stops being an owner. The URL is shown
 What a call does: with no body, it re-checks the app's current tag, like **Check for new image**. With
 `{"tag": "v1.2.3"}` or `{"digest": "sha256:..."}` it moves the app to that tag or digest of the **same image repository**
 it already uses. It can't point the app at a different repository. The new image goes through the normal checks
-(public, non-root, size limit) and the normal rollout, so the health gate and auto-rollback still protect you.
+(readable, non-root, size limit) and the normal rollout, so the health gate and auto-rollback still protect you.
 
 It's refused with a message if the app is suspended or asleep (wake it first). Any wrong, revoked or malformed URL
 answers `404 Not found.`, whatever the reason. Calls are rate limited (about 12 a minute per hook) and each one is recorded
@@ -647,7 +679,7 @@ jobs:
             -d "{\"digest\": \"$DIGEST\"}"
 ```
 
-Make the package public in GitHub (the platform pulls anonymously) and store the hook token as the repository secret
+Make the package public in GitHub, or save a login for it (section 3e), and store the hook token as the repository secret
 `PICOPAAS_DEPLOY_TOKEN`. The token (and the URL, which contains it) is a secret: anyone who has it can redeploy the app
 within its image repository. Prefer the `Authorization: Bearer` form shown here, which keeps it out of URLs and logs. `curl --fail-with-body` makes the job fail if the deploy is refused.
 
@@ -821,7 +853,9 @@ When the **App health** page has something to say, an **Advice** card appears ab
 | `403` "Your account is waiting for administrator approval" | Wait for an administrator to approve you. |
 | `403` "Your account is suspended..." | Contact the administrator. |
 | `422` "Image runs as root, which isn't allowed..." | Add a non-root `USER` to your Dockerfile, preferably numeric such as `USER 10001`. Rebuild, push and save the app again. |
-| `422` "Couldn't find that image, or it's private..." | The name or tag is wrong, or the image is private. Check the name and make the image public. |
+| `422` "Couldn't find that image, or it's private..." | The name or tag is wrong, or the image is private. Check the name, and add a login for a private image (section 3e). |
+| `422` "Couldn't read that image with the login for ..." | The name or tag is wrong, or the token can't read the image. Check that it hasn't expired and may read packages. |
+| "The login saved for ... can't read this image any more" on the app's page | The token has expired or was revoked. The app keeps running, but can't be updated or moved to another server. Save a new token under **Settings > Image**. |
 | `422` "Image is N MB; the limit is 512 MB..." | Slim the image down: use a `-slim` or alpine base, or a multi-stage build. |
 | `403` "You've reached your limit of N apps..." | Delete an existing app or ask an administrator to raise your limit. The limit is checked before the image and env checks, so a new app at the limit gets this `403` even if the spec has other problems. |
 | `422` "... needs a database, but this app doesn't have one" | Add `resources: { db: true }` (or `storage: true`), or remove the reference. |
@@ -1205,7 +1239,7 @@ The app's page links to **Switch to your own image**, a list of steps filled in 
 
 1. Check the Dockerfile. Kaisen writes one but runs its apps without it, so build it once on your machine.
 2. Add the GitHub Actions workflow from the page. It builds the image and pushes it to GitHub's registry.
-3. Make the package public. Anyone can then download the image and read the code in it, even if the repository is private.
+3. Let PicoPaaS pull the image. GitHub makes new packages private: keep it like that and enter a token with the image in the next step (section 3e), or make the package public. Anyone can then download the image and read the code in it, even if the repository is private.
 4. Enter the image. If it doesn't start, PicoPaaS goes back to Kaisen's version by itself.
 5. Turn on the health check, and create a deploy hook if each push should deploy.
 

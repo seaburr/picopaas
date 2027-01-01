@@ -5,7 +5,12 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2027-01-01 [scm-security] START: review and push the upload takedown fix (K267), private images and their docs; first migration of the Go server (`00002_registry_logins`).
 - 2027-01-01 [scm-security] START: push the dependency updates (#77, #78) and moving out of Kaisen; expect 0.18.0.
+- 2027-01-01 [manager] DONE: K267 fixed in Go. Live try of moving out of Kaisen: BLOCKED, the Anthropic key of the test project ("Kaisen eval") was revoked and the test account has no finished build; waiting for a key from Chas.
+- 2027-01-01 [scm-security] DONE: c532bf5, 3a509d1, 8c40f8a, 6f93de4; CI 53157692203 green (53155767346 failed on a test fixture); 0.18.0 released and deployed (53160580461); #77/#78 closed; K267 logged; pushed without security review.
+- 2027-01-01 [manager] DONE: private images (`docs/design/private-images.md`): one login per app and registry, encrypted, checked by reading the image, given to the nodes as a pull secret; in the app form, the YAML tab, the own-image page, the API and the CLI. New table `app_registry_logins`. The comparison with Python is unchanged on SQLite (5894), MySQL (5896) and PostgreSQL (5896). Next: try it on a throwaway app with a private GHCR image.
+- 2027-01-01 [manager] START: private images in the Go server (`docs/design/private-images.md`), first migration since the switch. Chas: from now on Go only.
 - 2027-01-01 [manager] DONE, handed to scm-security: moving out of Kaisen in both servers and the web app (`docs/design/kaisen-moving-out.md`, now built), with the fix for apps that outlive their build. Comparison equal on SQLite (5894), MySQL (5896) and PostgreSQL (5896). Still to do: try it end to end on a throwaway app with a database after the deploy, then private images.
 - 2027-01-01 [manager] DONE: health check on for both Ghost blogs (apps 98 and 164): `/ghost/api/admin/site/`, 30 s. 98 answered throughout its restart; 164 gave one 502 at the switch.
 - 2027-01-01 [manager] DONE, not shipped: Dependabot #77 and #78 in the tree (FastAPI 0.170.2, boto3 1.45.9, marked 18.4.5, typescript-eslint 8.79.0). FastAPI now answers HEAD on GET routes, so Go does too.

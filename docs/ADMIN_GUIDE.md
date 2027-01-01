@@ -38,7 +38,7 @@ Container registry                  images are pulled by the cluster; the platfo
 | metrics-server | Optional but needed for CPU/memory on the Health page. |
 | SQL server(s) | MySQL 8 and/or PostgreSQL 13+, with TLS, an admin account that can create databases and users, reachable from the cluster. MySQL and PostgreSQL are equal choices; run one or both. With no PostgreSQL server attached, PostgreSQL deploys are refused up front (422) and the UI hides the option. Detach an empty server with `DELETE /admin/db-servers/{id}`; unset `BOOTSTRAP_PG_*` first, or the platform re-adds `primary-pg` on restart. |
 | Blob storage | S3-compatible, able to create buckets and per-bucket access keys. A provider-specific key API is used for provisioning (the reference deployment uses DigitalOcean Spaces). |
-| Container registry | Reachable from the nodes. Public images need nothing more. |
+| Container registry | Reachable from the nodes and from the platform's pod. Private images need nothing from you: app owners save their own logins. |
 | DNS and a domain | A wildcard record to the load balancer and a name for the platform itself. |
 | Network | Pod egress to the database port(s), the blob storage endpoint and the registry. |
 

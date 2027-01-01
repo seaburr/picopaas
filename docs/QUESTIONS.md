@@ -7,6 +7,10 @@ background on each item if you want it.
 
 ## Open questions
 
+- **Two things for live tests (2027-01-01).**
+  1. The Anthropic key of the project "Kaisen eval" was revoked. Save a new one there (Kaisen settings of that project), and I'll try moving out of Kaisen with one small Haiku build.
+  2. For private images: a private image on GHCR and a classic token with only `read:packages`. Save the login yourself on a throwaway app, so the token doesn't go through the chat.
+
 - **Turn on the second node (2026-12-31)?** Autoscaling is off for the node pool in DigitalOcean, although Terraform and `docs/ARCHITECTURE.md` say it grows to 2
   nodes. So when the only node is full, an app's new pod can't start: its update waits for 10 minutes and then shows an error, while the old pod keeps running. There's
   room for 3 more pods of 128 MB.
@@ -147,6 +151,7 @@ background on each item if you want it.
 
 ## Resolved
 
+- **Go only (2027-01-01)**: private images and everything after them go into the Go server alone (Chas). Python gets no more features or fixes; removing its code isn't decided.
 - **Moving an app out of Kaisen (2027-01-01)**: build it as written in `docs/design/kaisen-moving-out.md`, then private images (Chas).
 - **Sign out other sessions when a password changes, K266 (2027-01-01): yes.** Built in both servers, without a migration. API keys keep working.
 - **Dependabot #73 to #76 (2027-01-01): yes.** Applied together; the two fonts at 6.0.3, because 6.0.1 has a bug with some browsers.
