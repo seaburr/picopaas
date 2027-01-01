@@ -4,6 +4,10 @@ Where PicoPaaS sits: a strict, multi-tenant mini-PaaS (the self-hosted Dokku/Cap
 the next changes to make it more useful/flexible, chosen to use the infra we already run (DOKS, Traefik,
 cert-manager, metrics-server, MySQL, GHCR) with no new paid resources.
 
+## Next: January 2027
+
+The gaps we close first, with a one-week and a one-month plan: [PLAN_2027-01.md](PLAN_2027-01.md).
+
 ## In progress / recently built
 
 ### Custom domains + automatic TLS — SHIPPED + e2e VERIFIED 2026-10-20

@@ -11,6 +11,10 @@ background on each item if you want it.
   1. The Anthropic key of the project "Kaisen eval" was revoked. Save a new one there (Kaisen settings of that project), and I'll try moving out of Kaisen with one small Haiku build.
   2. For private images: a private image on GHCR and a classic token with only `read:packages`. Save the login yourself on a throwaway app, so the token doesn't go through the chat.
 
+- **Plan for January (2027-01-01), in [PLAN_2027-01.md](PLAN_2027-01.md).** Week 1 needs two answers; section 7 of the plan has the other three.
+  1. Who must use two-factor sign-in? I recommend: administrators must, everybody else may.
+  2. May we give up the Python server as the way back once two-factor sign-in ships? It doesn't know about the second step, so going back would let people in with only a password. I recommend yes.
+
 - **Turn on the second node (2026-12-31)?** Autoscaling is off for the node pool in DigitalOcean, although Terraform and `docs/ARCHITECTURE.md` say it grows to 2
   nodes. So when the only node is full, an app's new pod can't start: its update waits for 10 minutes and then shows an error, while the old pod keeps running. There's
   room for 3 more pods of 128 MB.

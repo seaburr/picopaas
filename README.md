@@ -20,7 +20,7 @@ Docs: [User guide](docs/USER_GUIDE.md) | [API](docs/API.md) | [CLI](docs/CLI.md)
 | Operator | [Operations](docs/OPERATIONS.md), [Kaisen ops](docs/KAISEN_OPS.md) | Restores, worker, CI notes, PicoPaaS and Kaisen together. |
 | Operator | [Deployment](docs/deployment/README.md) | The live instance: infrastructure, CI/CD, runbooks, [AWS account checklist](docs/deployment/aws-account-setup.md). |
 | Operator | [Generic target](deploy/generic/README.md) | PicoPaaS on any Kubernetes with Garage and in-cluster databases. |
-| Contributor | [Architecture](docs/ARCHITECTURE.md), [Portability plan](docs/PORTABILITY_PLAN.md), [Roadmap](docs/ROADMAP.md) | Design decisions, cost model, running on other clouds, what is next. |
+| Contributor | [Architecture](docs/ARCHITECTURE.md), [Portability plan](docs/PORTABILITY_PLAN.md), [Roadmap](docs/ROADMAP.md), [Plan for January 2027](docs/PLAN_2027-01.md) | Design decisions, cost model, running on other clouds, what is next. |
 | Contributor | [Process](docs/PROCESS.md), [Ledger](docs/LEDGER.md), [Questions](docs/QUESTIONS.md) | How work is done, what is done, open decisions. |
 | Contributor, [Design notes](docs/design/backups.md), [Research](docs/research/app-candidates-2026-11.md), [Requests](docs/requests/) | Security findings, feature designs ([projects](docs/design/projects.md), [Kaisen](docs/design/kaisen.md), [suspensions](docs/design/suspensions.md)), research, infra requests (`docs/requests/`). |
 

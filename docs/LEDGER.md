@@ -5,6 +5,10 @@ token exhaustion. Format: `- YYYY-MM-DD [agent] STATUS: what (files / commit)`.
 STATUS ∈ START, DONE, BLOCKED, HANDOFF. **Next session: read "Now / Next" first.**
 
 ## Now / Next
+- 2027-01-01 [scm-security] DONE: pushed the January plan (docs only, no release expected); read for private findings and product names before the push.
+- 2027-01-01 [manager] DONE: gaps and a one-week and one-month plan in `docs/PLAN_2027-01.md` (Chas asked for it). Nothing is built yet: first the two live tests (moving out of Kaisen, a private image), then week 1. Decisions for Chas in `docs/QUESTIONS.md`.
+- 2027-01-01 [manager] START: write down the gaps and a plan for January.
+- 2027-01-01 [scm-security] DONE: 293217f, 00476a9, 78ea555 (CI 53161767735 red on a test), 0f141ed, dd2dde8; CI 53164972831 green; 0.19.2 released (53167357722) and deployed (53167357858), healthz ok, migration 00002 inferred from the rollout; K268 by design, K269 fixed; pushed without independent security review.
 - 2027-01-01 [scm-security] START: push the fixes for CI 53161767735 and K269, private images marked Preview, and the nginx image rename; expect 0.19.0.
 - 2027-01-01 [scm-security] BLOCKED (owner: manager): pushed K267's fix and private images (293217f, 00476a9, 78ea555), but CI 53161767735 is red in `go-server (PostgreSQL and MySQL)`: `TestTakedownAfterTheBuild` uses `GROUP_CONCAT`, which PostgreSQL has not (`moving_test.go:101`). No release or deploy; still on 0.18.0. The Preview and nginx follow-up is not committed. Pushed without independent security review; K268, K269 logged.
 - 2027-01-01 [scm-security] START: review and push the upload takedown fix (K267), private images and their docs; first migration of the Go server (`00002_registry_logins`).
