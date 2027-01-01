@@ -147,6 +147,7 @@ background on each item if you want it.
 
 ## Resolved
 
+- **Moving an app out of Kaisen (2027-01-01)**: build it as written in `docs/design/kaisen-moving-out.md`, then private images (Chas).
 - **Sign out other sessions when a password changes, K266 (2027-01-01): yes.** Built in both servers, without a migration. API keys keep working.
 - **Dependabot #73 to #76 (2027-01-01): yes.** Applied together; the two fonts at 6.0.3, because 6.0.1 has a bug with some browsers.
 - **License for `seaburr/kaisen` (2027-01-01): yes, the same as PicoPaaS.** The folders people copy from (`agents/`, `process/`, `templates/`) are MIT, like PicoPaaS's examples (Chas, 2027-01-01).

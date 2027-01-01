@@ -1095,7 +1095,8 @@ Build a workout log as a static page with no server that saves to the browser's 
 
 - **Download** (`.tar.gz`) is always available on the build page: the files plus `CONVERSATION.md` (your brief, feedback and answers, and Kaisen's replies, questions and summaries for every run; no internal agent detail, saved keys redacted).
 - **Push**: each build has an **Output** section in the side panel (also optional on New build). Choose *Download and push to GitHub*, enter the repository (`https://github.com/owner/repo`) and optionally a branch (blank = `kaisen/<build>`), then the auth: *Use the project's GitHub token* or *Use a token for this build only*. Options: push when a build finishes, and open a pull request. **Test** checks push access with the chosen token; **Push now** pushes immediately. `CONVERSATION.md` isn't pushed.
-- **Pushing runs in the background.** The button changes to "Pushing to GitHub..." and you can leave the page; the result shows in the Output section and as a message when it finishes. If it fails, the section says why and offers **Try again** and **Test connection**. Reasons: token rejected (expired or revoked); token lacks write permission on the repository (needs Contents: Read and write); GitHub's rate limit reached (wait a few minutes); repository or branch not found; the branch already has commits Kaisen doesn't have (pick another branch or delete it on GitHub); branch protected; empty repository where GitHub refused the first commit; a file too large; GitHub having trouble (try in a minute) or unreachable; repository name not `owner/name`; or the push was interrupted by a platform restart (press Try again).
+- **Pushing runs in the background.** The button changes to "Pushing to GitHub..." and you can leave the page; the result shows in the Output section and as a message when it finishes. If it fails, the section says why and offers **Try again** and **Test connection**. Reasons: token rejected (expired or revoked); token lacks write permission on the repository (needs Contents: Read and write); GitHub's rate limit reached (wait a few minutes); repository or branch not found; the branch changed during the push; branch protected; empty repository where GitHub refused the first commit; a file too large; GitHub having trouble (try in a minute) or unreachable; repository name not `owner/name`; or the push was interrupted by a platform restart (press Try again).
+- **Changes made outside Kaisen move the build out of it.** See [Go on without Kaisen](#go-on-without-kaisen).
 - Files that look like secrets (`.env*`, private keys) are never pushed, even in older builds; the result message lists the names left out.
 - The project token is shared: anyone who can run builds in the project can push with it to any repository it can write, so use a fine-grained token limited to the repositories you mean.
 
@@ -1183,6 +1184,45 @@ Kaisen saves a restore point of the files each time a run starts (first build, c
 ### Offline, redeploy, delete
 
 **Take offline** on the build page deletes the app and its database and data, but keeps the build, files and conversation. **Deploy again** brings the app back with a new address and an empty database. Deleting the app from its own pages does the same as taking it offline. Deleting the build asks whether to delete the app too.
+
+### Go on without Kaisen
+
+You can start an app in Kaisen and go on with it in your editor, with Claude Code or with another tool. The app keeps its address,
+database, storage, secrets and backups.
+
+Kaisen works from its own copy of the code and doesn't read your repository. So when you, a teammate or another tool commits to the
+branch it pushes to, its next push would undo that. Kaisen looks at the branch before each run and push, and when someone opens the
+build page. If the newest commit isn't its own, the build **moves out of Kaisen**: the build becomes read-only, its app becomes an
+ordinary app, and nothing on GitHub changes. The app doesn't restart, and it runs Kaisen's last version until you switch it to your
+own image. Its [notification channels](#15a-notifications) get the event **App moved out of Kaisen**.
+
+Kaisen can't see changes to code you downloaded, changes on other branches, or changes after a squash merge whose message doesn't
+include Kaisen's commit messages. For those, press **Move out of Kaisen** on the build page.
+
+#### Switch to your own image
+
+The app's page links to **Switch to your own image**, a list of steps filled in for that app:
+
+1. Check the Dockerfile. Kaisen writes one but runs its apps without it, so build it once on your machine.
+2. Add the GitHub Actions workflow from the page. It builds the image and pushes it to GitHub's registry.
+3. Make the package public. Anyone can then download the image and read the code in it, even if the repository is private.
+4. Enter the image. If it doesn't start, PicoPaaS goes back to Kaisen's version by itself.
+5. Turn on the health check, and create a deploy hook if each push should deploy.
+
+Scheduled jobs stay, and run their commands in your image. If the app has accounts, the test account that Kaisen used is switched off.
+
+#### Return to Kaisen
+
+Until the app has run an image of its own, **Return to Kaisen** on the build page or the app's page takes it back. Kaisen then goes on
+from its own copy, without the outside changes. If those are still on the branch, the next push goes to a new branch and leaves
+theirs alone. Check the new branch before you merge it, because merging can undo the outside changes.
+
+To go on with Kaisen's version of an app that can't return, **Fork** the build.
+
+#### Delete a build but keep its app
+
+The app keeps running, and the platform keeps the code it starts from until you delete the app. You can still switch it to your own
+image, but it can't return to Kaisen.
 
 ### Instructions and build notes
 

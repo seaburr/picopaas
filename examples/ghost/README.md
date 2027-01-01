@@ -35,6 +35,13 @@ images and forces a non-root numeric UID (10001). So this image:
 3. **Single step**: `${{ app.url }}` gives Ghost its public URL at deploy time, so there is no second deploy.
 4. Finish setup at `/ghost/`.
 
+## Health check
+Turn it on in Settings after the first start: path `/ghost/api/admin/site/`, timeout 30 seconds. It's Ghost's own public endpoint and
+answers only once the database works, so visitors stay on the old version until the new one is ready. Leave it off for the very
+first start: creating the tables can take longer than the check waits.
+
+Give the app 384 MiB. At 256 MiB, several large uploads in a row can end in an out-of-memory restart.
+
 ## Migrating from WordPress
 See [MIGRATING-FROM-WORDPRESS.md](MIGRATING-FROM-WORDPRESS.md) (approach, limits) and the hands-on
 [WORDPRESS-TO-GHOST-WALKTHROUGH.md](WORDPRESS-TO-GHOST-WALKTHROUGH.md). Script: `tools/wp-to-ghost.py`.
