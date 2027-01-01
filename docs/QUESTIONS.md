@@ -149,7 +149,7 @@ background on each item if you want it.
 
 - **Sign out other sessions when a password changes, K266 (2027-01-01): yes.** Built in both servers, without a migration. API keys keep working.
 - **Dependabot #73 to #76 (2027-01-01): yes.** Applied together; the two fonts at 6.0.3, because 6.0.1 has a bug with some browsers.
-- **License for `seaburr/kaisen` (2027-01-01): yes, the same as PicoPaaS.**
+- **License for `seaburr/kaisen` (2027-01-01): yes, the same as PicoPaaS.** The folders people copy from (`agents/`, `process/`, `templates/`) are MIT, like PicoPaaS's examples (Chas, 2027-01-01).
 - **Links in the announcement banner (2027-01-01): yes.** Chas asked for one Markdown text with links instead of title and text. This replaces "Let's block links for now" of 2026-11-10 (K134). Links go to the web, to email addresses and to pages of the platform only; HTML is never rendered.
 - **License (2026-12-31):** Business Source License 1.1. Running it for yourself or in a company is allowed, for profit or not; offering it as a service isn't. Apache 2.0 after four years. Licensor: Chas Berndt. The examples and the app foundation are MIT.
 - **Storage keys, K259 (2026-12-31): yes.** An old key may wait for the app's new pod, for 10 minutes at most.
