@@ -64,6 +64,18 @@ var day = regexp.MustCompile(`\b20\d{6}\b`)
 // snow falls for a few weeks a year, and the recording was made in one of them.
 var snow = regexp.MustCompile(`"snow":(true|false)`)
 
+// thisMonth is what was spent since the month began. The script spends some 25 hours ago, which was last month while this one
+// is younger than that.
+var thisMonth = regexp.MustCompile(`"month_usd":[\d.]+`)
+
+func season(body string) string {
+	body = snow.ReplaceAllString(body, `"snow":"<season>"`)
+	if now := time.Now().UTC(); now.Add(-25*time.Hour-time.Minute).Month() != now.Month() {
+		body = thisMonth.ReplaceAllString(body, `"month_usd":"<not yet>"`)
+	}
+	return body
+}
+
 func mask(s string) string {
 	for _, m := range masks {
 		s = m.re.ReplaceAllString(s, m.to)
@@ -244,8 +256,8 @@ func check(t *testing.T, st step, w *httptest.ResponseRecorder) {
 			t.Errorf("%s: unexpected header %s", st.Name, http.CanonicalHeaderKey(k))
 		}
 	}
-	st.Want.Body = snow.ReplaceAllString(st.Want.Body, `"snow":"<season>"`)
-	if got := snow.ReplaceAllString(mask(readable(w.Body.String())), `"snow":"<season>"`); got != st.Want.Body {
+	st.Want.Body = season(st.Want.Body)
+	if got := season(mask(readable(w.Body.String()))); got != st.Want.Body {
 		at := 0 // where they part
 		for at < len(got) && at < len(st.Want.Body) && got[at] == st.Want.Body[at] {
 			at++
