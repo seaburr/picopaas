@@ -232,3 +232,18 @@ func TestHookWithPrivateImage(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+// Errors repeat what was sent, except for a login.
+func TestBadLoginsAreNotRepeated(t *testing.T) {
+	c, _, two := writers(t, nil)
+	long := strings.Repeat("x", 5000)
+	for _, login := range []string{`{"token":"not-the-password"}`, `{"username":"me","token":"not-the-password` + long + `"}`, `["not-the-password"]`, `"not-the-password"`, `{"username":"a:b","token":"not-the-password","more":"not-the-password"}`} {
+		for _, call := range [][3]string{{"PUT", "/apps/50/registry-login", login}, {"PATCH", "/apps/50", `{"name":5,"registry_login":` + login + `}`},
+			{"POST", "/apps", `{"registry_login":` + login + `}`}, {"POST", "/apps/spec", `{"registry_login":` + login + `}`}} {
+			w := c.do(call[0], call[1], call[2], "Cookie", two)
+			if w.Code != 422 || strings.Contains(w.Body.String(), "not-the-password") {
+				t.Errorf("%s %s %.60s: %d %.300s", call[0], call[1], login, w.Code, w.Body)
+			}
+		}
+	}
+}

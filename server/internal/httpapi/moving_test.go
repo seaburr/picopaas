@@ -98,8 +98,8 @@ func TestTakedownAfterTheBuild(t *testing.T) {
 			c.want(200, c.do("POST", "/kaisen/builds/1/move-out", "", "Cookie", two))
 		}
 		c.want(204, c.do("DELETE", "/kaisen/builds/1", "", "Cookie", two))
-		if got := c.text("SELECT GROUP_CONCAT(kind) FROM kaisen_assets"); got != "asset" {
-			t.Error(moved, "only what the bundle holds stays:", got)
+		if c.count("SELECT COUNT(*) FROM kaisen_assets") != 1 || c.text("SELECT kind FROM kaisen_assets") != "asset" {
+			t.Error(moved, "only what the bundle holds should stay")
 		}
 		c.want(200, c.do("DELETE", "/admin/kaisen/builds/1/uploads/1?reason=x&suspend_app=1", "", "Cookie", admin))
 		if c.count("SELECT COUNT(*) FROM kaisen_bundles") != 0 || c.count("SELECT COUNT(*) FROM kaisen_assets") != 0 || c.count("SELECT COUNT(*) FROM kaisen_upload_blocklist") == 0 || c.text("SELECT status FROM apps WHERE id = 50") != "suspended" {

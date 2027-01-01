@@ -3,6 +3,7 @@ package pyval
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -31,10 +32,38 @@ type Errors []Error
 
 func (e Errors) Error() string { return fmt.Sprintf("%d validation errors", len(e)) }
 
+// Secret are the fields whose values an error doesn't repeat, although it repeats what was wrong everywhere else.
+var Secret = []string{"registry_login"}
+
+func withoutSecrets(loc []any, in any) any {
+	for _, at := range loc {
+		if name, ok := at.(string); ok && slices.Contains(Secret, name) {
+			return nil
+		}
+	}
+	o, ok := in.(pyjson.Obj)
+	if !ok || !slices.ContainsFunc(o, func(kv pyjson.KV) bool { return slices.Contains(Secret, kv.K) }) {
+		return in
+	}
+	return slices.DeleteFunc(slices.Clone(o), func(kv pyjson.KV) bool { return slices.Contains(Secret, kv.K) })
+}
+
+// Hidden is err without any of what was sent, for a body that is a secret as a whole.
+func Hidden(err error) error {
+	var e Errors
+	if errors.As(err, &e) {
+		for i := range e {
+			e[i].Input = nil
+		}
+	}
+	return err
+}
+
 // Detail is the JSON form.
 func (e Errors) Detail() []pyjson.Obj {
 	out := make([]pyjson.Obj, len(e))
 	for i, x := range e {
+		x.Input = withoutSecrets(x.Loc, x.Input)
 		out[i] = pyjson.Obj{{K: "type", V: x.Type}, {K: "loc", V: x.Loc}, {K: "msg", V: x.Msg}, {K: "input", V: x.Input}}
 		if x.Ctx != nil {
 			out[i] = append(out[i], pyjson.KV{K: "ctx", V: x.Ctx})

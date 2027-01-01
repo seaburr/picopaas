@@ -448,6 +448,9 @@ func (s *Server) takeDownUpload(r *request) (*response, error) {
 		if app, err = b.LeftBehind(ctx, s.db); err != nil {
 			return nil, err
 		}
+		if app != nil && app.DeletedAt.Valid { // it stops anyway
+			app = nil
+		}
 	}
 	var a *kaisen.Asset
 	stopped := suspend && app != nil && app.Status != "suspended"

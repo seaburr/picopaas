@@ -117,7 +117,7 @@ func (s *Server) putLogin(r *request) (*response, error) {
 		e2 = m.Done()
 	}
 	if err := pyval.Join(e1, e2); err != nil {
-		return nil, err
+		return nil, pyval.Hidden(err)
 	}
 	ctx := r.Context()
 	was, err := s.runningApp(r, id)
