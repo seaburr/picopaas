@@ -128,7 +128,8 @@ func CountBy(ctx context.Context, q Q, query literal, ids []int64) (map[int64]in
 // Locks are the rows that a transaction locks before it does anything else. They are always taken in this order, so two
 // transactions never wait for each other.
 type Locks struct {
-	Platform bool // what counts for the whole platform: how many apps have a volume, how many runs are active
+	Platform bool  // what counts for the whole platform: how many apps have a volume, how many runs are active
+	User     int64 // how many projects and keys an account has
 	Projects []int64
 	App      int64
 }
@@ -143,6 +144,11 @@ func (db *DB) Locked(ctx context.Context, l Locks, fn func(*Tx) error) error {
 		}
 		if l.Platform { // no row stands for these counts, so everyone who changes one locks the one row of this table
 			if err := lock("SELECT id FROM platform_init WHERE id = 1"); err != nil {
+				return err
+			}
+		}
+		if l.User != 0 {
+			if err := lock("SELECT id FROM users WHERE id = ?", l.User); err != nil {
 				return err
 			}
 		}
@@ -167,12 +173,8 @@ func (db *DB) LockProjects(ctx context.Context, ids []int64, fn func(*Tx) error)
 }
 
 // CreateProject inserts a shared project owned by userID.
-func (db *DB) CreateProject(ctx context.Context, name, slug string, userID int64) (id int64, err error) {
-	err = db.Tx(ctx, func(tx *Tx) error {
-		id, err = db.insertProject(ctx, tx, name, slug, false, userID)
-		return err
-	})
-	return id, err
+func (db *DB) CreateProject(ctx context.Context, tx *Tx, name, slug string, userID int64) (int64, error) {
+	return db.insertProject(ctx, tx, name, slug, false, userID)
 }
 
 func (db *DB) insertProject(ctx context.Context, q Q, name, slug string, personal bool, owner int64) (int64, error) {

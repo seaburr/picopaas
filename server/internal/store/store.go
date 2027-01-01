@@ -287,15 +287,26 @@ func (db *DB) KeysWhere(ctx context.Context, where literal, args ...any) ([]*API
 }
 
 // ActiveKeys counts a user's keys that aren't revoked.
-func (db *DB) ActiveKeys(ctx context.Context, userID int64) (n int, err error) {
-	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM api_keys WHERE user_id = ? AND revoked_at IS NULL", userID).Scan(&n)
+func ActiveKeys(ctx context.Context, q Q, userID int64) (n int, err error) {
+	err = q.QueryRowContext(ctx, "SELECT COUNT(*) FROM api_keys WHERE user_id = ? AND revoked_at IS NULL", userID).Scan(&n)
 	return n, err
 }
 
-// CreateKey stores a new key's hash and returns the stored row.
-func (db *DB) CreateKey(ctx context.Context, userID int64, hash, prefix string, name sql.NullString, scope string) (*APIKey, error) {
-	id, err := db.Insert(ctx, db, "INSERT INTO api_keys (user_id, hashed, prefix, name, scope, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-		userID, hash, prefix, name, scope, Now())
+// CreateKey stores a new key's hash, once check agrees to the number of keys that the user has, and returns the stored row.
+func (db *DB) CreateKey(ctx context.Context, userID int64, hash, prefix string, name sql.NullString, scope string, check func(active int) error) (*APIKey, error) {
+	var id int64
+	err := db.Locked(ctx, Locks{User: userID}, func(tx *Tx) error {
+		n, err := ActiveKeys(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if err := check(n); err != nil {
+			return err
+		}
+		id, err = db.Insert(ctx, tx, "INSERT INTO api_keys (user_id, hashed, prefix, name, scope, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+			userID, hash, prefix, name, scope, Now())
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -860,11 +860,10 @@ func (s *Server) exportPlatform(r *request) (*response, error) {
 		s.db.Audit(ctx, r.user, "", "platform_backup.download_refused", "platform", "db", fmt.Sprintf("run=%d reason=%v", id, why))
 	}
 	if !security.VerifyPassword(password, r.user.PasswordHash) {
-		s.limit.LoginFailed(ctx, ip, r.user.Email)
 		refused("wrong_password")
 		return nil, fail(403, "That password is wrong. Enter your own current password to download the platform backup.")
 	}
-	s.limit.ClearLogin(ctx, r.user.Email)
+	s.limit.LoginPassed(ctx, ip, r.user.Email)
 	src, err := store.OnePlatformBackup(ctx, s.db, "id = ? AND `trigger` != 'export'", id)
 	if err != nil {
 		return nil, err

@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The golden file holds each value beside json.dumps output; the values are read back with our own decoder, so number
@@ -82,5 +84,26 @@ func TestLimits(t *testing.T) {
 	}
 	if b, _ := Marshal(v, Response); string(b) != `{"a":3,"b":2}` {
 		t.Errorf("repeated key: %s", b)
+	}
+}
+
+// The last of a repeated name counts, and a long object full of them takes no longer than another one.
+func TestRepeatedNames(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("{")
+	for i := range 150_000 {
+		fmt.Fprintf(&b, `"k%d":1,`, i)
+	}
+	b.WriteString(strings.Repeat(`"z":1,`, 150_000) + `"z":2}`)
+	began := time.Now()
+	v, err := Unmarshal([]byte(b.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := v.(Obj); len(o) != 150_001 || o[150_000] != (KV{"z", int64(2)}) {
+		t.Errorf("%d names, the last is %v", len(o), o[len(o)-1])
+	}
+	if took := time.Since(began); took > 3*time.Second {
+		t.Errorf("took %v", took)
 	}
 }

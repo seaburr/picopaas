@@ -155,6 +155,11 @@ def lock_projects(db: Session, project_ids) -> None:
                               .order_by(models.Project.id).with_for_update(), keys)
 
 
+def lock_user(db: Session, user_id: int) -> None:
+    """Row-lock an account, so that requests which count what it has and then add one take turns. See `lock_project`."""
+    db_locking.lock_first(db, select(models.User.id).where(models.User.id == user_id).with_for_update(), [("user", user_id)])
+
+
 def owner_count(db: Session, project_id: int) -> int:
     return db.query(models.ProjectMember).filter_by(project_id=project_id, role="owner").count()
 
@@ -175,6 +180,8 @@ def effective_project_app_limit(db: Session, project: models.Project) -> int:
 
 def check_app_limit(db: Session, project: models.Project) -> None:
     lock_project(db, project.id)
+    if project.deleted_at is not None:  # meanwhile; an app in a deleted project would run without any limit
+        raise HTTPException(status_code=404, detail="We can't find that project.")
     forbid_if_suspended(db, project)  # again, now that nobody else can change it (K252)
     eff = effective_project_app_limit(db, project)
     if live_app_count(db, project.id) >= eff:

@@ -94,7 +94,7 @@ func TestRowLockHoldsACap(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if n, err := db.ActiveKeys(ctx, owner); n != 5 || err != nil {
+	if n, err := store.ActiveKeys(ctx, db, owner); n != 5 || err != nil {
 		t.Errorf("%d keys, %v", n, err)
 	}
 }

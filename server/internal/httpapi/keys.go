@@ -38,15 +38,13 @@ func (s *Server) createKey(r *request) (*response, error) {
 		}
 	}
 	ctx := r.Context()
-	active, err := s.db.ActiveKeys(ctx, r.user.ID)
-	if err != nil {
-		return nil, err
-	}
-	if active >= s.cfg.MaxActiveAPIKeys {
-		return nil, fail(409, fmt.Sprintf("You already have %d active API keys, the most allowed. Revoke one you no longer use.", active))
-	}
 	raw := security.NewAPIKey()
-	k, err := s.db.CreateKey(ctx, r.user.ID, security.HashAPIKey(raw), security.DisplayPrefix(raw), name, scope)
+	k, err := s.db.CreateKey(ctx, r.user.ID, security.HashAPIKey(raw), security.DisplayPrefix(raw), name, scope, func(active int) error {
+		if active >= s.cfg.MaxActiveAPIKeys {
+			return fail(409, fmt.Sprintf("You already have %d active API keys, the most allowed. Revoke one you no longer use.", active))
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}

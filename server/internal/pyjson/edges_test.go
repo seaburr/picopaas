@@ -60,12 +60,6 @@ func TestUnmarshalLimits(t *testing.T) {
 	if b, _ := Marshal(v, Options{Compact: true}); string(b) != `{"a":2,"b":[NaN,Infinity,-Infinity,"é`+"\uabcd"+`"]}` {
 		t.Errorf("%s", b) // a repeated key keeps its first place and its last value
 	}
-	var o Obj
-	o.set("x", 1)
-	o.set("x", 2)
-	if len(o) != 1 || o[0].V != 2 {
-		t.Error(o)
-	}
 	if _, err = Unmarshal([]byte("[")); err == nil || !strings.Contains(err.Error(), "char 1") {
 		t.Error(err)
 	}

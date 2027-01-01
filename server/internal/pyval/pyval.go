@@ -67,17 +67,19 @@ func Body(v any, sent bool) (*Model, error) {
 // Query starts a model of the query string: every value is text, the last of a repeated name counts, and names nobody
 // reads are ignored.
 func Query(raw string) *Model {
-	m := &Model{loc: []any{"query"}, seen: map[string]bool{}}
+	m, last := &Model{loc: []any{"query"}, seen: map[string]bool{}}, map[string]int{}
 	for part := range strings.SplitSeq(raw, "&") {
 		if part == "" {
 			continue
 		}
 		k, v, _ := strings.Cut(part, "=")
 		k, v = unescape(k), unescape(v)
-		m.in = slices.DeleteFunc(m.in, func(kv pyjson.KV) bool { return kv.K == k })
 		m.in = append(m.in, pyjson.KV{K: k, V: v})
+		last[k] = len(m.in)
 		m.seen[k] = true
 	}
+	n := 0
+	m.in = slices.DeleteFunc(m.in, func(kv pyjson.KV) bool { n++; return last[kv.K] != n })
 	return m
 }
 
@@ -113,8 +115,14 @@ func unescape(s string) string {
 
 func (m *Model) at(more ...any) []any { return append(slices.Clone(m.loc), more...) }
 
+// most is how many errors one answer has. Each repeats what was sent, so that a body with a hundred thousand unknown fields
+// would be answered with many times its size.
+const most = 20
+
+func (m *Model) add(e ...Error) { m.errs = append(m.errs, e[:min(len(e), most-len(m.errs))]...) }
+
 func (m *Model) fail(field, typ, msg string, input any, ctx pyjson.Obj) {
-	m.errs = append(m.errs, Error{typ, m.at(field), msg, input, ctx})
+	m.add(Error{typ, m.at(field), msg, input, ctx})
 }
 
 // Refuse records a validator's own ValueError on a field.
@@ -372,7 +380,7 @@ func (m *Model) Ints(field string, most int) (out []int64) {
 		n, _ := one.ID("", true, false)
 		for _, e := range one.errs {
 			e.Loc = one.loc
-			m.errs = append(m.errs, e)
+			m.add(e)
 		}
 		out = append(out, n)
 	}
@@ -418,7 +426,7 @@ func (m *Model) literal(loc []any, v any, values []string) (string, bool) {
 	if n := len(quoted); n > 1 {
 		want = strings.Join(quoted[:n-1], ", ") + " or " + quoted[n-1]
 	}
-	m.errs = append(m.errs, Error{"literal_error", loc, "Input should be " + want, v, pyjson.Obj{{K: "expected", V: want}}})
+	m.add(Error{"literal_error", loc, "Input should be " + want, v, pyjson.Obj{{K: "expected", V: want}}})
 	return "", false
 }
 
@@ -444,13 +452,13 @@ func (m *Model) Sub(field string, nullable bool, fn func(*Model)) bool {
 func (m *Model) nested(loc []any, v any, fn func(*Model)) bool {
 	o, ok := v.(pyjson.Obj)
 	if !ok {
-		m.errs = append(m.errs, Error{"model_attributes_type", loc, "Input should be a valid dictionary or object to extract fields from", v, nil})
+		m.add(Error{"model_attributes_type", loc, "Input should be a valid dictionary or object to extract fields from", v, nil})
 		return false
 	}
 	sub := &Model{in: o, loc: loc, seen: map[string]bool{}}
 	fn(sub)
 	err := sub.Done()
-	m.errs = append(m.errs, sub.errs...)
+	m.add(sub.errs...)
 	return err == nil
 }
 
@@ -497,7 +505,7 @@ func (m *Model) StrList(field string, required, nullable bool, least int) (out [
 		s, is := x.(string)
 		if out[i] = s; !is {
 			ok = false
-			m.errs = append(m.errs, Error{"string_type", m.at(field, i), "Input should be a valid string", x, nil})
+			m.add(Error{"string_type", m.at(field, i), "Input should be a valid string", x, nil})
 		}
 	}
 	if len(list) < least {
@@ -521,7 +529,7 @@ func (m *Model) StrMap(field string) map[string]string {
 	out := make(map[string]string, len(o))
 	for _, kv := range o {
 		if out[kv.K], ok = kv.V.(string); !ok {
-			m.errs = append(m.errs, Error{"string_type", m.at(field, kv.K), "Input should be a valid string", kv.V, nil})
+			m.add(Error{"string_type", m.at(field, kv.K), "Input should be a valid string", kv.V, nil})
 		}
 	}
 	return out
@@ -559,6 +567,7 @@ func Join(errs ...error) error {
 		}
 		all = append(all, e...)
 	}
+	all = all[:min(len(all), most)]
 	if all == nil {
 		return nil
 	}
@@ -578,7 +587,7 @@ func (m *Model) Done(whole ...func() string) error {
 			break
 		}
 		if msg := f(); msg != "" {
-			m.errs = append(m.errs, Error{"value_error", []any{"body"}, "Value error, " + msg, m.in, pyjson.Obj{{K: "error", V: pyjson.Obj{}}}})
+			m.add(Error{"value_error", []any{"body"}, "Value error, " + msg, m.in, pyjson.Obj{{K: "error", V: pyjson.Obj{}}}})
 		}
 	}
 	if len(m.errs) > 0 {

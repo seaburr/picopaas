@@ -110,12 +110,44 @@ func (l *Limiter) bump(ctx context.Context, k string, window int) error {
 	switch {
 	case !start.Valid:
 		return l.add(ctx, k, 1)
-	case time.Since(start.Time) >= time.Duration(window)*time.Second:
-		_, err = l.db.ExecContext(ctx, "UPDATE auth_throttle SET window_start = ?, count = 1 WHERE `key` = ?", store.Now(), k)
-	default:
-		_, err = l.db.ExecContext(ctx, "UPDATE auth_throttle SET count = count + 1 WHERE `key` = ?", k)
+	case time.Since(start.Time) >= time.Duration(window)*time.Second: // one of several at the same time starts a new window
+		res, err := l.db.ExecContext(ctx, "UPDATE auth_throttle SET window_start = ?, count = 1 WHERE `key` = ? AND window_start <= ?",
+			store.Now(), k, store.At(time.Now().Add(-time.Duration(window)*time.Second)))
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n > 0 {
+			return err
+		}
 	}
+	_, err = l.db.ExecContext(ctx, "UPDATE auth_throttle SET count = count + 1 WHERE `key` = ?", k)
 	return err
+}
+
+// take counts one attempt against each of the limits, or refuses when one of them is used up. Attempts at the same time all
+// pass the first look, so there is a second one after counting. What is refused at the first look isn't counted.
+func (l *Limiter) take(ctx context.Context, limits []limit) error {
+	look := func(extra int) error {
+		wait := 0
+		for _, x := range limits {
+			w, err := l.remaining(ctx, x.key, x.max+extra, x.window)
+			if err != nil {
+				return err
+			}
+			wait = max(wait, w)
+		}
+		if wait > 0 {
+			return &Denied{tooMany, wait}
+		}
+		return nil
+	}
+	if err := look(0); err != nil {
+		return err
+	}
+	if err := l.bumpAll(ctx, limits); err != nil {
+		return err
+	}
+	return look(1)
 }
 
 // prune drops old rows on one write in fifty.
@@ -160,28 +192,21 @@ func (l *Limiter) bumpAll(ctx context.Context, limits []limit) error {
 	return nil
 }
 
-// CheckLogin refuses when the email or the client IP is locked out, whether or not the account exists.
+// CheckLogin refuses when the email or the client IP is locked out, whether or not the account exists. The attempt counts as a
+// failure until LoginPassed takes it back: counting only after the password check would let any number of attempts at the same
+// time through.
 func (l *Limiter) CheckLogin(ctx context.Context, ip, email string) error {
 	return l.safe("check_login", func() error {
-		a, err := l.remaining(ctx, emailKey(email), config.LoginEmailMaxFails, config.LoginWindow)
-		if err != nil {
-			return err
-		}
-		b, err := l.remaining(ctx, key("login-ip", ip), l.cfg.LoginIPMaxFails, config.LoginWindow)
-		if err != nil {
-			return err
-		}
-		if w := max(a, b); w > 0 {
-			return &Denied{tooMany, w}
-		}
-		return nil
+		return l.take(ctx, []limit{{key: emailKey(email), max: config.LoginEmailMaxFails, window: config.LoginWindow}, {key: key("login-ip", ip), max: l.cfg.LoginIPMaxFails, window: config.LoginWindow}})
 	})
 }
 
-// LoginFailed counts a failed login against the email and the client IP.
-func (l *Limiter) LoginFailed(ctx context.Context, ip, email string) {
-	_ = l.safe("record_login_failure", func() error {
-		return l.bumpAll(ctx, []limit{{key: emailKey(email), window: config.LoginWindow}, {key: key("login-ip", ip), window: config.LoginWindow}})
+// LoginPassed forgets an email's failures, and takes this attempt back from the client IP.
+func (l *Limiter) LoginPassed(ctx context.Context, ip, email string) {
+	l.ClearLogin(ctx, email)
+	_ = l.safe("login_passed", func() error {
+		_, err := l.db.ExecContext(ctx, "UPDATE auth_throttle SET count = count - 1 WHERE `key` = ? AND count > 0", key("login-ip", ip))
+		return err
 	})
 }
 
@@ -200,13 +225,7 @@ func (l *Limiter) CheckRegister(ctx context.Context, ip string) error {
 
 // one counts a call against one key and refuses past the cap.
 func (l *Limiter) one(ctx context.Context, what, k string, most, window int) error {
-	return l.safe(what, func() error {
-		limits := []limit{{k, most, window, func(w int) error { return &Denied{tooMany, w} }}}
-		if err := l.first(ctx, limits); err != nil {
-			return err
-		}
-		return l.bumpAll(ctx, limits)
-	})
+	return l.safe(what, func() error { return l.take(ctx, []limit{{key: k, max: most, window: window}}) })
 }
 
 // CheckSleep counts putting an app to sleep or waking it. Each has it deployed again.
@@ -258,19 +277,10 @@ func (l *Limiter) HookUnknown(ctx context.Context, ip string) {
 func (l *Limiter) several(ctx context.Context, what string, keys []string, most, window int) error {
 	return l.safe(what, func() error {
 		var limits []limit
-		wait := 0
 		for _, k := range keys {
-			w, err := l.remaining(ctx, k, most, window)
-			if err != nil {
-				return err
-			}
-			wait = max(wait, w)
-			limits = append(limits, limit{key: k, window: window})
+			limits = append(limits, limit{key: k, max: most, window: window})
 		}
-		if wait > 0 {
-			return &Denied{tooMany, wait}
-		}
-		return l.bumpAll(ctx, limits)
+		return l.take(ctx, limits)
 	})
 }
 
@@ -288,13 +298,7 @@ func (l *Limiter) CheckUpload(ctx context.Context, ip string, user, project int6
 // RootKeyFailed counts a wrong root key against the client IP and refuses past the cap. The right key never gets here, so
 // a flood of bad attempts can't lock the operator out.
 func (l *Limiter) RootKeyFailed(ctx context.Context, ip string) error {
-	return l.safe("record_root_key_failure", func() error {
-		limits := []limit{{key("root-key-ip", ip), l.cfg.RootKeyMaxFails, config.RootKeyWindow, func(w int) error { return &Denied{tooMany, w} }}}
-		if err := l.first(ctx, limits); err != nil {
-			return err
-		}
-		return l.bumpAll(ctx, limits)
-	})
+	return l.one(ctx, "record_root_key_failure", key("root-key-ip", ip), l.cfg.RootKeyMaxFails, config.RootKeyWindow)
 }
 
 // CheckKeyBudget counts one request by a valid API key and refuses past its minute or hour budget. The check comes before

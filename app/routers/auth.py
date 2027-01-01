@@ -121,14 +121,13 @@ def login(payload: schemas.UserLogin, request: Request, response: Response, db: 
     gone = user is None or user.status == "deleted"
     pw_ok = verify_password(payload.password, _DUMMY_HASH if gone else user.password_hash)
     if gone or not pw_ok:
-        ratelimit.record_login_failure(db, request, payload.email)
         audit.record(db, None, "login.failed", "user", user.id if user else None,
                      "invalid credentials", actor_email=payload.email.lower()[:255])
         raise HTTPException(
             status_code=401,
             detail="Email or password is wrong. Try again, or ask an administrator to reset your password.",
         )
-    ratelimit.clear_login_failures(db, payload.email)
+    ratelimit.login_passed(db, request, payload.email)
     if user.status == "rejected":  # said only after the password verified, so it can't be used to probe emails
         audit.record(db, None, "login.rejected", "user", user.id, "rejected user logged in", actor_email=user.email[:255])
         raise HTTPException(status_code=403, detail=REJECTED_MESSAGE)

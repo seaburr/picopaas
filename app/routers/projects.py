@@ -148,6 +148,7 @@ def _shared_only(project: models.Project) -> None:
 
 @router.post("/projects", response_model=ProjectOut, status_code=201)
 def create_project(payload: ProjectCreate, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
+    projects.lock_user(db, user.id)
     owned = (db.query(models.ProjectMember)
              .join(models.Project, models.Project.id == models.ProjectMember.project_id)
              .filter(models.ProjectMember.user_id == user.id, models.ProjectMember.role == "owner",
@@ -208,6 +209,7 @@ def rename_project(project_id: int, payload: ProjectCreate, db: Session = Depend
 def delete_project(project_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_active_user)):
     project, _ = projects.get_project_for_member(db, project_id, user, owner=True)
     _shared_only(project)
+    projects.lock_project(db, project_id)  # no app may be created in it or moved to it from here on
     if projects.live_app_count(db, project.id):
         raise HTTPException(status_code=409, detail="This project still has apps. Delete them or move them to another project first.")
     project.deleted_at = _now()
@@ -297,6 +299,7 @@ def create_invite(project_id: int, payload: InviteCreate, db: Session = Depends(
                   user: models.User = Depends(require_session_user)):
     project, _ = projects.get_project_for_member(db, project_id, user, owner=True)
     _shared_only(project)
+    projects.lock_project(db, project_id)
     now = _now()
     pending = (db.query(models.ProjectInvite).filter(
         models.ProjectInvite.project_id == project_id, models.ProjectInvite.accepted_at.is_(None),

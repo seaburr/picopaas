@@ -95,6 +95,8 @@ type request struct {
 	body     any         // parsed JSON
 	sent     bool        // there was a body
 	blank    bool        // the body was only whitespace
+	long     bool        // it was longer than what anybody may send
+	turn     bool        // it holds one of the places in longBodies
 	params   map[string]string
 	user     *store.User
 	viaKey   bool // authenticated by an API key, not a web login
@@ -423,13 +425,27 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 // serve runs one route in FastAPI's order: parse the JSON, then the guard, then the handler (which validates fields).
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, rt *route, params map[string]string) {
 	req := &request{Request: r, header: w.Header(), params: params}
+	defer func() {
+		if req.turn {
+			<-longBodies
+		}
+	}()
+	refuse := func(err error) {
+		var ve pyval.Errors
+		if req.long && errors.As(err, &ve) { // an answer doesn't repeat a long body
+			for i := range ve {
+				ve[i].Input = nil
+			}
+		}
+		s.writeError(w, err)
+	}
 	allowed := func() error { return s.authorize(req, rt.guard) }
 	if rt.json {
 		allowed = sync.OnceValue(allowed)
 		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTime))
 		err := req.readJSON(rt.guard, allowed)
 		if err != nil {
-			s.writeError(w, err)
+			refuse(err)
 			return
 		}
 		_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
@@ -440,7 +456,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, rt *route, params
 	}
 	resp, err := rt.handle(s, req)
 	if err != nil {
-		s.writeError(w, err)
+		refuse(err)
 		return
 	}
 	s.write(w, resp)
@@ -453,11 +469,17 @@ const (
 	bodyTime = 30 * time.Second
 )
 
+// longBodies has a place for each long body that may be worked on at the same time. What is read from one takes up to 25 times
+// its size, so a few more would use up the pod's memory. The others wait before they are read.
+var longBodies = make(chan struct{}, 2)
+
 // readJSON reads the body. A long one has to wait until allowed has said yes (K258).
 func (r *request) readJSON(g guard, allowed func() error) error {
 	data, err := io.ReadAll(io.LimitReader(r.Body, openBody+1))
 	if len(data) > openBody && err == nil {
-		if g == public || g == kaisenOpen || g == rootKey {
+		r.long = true
+		// An account can use the routes under /auth before anybody approved it, and none of them needs a long body.
+		if g == public || g == kaisenOpen || g == rootKey || strings.HasPrefix(r.URL.Path, "/auth/") {
 			return fail(413, tooLong)
 		}
 		if err := allowed(); err != nil {
@@ -465,6 +487,17 @@ func (r *request) readJSON(g guard, allowed func() error) error {
 		}
 		if r.ContentLength > mostBody {
 			return fail(413, tooLong)
+		}
+		// The body has to arrive within bodyTime, so this is how long the wait can be.
+		late := time.NewTimer(bodyTime)
+		defer late.Stop()
+		select {
+		case longBodies <- struct{}{}:
+			r.turn = true
+		case <-late.C:
+			return fail(503, "The platform is busy. Try again in a moment.")
+		case <-r.Context().Done():
+			return r.Context().Err()
 		}
 		var rest []byte
 		rest, err = io.ReadAll(io.LimitReader(r.Body, mostBody-openBody))

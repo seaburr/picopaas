@@ -56,7 +56,7 @@ def _now() -> datetime:
 
 def _remaining(db: Session, key: str, limit: int, window: int) -> int:
     """Seconds until `key` may try again; 0 if it is under the limit."""
-    row = db.get(models.AuthThrottle, key)
+    row = db.get(models.AuthThrottle, key, populate_existing=True)
     if row is None:
         return 0
     expires = row.window_start + timedelta(seconds=window)
@@ -76,13 +76,27 @@ def _bump(db: Session, key: str, window: int) -> None:
             return
         except Exception:
             db.rollback()  # another replica inserted it first: fall through and increment
-    elif row.window_start + timedelta(seconds=window) <= now:
-        row.window_start, row.count = now, 1
+    elif db.execute(update(models.AuthThrottle).values(window_start=now, count=1).where(  # one of several starts a new window
+            models.AuthThrottle.key == key, models.AuthThrottle.window_start <= now - timedelta(seconds=window))).rowcount:
         db.commit()
         return
     db.execute(update(models.AuthThrottle).where(models.AuthThrottle.key == key)
                .values(count=models.AuthThrottle.count + 1))
     db.commit()
+
+
+def _take(db: Session, limits: list[tuple[str, int, int]]) -> None:
+    """Count one attempt against each (key, limit, window), or raise 429 when one of them is used up. Attempts at the
+    same time all pass the first look, so there is a second one after counting. What is refused at the first look
+    isn't counted."""
+    for extra in (0, 1):
+        wait = max(_remaining(db, key, limit + extra, window) for key, limit, window in limits)
+        if wait:
+            raise _deny(wait)
+        if not extra:
+            _prune(db)
+            for key, _, window in limits:
+                _bump(db, key, window)
 
 
 def _prune(db: Session) -> None:
@@ -112,33 +126,31 @@ def _safe(db: Session, what: str, fn):
         return None
 
 
+def _login_limits(request: Request, email: str) -> list[tuple[str, int, int]]:
+    return [(email_key(email), config.LOGIN_EMAIL_MAX_FAILS, config.LOGIN_WINDOW_SECONDS),
+            (login_ip_key(client_ip(request)), config.LOGIN_IP_MAX_FAILS, config.LOGIN_WINDOW_SECONDS)]
+
+
 def check_login(db: Session, request: Request, email: str) -> None:
-    """Raise 429 if this email or client IP is locked out. Same answer whether or not the account exists."""
+    """Raise 429 if this email or client IP is locked out. Same answer whether or not the account exists. The attempt
+    counts as a failure until `login_passed` takes it back: counting only after the password check would let any number
+    of attempts at the same time through."""
+    if config.RATE_LIMIT_ENABLED:
+        _safe(db, "check_login", lambda: _take(db, _login_limits(request, email)))
+
+
+def login_passed(db: Session, request: Request, email: str) -> None:
+    """Forget an email's failures, and take this attempt back from the client IP."""
+    clear_login_failures(db, email)
     if not config.RATE_LIMIT_ENABLED:
         return
 
     def run():
-        w = config.LOGIN_WINDOW_SECONDS
-        wait = max(
-            _remaining(db, email_key(email), config.LOGIN_EMAIL_MAX_FAILS, w),
-            _remaining(db, login_ip_key(client_ip(request)), config.LOGIN_IP_MAX_FAILS, w),
-        )
-        if wait:
-            raise _deny(wait)
+        db.execute(update(models.AuthThrottle).values(count=models.AuthThrottle.count - 1).where(
+            models.AuthThrottle.key == login_ip_key(client_ip(request)), models.AuthThrottle.count > 0))
+        db.commit()
 
-    _safe(db, "check_login", run)
-
-
-def record_login_failure(db: Session, request: Request, email: str) -> None:
-    if not config.RATE_LIMIT_ENABLED:
-        return
-
-    def run():
-        _prune(db)
-        _bump(db, email_key(email), config.LOGIN_WINDOW_SECONDS)
-        _bump(db, login_ip_key(client_ip(request)), config.LOGIN_WINDOW_SECONDS)
-
-    _safe(db, "record_login_failure", run)
+    _safe(db, "login_passed", run)
 
 
 def clear_login_failures(db: Session, email: str) -> None:
@@ -158,12 +170,7 @@ def check_register(db: Session, request: Request) -> None:
         return
 
     def run():
-        key = register_ip_key(client_ip(request))
-        wait = _remaining(db, key, config.REGISTER_IP_MAX, config.REGISTER_WINDOW_SECONDS)
-        if wait:
-            raise _deny(wait)
-        _prune(db)
-        _bump(db, key, config.REGISTER_WINDOW_SECONDS)
+        _take(db, [(register_ip_key(client_ip(request)), config.REGISTER_IP_MAX, config.REGISTER_WINDOW_SECONDS)])
 
     _safe(db, "check_register", run)
 
@@ -176,12 +183,7 @@ def check_invite_accept(db: Session, request: Request, user_id: int) -> None:
     def run():
         w, n = config.INVITE_ACCEPT_WINDOW_SECONDS, config.INVITE_ACCEPT_MAX
         keys = [_key("invite-user", str(user_id)), _key("invite-ip", client_ip(request))]
-        wait = max(_remaining(db, k, n, w) for k in keys)
-        if wait:
-            raise _deny(wait)
-        _prune(db)
-        for k in keys:
-            _bump(db, k, w)
+        _take(db, [(k, n, w) for k in keys])
 
     _safe(db, "check_invite_accept", run)
 
@@ -193,12 +195,7 @@ def check_bundle_fetch(db: Session, request: Request) -> None:
 
     def run():
         w, n = config.KAISEN_BUNDLE_FETCH_WINDOW_SECONDS, config.KAISEN_BUNDLE_FETCH_MAX
-        key = _key("kaisen-bundle-ip", client_ip(request))
-        wait = _remaining(db, key, n, w)
-        if wait:
-            raise _deny(wait)
-        _prune(db)
-        _bump(db, key, w)
+        _take(db, [(_key("kaisen-bundle-ip", client_ip(request)), n, w)])
 
     _safe(db, "check_bundle_fetch", run)
 
@@ -212,12 +209,7 @@ def record_root_key_failure(db: Session, request: Request) -> None:
 
     def run():
         w, n = config.ROOT_KEY_WINDOW_SECONDS, config.ROOT_KEY_MAX_FAILS
-        key = _key("root-key-ip", client_ip(request))
-        wait = _remaining(db, key, n, w)
-        if wait:
-            raise _deny(wait)
-        _prune(db)
-        _bump(db, key, w)
+        _take(db, [(_key("root-key-ip", client_ip(request)), n, w)])
 
     _safe(db, "record_root_key_failure", run)
 
@@ -229,12 +221,7 @@ def check_improve_brief(db: Session, request: Request, user_id: int) -> None:
 
     def run():
         w, n = config.KAISEN_IMPROVE_RATE_WINDOW_SECONDS, config.KAISEN_IMPROVE_RATE_MAX
-        key = _key("kaisen-improve-user", str(user_id))
-        wait = _remaining(db, key, n, w)
-        if wait:
-            raise _deny(wait)
-        _prune(db)
-        _bump(db, key, w)
+        _take(db, [(_key("kaisen-improve-user", str(user_id)), n, w)])
 
     _safe(db, "check_improve_brief", run)
 
@@ -246,12 +233,7 @@ def check_notify_test(db: Session, user_id: int) -> None:
 
     def run():
         w, n = config.NOTIFY_TEST_WINDOW_SECONDS, config.NOTIFY_TEST_PER_HOUR
-        key = _key("notify-test-user", str(user_id))
-        wait = _remaining(db, key, n, w)
-        if wait:
-            raise _deny(wait)
-        _prune(db)
-        _bump(db, key, w)
+        _take(db, [(_key("notify-test-user", str(user_id)), n, w)])
 
     _safe(db, "check_notify_test", run)
 
@@ -263,12 +245,7 @@ def check_sleep_wake(db: Session, app_id: int) -> None:
 
     def run():
         w, n = config.SLEEP_WAKE_WINDOW_SECONDS, config.SLEEP_WAKE_PER_HOUR
-        key = _key("sleep-wake-app", str(app_id))
-        wait = _remaining(db, key, n, w)
-        if wait:
-            raise _deny(wait)
-        _prune(db)
-        _bump(db, key, w)
+        _take(db, [(_key("sleep-wake-app", str(app_id)), n, w)])
 
     _safe(db, "check_sleep_wake", run)
 
@@ -282,12 +259,7 @@ def check_upload(db: Session, request: Request, user_id: int, project_id: int) -
         w, n = config.KAISEN_UPLOAD_RATE_WINDOW_SECONDS, config.KAISEN_UPLOAD_RATE_MAX
         keys = [_key("kaisen-upload-user", str(user_id)), _key("kaisen-upload-project", str(project_id)),
                 _key("kaisen-upload-ip", client_ip(request))]
-        wait = max(_remaining(db, k, n, w) for k in keys)
-        if wait:
-            raise _deny(wait)
-        _prune(db)
-        for k in keys:
-            _bump(db, k, w)
+        _take(db, [(k, n, w) for k in keys])
 
     _safe(db, "check_upload", run)
 
@@ -458,9 +430,6 @@ def check_deploy_hook_token(db: Session, app_id: int) -> None:
     def run():
         w, n = config.DEPLOY_HOOK_TOKEN_WINDOW_SECONDS, config.DEPLOY_HOOK_TOKEN_MAX
         key = _key("deploy-hook-app", str(app_id))
-        wait = _remaining(db, key, n, w)
-        if wait:
-            raise _deny(wait)
-        _bump(db, key, w)
+        _take(db, [(key, n, w)])
 
     _safe(db, "check_deploy_hook_token", run)

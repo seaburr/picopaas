@@ -1219,7 +1219,7 @@ func (s *Server) deleteBuildSecret(r *request, b ownBuild) (*response, error) {
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE apps SET "+store.Requeue+", status_detail = NULL WHERE id = ?", a.ID)
+		_, err = tx.ExecContext(ctx, "UPDATE apps SET "+store.Requeue+", status_detail = NULL WHERE id = ? AND status != 'suspended'", a.ID)
 		return err
 	}); err != nil {
 		return nil, err

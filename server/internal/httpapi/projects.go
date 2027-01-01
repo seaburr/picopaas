@@ -148,8 +148,8 @@ func projectName(r *request) (string, error) {
 }
 
 // uniqueName consults only the caller's own projects, so other people's names are never revealed.
-func (s *Server) uniqueName(ctx context.Context, userID int64, name string, except int64) error {
-	n, err := store.Count(ctx, s.db, "SELECT COUNT(*) FROM projects p JOIN project_members m ON m.project_id = p.id "+
+func uniqueName(ctx context.Context, q store.Q, userID int64, name string, except int64) error {
+	n, err := store.Count(ctx, q, "SELECT COUNT(*) FROM projects p JOIN project_members m ON m.project_id = p.id "+
 		"WHERE m.user_id = ? AND p.deleted_at IS NULL AND LOWER(TRIM(p.name)) = ? AND p.id != ?", userID, strings.ToLower(name), except)
 	if err == nil && n > 0 {
 		return fail(409, "You already have a project named "+name+".")
@@ -159,7 +159,7 @@ func (s *Server) uniqueName(ctx context.Context, userID int64, name string, exce
 
 var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-func (s *Server) newSlug(ctx context.Context, name string) (string, error) {
+func newSlug(ctx context.Context, q store.Q, name string) (string, error) {
 	base := strings.Trim(notSlug.ReplaceAllString(strings.ToLower(name), "-"), "-")
 	if base = base[:min(len(base), 60)]; base == "" {
 		base = "project"
@@ -168,7 +168,7 @@ func (s *Server) newSlug(ctx context.Context, name string) (string, error) {
 		b := make([]byte, 2)
 		rand.Read(b)
 		slug := base + "-" + hex.EncodeToString(b)
-		if n, err := store.Count(ctx, s.db, "SELECT COUNT(*) FROM projects WHERE slug = ?", slug); err != nil || n == 0 {
+		if n, err := store.Count(ctx, q, "SELECT COUNT(*) FROM projects WHERE slug = ?", slug); err != nil || n == 0 {
 			return slug, err
 		}
 	}
@@ -180,23 +180,26 @@ func (s *Server) createProject(r *request) (*response, error) {
 		return nil, err
 	}
 	ctx := r.Context()
-	owned, err := store.Count(ctx, s.db, "SELECT COUNT(*) FROM project_members m JOIN projects p ON p.id = m.project_id "+
-		"WHERE m.user_id = ? AND m.role = 'owner' AND p.is_personal = FALSE AND p.deleted_at IS NULL", r.user.ID)
-	if err != nil {
-		return nil, err
-	}
-	if owned >= s.cfg.MaxProjectsPerUser {
-		return nil, fail(403, fmt.Sprintf("You can own up to %d shared projects. Delete one first.", s.cfg.MaxProjectsPerUser))
-	}
-	if err := s.uniqueName(ctx, r.user.ID, name, 0); err != nil {
-		return nil, err
-	}
-	slug, err := s.newSlug(ctx, name)
-	if err != nil {
-		return nil, err
-	}
-	id, err := s.db.CreateProject(ctx, name, slug, r.user.ID)
-	if err != nil {
+	var id int64
+	if err := s.db.Locked(ctx, store.Locks{User: r.user.ID}, func(tx *store.Tx) error {
+		owned, err := store.Count(ctx, tx, "SELECT COUNT(*) FROM project_members m JOIN projects p ON p.id = m.project_id "+
+			"WHERE m.user_id = ? AND m.role = 'owner' AND p.is_personal = FALSE AND p.deleted_at IS NULL", r.user.ID)
+		if err != nil {
+			return err
+		}
+		if owned >= s.cfg.MaxProjectsPerUser {
+			return fail(403, fmt.Sprintf("You can own up to %d shared projects. Delete one first.", s.cfg.MaxProjectsPerUser))
+		}
+		if err := uniqueName(ctx, tx, r.user.ID, name, 0); err != nil {
+			return err
+		}
+		slug, err := newSlug(ctx, tx, name)
+		if err != nil {
+			return err
+		}
+		id, err = s.db.CreateProject(ctx, tx, name, slug, r.user.ID)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	s.db.Audit(ctx, r.user, "", "project.create", "project", id, fmt.Sprintf("project=%d name=%s", id, name))
@@ -237,7 +240,7 @@ func (s *Server) renameProject(r *request) (*response, error) {
 		return nil, err
 	}
 	ctx := r.Context()
-	if err := s.uniqueName(ctx, r.user.ID, name, id); err != nil {
+	if err := uniqueName(ctx, s.db, r.user.ID, name, id); err != nil {
 		return nil, err
 	}
 	if _, err := s.db.ExecContext(ctx, "UPDATE projects SET name = ? WHERE id = ?", name, id); err != nil {
@@ -256,19 +259,20 @@ func (s *Server) deleteProject(r *request) (*response, error) {
 		return nil, err
 	}
 	ctx := r.Context()
-	n, err := store.Count(ctx, s.db, liveApps, id)
-	if err != nil {
-		return nil, err
-	}
-	if n > 0 {
-		return nil, fail(409, "This project still has apps. Delete them or move them to another project first.")
-	}
 	now := store.Now()
-	if err := s.db.Tx(ctx, func(tx *store.Tx) error {
+	// Under the lock, no app can be created in the project or moved to it: it would run without any limit.
+	if err := s.db.LockProjects(ctx, []int64{id}, func(tx *store.Tx) error {
+		n, err := store.Count(ctx, tx, liveApps, id)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return fail(409, "This project still has apps. Delete them or move them to another project first.")
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE projects SET deleted_at = ? WHERE id = ?", now, id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE project_invites SET revoked_at = ? WHERE project_id = ? AND accepted_at IS NULL AND revoked_at IS NULL", now, id)
+		_, err = tx.ExecContext(ctx, "UPDATE project_invites SET revoked_at = ? WHERE project_id = ? AND accepted_at IS NULL AND revoked_at IS NULL", now, id)
 		return err
 	}); err != nil {
 		return nil, err
@@ -481,25 +485,28 @@ func (s *Server) createInvite(r *request) (*response, error) {
 		return nil, err
 	}
 	ctx := r.Context()
-	open, err := store.OpenInvites(ctx, s.db, id)
-	if err != nil {
-		return nil, err
-	}
-	if len(open) >= s.cfg.MaxPendingInvites {
-		return nil, fail(403, "This project has too many open invites. Revoke some first.")
-	}
-	if email != "" {
-		n, err := store.Count(ctx, s.db, "SELECT COUNT(*) FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = ? AND u.email = ?", id, email)
-		if err != nil {
-			return nil, err
-		}
-		if n > 0 {
-			return nil, fail(409, "That person is already in this project.")
-		}
-	}
 	token, now := randomToken(32), store.Now()
-	if _, err := s.db.ExecContext(ctx, "INSERT INTO project_invites (project_id, email, token_hash, role, invited_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		id, sql.NullString{String: email, Valid: email != ""}, tokenHash(token), role, r.user.ID, now, store.At(now.Add(config.InviteTTLDays*24*time.Hour))); err != nil {
+	if err := s.db.LockProjects(ctx, []int64{id}, func(tx *store.Tx) error {
+		open, err := store.OpenInvites(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if len(open) >= s.cfg.MaxPendingInvites {
+			return fail(403, "This project has too many open invites. Revoke some first.")
+		}
+		if email != "" {
+			n, err := store.Count(ctx, tx, "SELECT COUNT(*) FROM project_members m JOIN users u ON u.id = m.user_id WHERE m.project_id = ? AND u.email = ?", id, email)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				return fail(409, "That person is already in this project.")
+			}
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO project_invites (project_id, email, token_hash, role, invited_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			id, sql.NullString{String: email, Valid: email != ""}, tokenHash(token), role, r.user.ID, now, store.At(now.Add(config.InviteTTLDays*24*time.Hour)))
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	inv, err := store.FindInvite(ctx, s.db, "token_hash = ?", tokenHash(token))

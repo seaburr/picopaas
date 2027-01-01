@@ -7,6 +7,7 @@ from typing import Optional
 import hmac
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import Response, FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app import config, logging_setup, platform_settings, seo
 from app import models, metrics
-from app.body_limit import BodyLimitMiddleware
+from app.body_limit import BodyLimitMiddleware, invalid_body
 from app.dependencies import _user_from_request
 from app.db import Base, engine, get_db
 from app import banner as banner_module
@@ -438,6 +439,7 @@ def _add_security_headers(response, path: str) -> None:
 
 
 app.add_middleware(BodyLimitMiddleware)
+app.add_exception_handler(RequestValidationError, invalid_body)
 app.add_middleware(StaticCacheMiddleware)  # compress + cache /static and HTML only, never JSON
 app.middleware("http")(metrics.middleware)  # inside robots_and_noindex (security headers) but sees every routed request
 

@@ -1530,10 +1530,9 @@ def start_platform_backup_download(run_id: int, payload: PlatformDownloadIn, req
     """Queue the .sql.gz of one succeeded platform database backup. Needs the admin's current password. 202 then poll."""
     ratelimit.check_login(db, request, admin.email)
     if not verify_password(payload.password, admin.password_hash):
-        ratelimit.record_login_failure(db, request, admin.email)
         audit.record(db, admin, "platform_backup.download_refused", "platform", "db", f"run={run_id} reason=wrong_password")
         raise HTTPException(status_code=403, detail="That password is wrong. Enter your own current password to download the platform backup.")
-    ratelimit.clear_login_failures(db, admin.email)
+    ratelimit.login_passed(db, request, admin.email)
     src = db.get(models.PlatformBackupRun, run_id)
     if src is None or src.trigger == platform_backup.EXPORT:
         raise HTTPException(status_code=404, detail="We can't find that platform backup.")

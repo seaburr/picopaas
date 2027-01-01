@@ -140,7 +140,6 @@ func (s *Server) login(r *request) (*response, error) {
 		hash = u.PasswordHash
 	}
 	if ok := security.VerifyPassword(password, hash); missing || !ok {
-		s.limit.LoginFailed(ctx, ip, email)
 		var target any
 		if u != nil {
 			target = u.ID
@@ -148,7 +147,7 @@ func (s *Server) login(r *request) (*response, error) {
 		s.db.Audit(ctx, nil, store.Cut(strings.ToLower(email), 255), "login.failed", "user", target, "invalid credentials")
 		return nil, fail(401, "Email or password is wrong. Try again, or ask an administrator to reset your password.")
 	}
-	s.limit.ClearLogin(ctx, email)
+	s.limit.LoginPassed(ctx, ip, email)
 	if u.Status == "rejected" { // said only after the password checked out, so it can't be used to probe emails
 		s.db.Audit(ctx, nil, store.Cut(u.Email, 255), "login.rejected", "user", u.ID, "rejected user logged in")
 		return nil, fail(403, "Your access request wasn't approved. Contact the platform administrator if you think this is a mistake.")

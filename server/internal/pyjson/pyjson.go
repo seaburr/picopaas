@@ -32,16 +32,6 @@ func (o Obj) Get(k string) (any, bool) {
 	return nil, false
 }
 
-func (o *Obj) set(k string, v any) {
-	for i := range *o {
-		if (*o)[i].K == k { // a repeated key keeps its first position and takes the last value
-			(*o)[i].V = v
-			return
-		}
-	}
-	*o = append(*o, KV{k, v})
-}
-
 // Options select json.dumps arguments.
 type Options struct {
 	Sort    bool // sort_keys=True
@@ -370,7 +360,7 @@ func (d *decoder) object(i, depth int) (any, int, error) {
 	if d.at(i) != '"' {
 		return nil, 0, &SyntaxError{wantKey, i}
 	}
-	seen := map[string]bool{}
+	at := map[string]int{}
 	for {
 		kv, end, err := d.str(i + 1)
 		if err != nil {
@@ -384,10 +374,10 @@ func (d *decoder) object(i, depth int) (any, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		if seen[k] && !d.all {
-			out.set(k, v)
+		if n, again := at[k]; again && !d.all { // a repeated key keeps its first position and takes the last value
+			out[n].V = v
 		} else {
-			seen[k] = true
+			at[k] = len(out)
 			out = append(out, KV{k, v})
 		}
 		switch i = d.ws(end); d.at(i) {
